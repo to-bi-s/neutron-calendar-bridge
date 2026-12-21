@@ -1,0 +1,4 @@
+# Written by the build (tauri-build).
+gen/
+# The window, built by build.rs (crates/ui).
+web/

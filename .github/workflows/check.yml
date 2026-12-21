@@ -1,7 +1,6 @@
-# Every push and pull request: the same gate as `npm run check` on the Mac, on Linux runners
-# (macOS minutes cost ten times as much on a private repository; the native module and the
-# packaged app are covered weekly by macos.yml). Two time zones, because some date handling
-# (all-day events, availability) depends on the zone the tests run in.
+# Every push and pull request: the same gate as `npm run check` on the Mac, on Linux runners: the Rust code's linter
+# and tests, and the comparisons with the TypeScript code kept in typescript/. Two time zones, because some date
+# handling (all-day events, availability) depends on the zone the tests run in.
 name: Check
 
 on:
@@ -22,34 +21,55 @@ jobs:
   check:
     name: npm run check (${{ matrix.tz }})
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    # (The Rust part builds three times from nothing when its cache is empty: linter, tests, the comparisons. About 35 minutes then, a few with the cache.)
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         tz: [Europe/Amsterdam, Pacific/Auckland]
     env:
       TZ: ${{ matrix.tz }}
+      # (Without debug information the Rust builds are a fraction of the size: the runner's disk was full.)
+      CARGO_PROFILE_DEV_DEBUG: 0
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
+          cache-dependency-path: typescript/package-lock.json
       - name: Cache Electron download
         uses: actions/cache@v6
         with:
           path: ~/.cache/electron
-          key: electron-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          key: electron-${{ runner.os }}-${{ hashFiles('typescript/package-lock.json') }}
           restore-keys: electron-${{ runner.os }}-
-      - name: Install (lock file only)
+      - name: Install what the comparisons need (lock file only)
+        working-directory: typescript
         run: npm ci --no-audit --no-fund
-      - name: Check (library build and offline suites, type check, catalogs, bridge tests, build)
+      - name: Room on the disk (the runner's own tool sets that nothing here uses)
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+      - name: What Rust built before (the crates from outside; ours are built again)
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: check-rust-slim-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: check-rust-slim-${{ runner.os }}-
+      - name: What the Rust app's window needs to build
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev
+      - name: The target the Rust window is built for (WebAssembly)
+        run: rustup target add wasm32-unknown-unknown
+      - name: Check (Rust linter and tests, the TypeScript library, the comparisons)
         run: npm run check
 
   window:
-    name: Window harnesses (Electron under Xvfb)
+    name: Window comparison (Electron under Xvfb)
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     env:
       TZ: Europe/Amsterdam
     steps:
@@ -58,18 +78,32 @@ jobs:
         with:
           node-version: 22
           cache: npm
+          cache-dependency-path: typescript/package-lock.json
       - name: Cache Electron download
         uses: actions/cache@v6
         with:
           path: ~/.cache/electron
-          key: electron-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          key: electron-${{ runner.os }}-${{ hashFiles('typescript/package-lock.json') }}
           restore-keys: electron-${{ runner.os }}-
-      - run: npm ci --no-audit --no-fund
-      - run: npm run build
-      - name: Accounts, sign-in page, switches (screenshots)
-        run: xvfb-run -a npx electron --no-sandbox --disable-gpu tests/electron/renderer-accounts.harness.js "$RUNNER_TEMP/screenshots"
-      - name: Every catalog applied to the window
-        run: xvfb-run -a npx electron --no-sandbox --disable-gpu tests/electron/renderer-i18n.harness.js
+      - name: Install what the comparison needs (lock file only)
+        working-directory: typescript
+        run: npm ci --no-audit --no-fund
+      - name: What Rust built before
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: window-rust-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: window-rust-${{ runner.os }}-
+      - name: The Rust window, built to WebAssembly
+        run: |
+          rustup target add wasm32-unknown-unknown
+          cargo run -p neutron-ui-build -- target/window-new
+      # (--show: a window that is not shown is drawn when the machine finds the time, and the picture can be a frame behind)
+      - name: The Rust window against the old one, step by step (pages, six languages, light and dark, clicks)
+        working-directory: typescript
+        run: xvfb-run -a npx electron --no-sandbox --disable-gpu compare/window.harness.js --show --shots "$RUNNER_TEMP/screenshots/compare"
       - uses: actions/upload-artifact@v7
         if: always()
         with:

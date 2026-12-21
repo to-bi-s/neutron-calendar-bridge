@@ -1,0 +1,40 @@
+[package]
+name = "neutron-ui"
+description = "Neutron Calendar Bridge: the window, compiled to WebAssembly. Today's HTML and CSS, with Rust where the JavaScript was"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+[features]
+default = ["window", "herbert"]
+# The two halves, so that each can be built while the other is in work.
+window = []
+herbert = []
+
+[dependencies]
+js-sys = "0.3"
+serde_json = { version = "1", features = ["preserve_order"] }
+wasm-bindgen = "=0.2.130"
+wasm-bindgen-futures = "0.4"
+
+[dev-dependencies]
+regex = "1"
+
+[dependencies.web-sys]
+version = "0.3"
+features = [
+    "AddEventListenerOptions", "AnimationEvent", "ClipboardEvent", "CssStyleDeclaration", "CustomEvent", "CustomEventInit", "Document", "DocumentFragment", "DomRect", "DomStringMap",
+    "DomTokenList", "Element", "Event", "EventInit", "EventTarget", "FocusEvent", "History", "HtmlAnchorElement", "HtmlButtonElement", "HtmlCollection", "HtmlDetailsElement",
+    "HtmlDialogElement", "HtmlElement", "HtmlFormElement", "HtmlInputElement", "HtmlLabelElement", "HtmlLiElement", "HtmlOptionElement", "HtmlOptionsCollection", "HtmlSelectElement",
+    "HtmlTextAreaElement", "InputEvent", "KeyboardEvent", "Location", "MediaQueryList", "MediaQueryListEvent", "MouseEvent", "Navigator", "Node", "NodeList", "Performance",
+    "PointerEvent", "ScrollBehavior", "ScrollIntoViewOptions", "ScrollLogicalPosition", "ScrollToOptions", "Selection", "Storage", "SvgElement", "SvgsvgElement", "Text",
+    "TransitionEvent", "TreeWalker", "UiEvent", "VisibilityState", "WheelEvent", "Window", "console",
+]

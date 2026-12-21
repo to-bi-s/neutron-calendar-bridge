@@ -1,0 +1,1 @@
+{ "identifier": "default", "description": "The app's own window. (Proton's verification page gets nothing.)", "windows": ["main"], "permissions": ["core:default"] }

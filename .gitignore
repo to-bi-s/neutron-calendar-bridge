@@ -17,3 +17,8 @@ credentials*.json
 session*.json
 .env.*
 .scratch_tmp/
+
+# Rust
+target/
+# The comparisons' bundled tests (typescript/compare)
+typescript/.built/

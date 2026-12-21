@@ -1,0 +1,3 @@
+disallowed-methods = [
+    { path = "proton_crypto::crypto::VerifiedData::is_verified", reason = "the Rust backend always answers true; use verification_result() (crypto.rs)" },
+]

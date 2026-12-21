@@ -1,0 +1,43 @@
+[package]
+name = "proton-calendar"
+description = "Proton Calendar for Neutron Calendar Bridge: sign-in, keys, calendars, events and change feeds"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# For running the TypeScript library's test suites against this one (compare/suites.mjs): never in the app.
+suites = []
+
+[lints]
+workspace = true
+
+[dependencies]
+aes-gcm = "0.10"
+base64 = "0.22"
+hex = "0.4"
+hkdf = "0.12"
+iana-time-zone = "0.1"
+indexmap = { version = "2", features = ["serde"] }
+log = "0.4"
+# Proton's own crates, pinned: updated only after the recorded comparisons pass (docs/RUST-PLAN.md).
+proton-crypto = { version = "=0.14.1", default-features = false, features = ["rustpgp"] }
+proton-crypto-account = { version = "=0.20.1", default-features = false, features = ["rustpgp"] }
+rand = "0.8"
+regex = "1"
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "http2", "gzip"] }
+serde = { version = "1", features = ["derive", "rc"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+sha1 = "0.10"
+sha2 = "0.10"
+sys-locale = "0.3"
+tokio = { version = "1", features = ["rt", "sync", "time", "macros"] }
+url = "2"
+uuid = { version = "1", features = ["v4"] }
+httpdate = "1"
+
+[dev-dependencies]
+proton-srp = "=0.8.4"
+tokio = { version = "1", features = ["test-util", "rt-multi-thread"] }

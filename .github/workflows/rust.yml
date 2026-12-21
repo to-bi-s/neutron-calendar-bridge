@@ -1,0 +1,72 @@
+# The Rust rewrite (docs/RUST-PLAN.md) on Linux and Windows: it builds, the crates' own tests pass, and the app itself
+# starts, shows its window, builds its menus and quits cleanly (checks/app.mjs drives it; no account, no Proton).
+# Runs on a push to `main` that changes the app.
+name: Rust
+on:
+  push:
+    branches: [main]
+    paths: ['crates/**', 'Cargo.toml', 'Cargo.lock', 'checks/app.mjs', 'locales/**', 'resources/icons/**', '.github/workflows/rust.yml']
+permissions:
+  contents: read
+jobs:
+  app:
+    name: The app (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
+    env:
+      # (Without debug information the builds are a fraction of the size: the Linux runner's disk was full, as in Check.)
+      CARGO_PROFILE_DEV_DEBUG: 0
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Room on the disk (the runner's own tool sets that nothing here uses)
+        if: runner.os == 'Linux'
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+      # (The key was "rust-…" while the builds had debug information: those are not taken up again, they would only lie beside the new ones.)
+      - name: What was built before
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: rust-slim-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}-${{ github.run_id }}
+          restore-keys: rust-slim-${{ runner.os }}-
+      - name: What the window needs (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev xvfb dbus-x11
+      - name: What the window needs (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $id = '{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
+          $webview = "HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\$id", "HKCU:\Software\Microsoft\EdgeUpdate\Clients\$id" | Where-Object { Test-Path $_ } | ForEach-Object { (Get-ItemProperty $_).pv }
+          "WebView2 on this system: $webview"
+          if (-not $webview) { Invoke-WebRequest 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile "$env:RUNNER_TEMP\webview2.exe"; Start-Process "$env:RUNNER_TEMP\webview2.exe" -ArgumentList '/silent','/install' -Wait }
+      - name: Build the app (with the hook that lets a script drive it; its window is built to WebAssembly on the way)
+        run: |
+          rustup target add wasm32-unknown-unknown
+          cargo build -p neutron-app --features trial
+      - name: Keep what was built, also when a check fails
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: rust-slim-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}-${{ github.run_id }}
+      - name: The app starts, shows its window, builds its menus and quits cleanly (Linux)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a dbus-run-session -- node checks/app.mjs --verbose
+      - name: The app starts, shows its window, builds its menus and quits cleanly (Windows)
+        if: runner.os == 'Windows'
+        run: node checks/app.mjs --verbose
+      - name: The crates' own tests
+        if: ${{ !cancelled() }}
+        run: cargo test --workspace

@@ -1,0 +1,179 @@
+{
+ "login": {
+  "keyPassword": "4dEDsyXscKpB3TKsbRGoEPnalsSzlA6",
+  "salts": [
+   {
+    "ID": "key-1",
+    "KeySalt": "c2FsdHNhbHRzYWx0c2FsdA=="
+   }
+  ],
+  "user": {
+   "ID": "user-1",
+   "Name": "tobi",
+   "Email": "tobi@proton.test",
+   "Keys": [
+    {
+     "ID": "key-1",
+     "PrivateKey": "-----BEGIN PGP PRIVATE KEY BLOCK-----\n\nxYYEayPkwRYJKwYBBAHaRw8BAQdAaH554WQpx7XGGb+mecyHcgL23oxHQKgZ\nUAnUIL16l7X+CQMIki3pOJS1QXVgRi4WHZTd7yAKEv0dYj/GwkEl60+akZ2N\nYNMrWVPSPlJjDuBGdCe00lFVVeIIYi/T1StJV9HwlvfAlT/udyGvhbo5vzZS\nmc0XdXNlciA8dXNlckBwcm90b24udGVzdD7CwBEEExYKAIMFgmsj5MEDCwkH\nCRD27NpfQAgXJkUUAAAAAAAcACBzYWx0QG5vdGF0aW9ucy5vcGVucGdwanMu\nb3JnvE5KXe5LykHTeDrmXh8Qra6piRdZXmyjHSIPd7vv7XEDFQoIBBYAAgEC\nGQECmwMCHgEWIQQb/SVUA7aJKYo6APn27NpfQAgXJgAAxTUA/RrVmB0ztN2h\nQYy66QJ/j8+w1VJNMzPbyHKqX84EwTjJAP9KzOOmvfnZ9rK1k5xkZWUvMw8l\nUyql80cd+Ho3zt3HCseLBGsj5MESCisGAQQBl1UBBQEBB0BFgmy63LC+x9uc\n9vFlngi405fXhc1HHBykHen8AOAOJAMBCAf+CQMIRLyxYGpow6tgnVlrbtpg\ne5TKuu5ZJLgJTu5iNHNNF6TGIxP0u6LzguvLdagjuUYMJVc/TtmwSfbsCrMl\nnGKiwtqgrVTjd3H9P8M7TKdl98K+BBgWCgBwBYJrI+TBCRD27NpfQAgXJkUU\nAAAAAAAcACBzYWx0QG5vdGF0aW9ucy5vcGVucGdwanMub3JnLSTVugQHevWL\nmGkn05V1OIi2nr8hBnoooyaZN6o2/oACmwwWIQQb/SVUA7aJKYo6APn27Npf\nQAgXJgAA2UMBAITKmeccJYhhFHngDxRG/rkGmr91NdW+uqVAsPK/3nosAQDA\nE6MA4FwQkZGYjEsPesFxaeeD9/3b4SJBjEvfNANgAg==\n=0/8y\n-----END PGP PRIVATE KEY BLOCK-----\n",
+     "Primary": 1,
+     "Active": 1,
+     "Version": 3
+    }
+   ]
+  },
+  "addresses": [
+   {
+    "ID": "id-tobi@pm.test",
+    "Email": "tobi@pm.test",
+    "Status": 1,
+    "Receive": 1,
+    "Send": 1,
+    "Type": 1,
+    "Order": 2,
+    "Keys": []
+   },
+   {
+    "ID": "id-tobi@proton.test",
+    "Email": "tobi@proton.test",
+    "Status": 1,
+    "Receive": 1,
+    "Send": 1,
+    "Type": 1,
+    "Order": 1,
+    "Keys": [
+     {
+      "ID": "a",
+      "Primary": 1,
+      "Active": 1,
+      "Version": 3,
+      "Flags": 3,
+      "PrivateKey": "-----BEGIN PGP PRIVATE KEY BLOCK-----\n\nxYYEayPkwRYJKwYBBAHaRw8BAQdARs7hOPFJBvRJLjaNi9GwVqVvP/d8F9se\nYuNzMRmkCXv+CQMIXFjeZXWlt1NgykRcHZd6oSCWFKFNGkD4sR9ofFfYsvj+\nNh3kTrBuHRh7G3r4w1EZv/9SUA+SVoyAtKKlgheuUCl91DGTbFdNhv4tw+we\niM0XdG9iaSA8dG9iaUBwcm90b24udGVzdD7CwBEEExYKAIMFgmsj5MEDCwkH\nCRBozPiJWbAaLkUUAAAAAAAcACBzYWx0QG5vdGF0aW9ucy5vcGVucGdwanMu\nb3JnZa8xbFg3TXcXUSLBrXsbehvVlIE1zTKoGMfLzOuH2pUDFQoIBBYAAgEC\nGQECmwMCHgEWIQQuTxDr8Oi9Q6/2xT1ozPiJWbAaLgAAgjYBALrzaRVmbLwo\n7x10BCkvG14VRODj7/VKIeLFlIIXgmHaAP0VAQRWBjDcbhmALR7d1OAY8MLP\nuKmytLK/IhEt/NTNBMeLBGsj5MESCisGAQQBl1UBBQEBB0C+2iYvS381Spe8\nZ4cmaQTXYH/2YN3HPJYhHPl00kqBHgMBCAf+CQMI2tlIeDUynExgJEEFanax\nL+80wYIh5u2+z8dhk5jWFmH+mkVAgLocpgzVzXrPP+0U7XDoWbLpbka2S21Q\nLSg1jM32TNKYnhudaJpLHUz+ZsK+BBgWCgBwBYJrI+TBCRBozPiJWbAaLkUU\nAAAAAAAcACBzYWx0QG5vdGF0aW9ucy5vcGVucGdwanMub3Jnrt29dUAR3oar\nGWbXQg20mgvvhGQ+bMqG32+IifFqMY4CmwwWIQQuTxDr8Oi9Q6/2xT1ozPiJ\nWbAaLgAAUVEBAIELsJPiyapgUZHd3W+pBmPQHtpkqUHKVKohr4qvk7pTAP4t\nt19EFikD3cccYcdtIAuL6uZyxaSMCCrFBtrN4CqEDg==\n=pmHH\n-----END PGP PRIVATE KEY BLOCK-----\n",
+      "Token": "-----BEGIN PGP MESSAGE-----\n\nwV4DnLHdUepjdQUSAQdA8YwY/VZ+cwDxMfVGA4xtVqbObKEUE/XjHHT+x/G6\nRSIwdFvCM9Ko1O5TbcbCEZW71TvQOQfbJFYigT8IZyBQvmSQXslZMMPJ89PM\nSwbJi+3H0nEBlk3wnV9ME0061eRDKrN95eyCYkI4PTSNupbV8uaiQnVuHGxo\nZPXldL3pR7W+EZnuCQLFPrj7PU0JQ6f49ZJpGeV+Q0b6D1xolO2lD2msoZLD\n87OYdYNM1OpEQCEmYJDHM69bueTuxULk7o44QIlK8w==\n=CvXT\n-----END PGP MESSAGE-----\n",
+      "Signature": "-----BEGIN PGP SIGNATURE-----\n\nwrsEARYKAG0Fgmsj5P0JEPbs2l9ACBcmRRQAAAAAABwAIHNhbHRAbm90YXRp\nb25zLm9wZW5wZ3Bqcy5vcmfXWKFM3+2CRA3OKXRP5gMxNoDjCWJJ2mCifck5\n9OIpJhYhBBv9JVQDtokpijoA+fbs2l9ACBcmAADP8wD/R25F7OP78vJKOOWy\niZXd4gr/wyJXqZQcwJcUoB14WcEBAOZDTCrpOTODxpvBF2HQiIgh2HabBN1c\n76dK9KMM7aEC\n=Kt1J\n-----END PGP SIGNATURE-----\n"
+     }
+    ]
+   },
+   {
+    "ID": "id-off@proton.test",
+    "Email": "off@proton.test",
+    "Status": 0,
+    "Receive": 1,
+    "Send": 1,
+    "Type": 5,
+    "Order": 1,
+    "Keys": []
+   }
+  ]
+ },
+ "mailbox": {
+  "keyPassword": "tgprKLLvEpULzijPYd11.eH5pxztb3W",
+  "salts": [
+   {
+    "ID": "key-1",
+    "KeySalt": "c2FsdHNhbHRzYWx0c2FsdA=="
+   }
+  ],
+  "user": {
+   "ID": "user-1",
+   "Name": "tobi",
+   "Email": "tobi@proton.test",
+   "Keys": [
+    {
+     "ID": "key-1",
+     "PrivateKey": "-----BEGIN PGP PRIVATE KEY BLOCK-----\n\nxYYEayPkwRYJKwYBBAHaRw8BAQdAaH554WQpx7XGGb+mecyHcgL23oxHQKgZ\nUAnUIL16l7X+CQMI+6mXqgeVEYlgvTIgPV1O/dca+7L7zzM3Tvw1SRnYWT/a\n+2iFsOTiHEYmnN6bcZiY5Vx8Cp187jUEBKmqTxhqN8fqeYIwJMn5krZLDTPF\ni80XdXNlciA8dXNlckBwcm90b24udGVzdD7CwBEEExYKAIMFgmsj5MEDCwkH\nCRD27NpfQAgXJkUUAAAAAAAcACBzYWx0QG5vdGF0aW9ucy5vcGVucGdwanMu\nb3JnvE5KXe5LykHTeDrmXh8Qra6piRdZXmyjHSIPd7vv7XEDFQoIBBYAAgEC\nGQECmwMCHgEWIQQb/SVUA7aJKYo6APn27NpfQAgXJgAAxTUA/RrVmB0ztN2h\nQYy66QJ/j8+w1VJNMzPbyHKqX84EwTjJAP9KzOOmvfnZ9rK1k5xkZWUvMw8l\nUyql80cd+Ho3zt3HCseLBGsj5MESCisGAQQBl1UBBQEBB0BFgmy63LC+x9uc\n9vFlngi405fXhc1HHBykHen8AOAOJAMBCAf+CQMI1pBwK8kJYAZgzbr//zDe\nAgbtdCWo3lOwvn7uDF1d76Bj3hqT7TB0rW+jC2Cos5o1i2+EEJcB3aRzxZoJ\nhvUVHrE8NDufhfP32TqCJsSUGsK+BBgWCgBwBYJrI+TBCRD27NpfQAgXJkUU\nAAAAAAAcACBzYWx0QG5vdGF0aW9ucy5vcGVucGdwanMub3JnLSTVugQHevWL\nmGkn05V1OIi2nr8hBnoooyaZN6o2/oACmwwWIQQb/SVUA7aJKYo6APn27Npf\nQAgXJgAA2UMBAITKmeccJYhhFHngDxRG/rkGmr91NdW+uqVAsPK/3nosAQDA\nE6MA4FwQkZGYjEsPesFxaeeD9/3b4SJBjEvfNANgAg==\n=Cudq\n-----END PGP PRIVATE KEY BLOCK-----\n",
+     "Primary": 1,
+     "Active": 1,
+     "Version": 3
+    }
+   ]
+  },
+  "addresses": [
+   {
+    "ID": "id-tobi@pm.test",
+    "Email": "tobi@pm.test",
+    "Status": 1,
+    "Receive": 1,
+    "Send": 1,
+    "Type": 1,
+    "Order": 2,
+    "Keys": []
+   },
+   {
+    "ID": "id-tobi@proton.test",
+    "Email": "tobi@proton.test",
+    "Status": 1,
+    "Receive": 1,
+    "Send": 1,
+    "Type": 1,
+    "Order": 1,
+    "Keys": [
+     {
+      "ID": "a",
+      "Primary": 1,
+      "Active": 1,
+      "Version": 3,
+      "Flags": 3,
+      "PrivateKey": "-----BEGIN PGP PRIVATE KEY BLOCK-----\n\nxYYEayPkwRYJKwYBBAHaRw8BAQdARs7hOPFJBvRJLjaNi9GwVqVvP/d8F9se\nYuNzMRmkCXv+CQMIXFjeZXWlt1NgykRcHZd6oSCWFKFNGkD4sR9ofFfYsvj+\nNh3kTrBuHRh7G3r4w1EZv/9SUA+SVoyAtKKlgheuUCl91DGTbFdNhv4tw+we\niM0XdG9iaSA8dG9iaUBwcm90b24udGVzdD7CwBEEExYKAIMFgmsj5MEDCwkH\nCRBozPiJWbAaLkUUAAAAAAAcACBzYWx0QG5vdGF0aW9ucy5vcGVucGdwanMu\nb3JnZa8xbFg3TXcXUSLBrXsbehvVlIE1zTKoGMfLzOuH2pUDFQoIBBYAAgEC\nGQECmwMCHgEWIQQuTxDr8Oi9Q6/2xT1ozPiJWbAaLgAAgjYBALrzaRVmbLwo\n7x10BCkvG14VRODj7/VKIeLFlIIXgmHaAP0VAQRWBjDcbhmALR7d1OAY8MLP\nuKmytLK/IhEt/NTNBMeLBGsj5MESCisGAQQBl1UBBQEBB0C+2iYvS381Spe8\nZ4cmaQTXYH/2YN3HPJYhHPl00kqBHgMBCAf+CQMI2tlIeDUynExgJEEFanax\nL+80wYIh5u2+z8dhk5jWFmH+mkVAgLocpgzVzXrPP+0U7XDoWbLpbka2S21Q\nLSg1jM32TNKYnhudaJpLHUz+ZsK+BBgWCgBwBYJrI+TBCRBozPiJWbAaLkUU\nAAAAAAAcACBzYWx0QG5vdGF0aW9ucy5vcGVucGdwanMub3Jnrt29dUAR3oar\nGWbXQg20mgvvhGQ+bMqG32+IifFqMY4CmwwWIQQuTxDr8Oi9Q6/2xT1ozPiJ\nWbAaLgAAUVEBAIELsJPiyapgUZHd3W+pBmPQHtpkqUHKVKohr4qvk7pTAP4t\nt19EFikD3cccYcdtIAuL6uZyxaSMCCrFBtrN4CqEDg==\n=pmHH\n-----END PGP PRIVATE KEY BLOCK-----\n",
+      "Token": "-----BEGIN PGP MESSAGE-----\n\nwV4DnLHdUepjdQUSAQdA8YwY/VZ+cwDxMfVGA4xtVqbObKEUE/XjHHT+x/G6\nRSIwdFvCM9Ko1O5TbcbCEZW71TvQOQfbJFYigT8IZyBQvmSQXslZMMPJ89PM\nSwbJi+3H0nEBlk3wnV9ME0061eRDKrN95eyCYkI4PTSNupbV8uaiQnVuHGxo\nZPXldL3pR7W+EZnuCQLFPrj7PU0JQ6f49ZJpGeV+Q0b6D1xolO2lD2msoZLD\n87OYdYNM1OpEQCEmYJDHM69bueTuxULk7o44QIlK8w==\n=CvXT\n-----END PGP MESSAGE-----\n",
+      "Signature": "-----BEGIN PGP SIGNATURE-----\n\nwrsEARYKAG0Fgmsj5P0JEPbs2l9ACBcmRRQAAAAAABwAIHNhbHRAbm90YXRp\nb25zLm9wZW5wZ3Bqcy5vcmfXWKFM3+2CRA3OKXRP5gMxNoDjCWJJ2mCifck5\n9OIpJhYhBBv9JVQDtokpijoA+fbs2l9ACBcmAADP8wD/R25F7OP78vJKOOWy\niZXd4gr/wyJXqZQcwJcUoB14WcEBAOZDTCrpOTODxpvBF2HQiIgh2HabBN1c\n76dK9KMM7aEC\n=Kt1J\n-----END PGP SIGNATURE-----\n"
+     }
+    ]
+   },
+   {
+    "ID": "id-off@proton.test",
+    "Email": "off@proton.test",
+    "Status": 0,
+    "Receive": 1,
+    "Send": 1,
+    "Type": 5,
+    "Order": 1,
+    "Keys": []
+   }
+  ]
+ },
+ "bootstrap": {
+  "Code": 1000,
+  "Members": [
+   {
+    "ID": "m",
+    "Email": "tobi@proton.test"
+   }
+  ],
+  "CalendarSettings": {
+   "DefaultPartDayNotifications": [
+    {
+     "Type": 1,
+     "Trigger": "-PT15M"
+    },
+    {
+     "Type": 0,
+     "Trigger": "-PT1H"
+    }
+   ],
+   "DefaultFullDayNotifications": [
+    {
+     "Type": 1,
+     "Trigger": "-PT15H"
+    }
+   ]
+  },
+  "Keys": [
+   {
+    "ID": "c",
+    "PrivateKey": "-----BEGIN PGP PRIVATE KEY BLOCK-----\n\nxYYEayPkwRYJKwYBBAHaRw8BAQdAy6J70xmoYWSd1HaIEraHST6kZcMPU9Xx\ndGh0WhjbWwn+CQMI65JAUEPt5iJgFmAhlUh4NnZZJZuARDg4U8671UH/SS6H\nTNa8deLRGJXI//3iEloOPmj2J9WhSvzTXTbMwU4ceP68ySsLkNzijvQMHXn2\nFs0MQ2FsZW5kYXIga2V5wsARBBMWCgCDBYJrI+TBAwsJBwkQMgBRFKgpDRtF\nFAAAAAAAHAAgc2FsdEBub3RhdGlvbnMub3BlbnBncGpzLm9yZ2DHN9Ughsm6\nq7ZaesyYBOweP3wdWTfEDJ5rM+Cq6KdfAxUKCAQWAAIBAhkBApsDAh4BFiEE\no+kidrCuu5nhtJ2hMgBRFKgpDRsAAOoGAP95YVuzzgp8UIXVdkMa67asCWC/\nwapUa38ikXpa5tinUQEAv9SKuGGlItel5IV/Lml1Uk5u8cejqGalFDTTe6sS\nBAnHiwRrI+TBEgorBgEEAZdVAQUBAQdALDa7WT+LIEjjVA3nozoHdLn0eSF8\nEJdjk24JGNmgczQDAQgH/gkDCJplWh3riW8xYDqmd/AdqMBhANJ08AxulfVs\n5DsjTyRiuGYrqB3PckJuDaI3bNXq4prEeqkmgy9PkJ4zhSX/Kl5SZKgeWxIt\nhRYUn9XAlxLCvgQYFgoAcAWCayPkwQkQMgBRFKgpDRtFFAAAAAAAHAAgc2Fs\ndEBub3RhdGlvbnMub3BlbnBncGpzLm9yZ1lLSZ+LMYWwEGYFTtJT0VYKgzms\nTwqEKDtFh8fO6ZpAApsMFiEEo+kidrCuu5nhtJ2hMgBRFKgpDRsAAAiJAQDx\nXTxNoaBIgZxTDKbCrQZEB9iHz8g533Tyhz37zwzxzQEA91rsIGuVSQT3Ye2j\n8U6RLBznMJ/QBsXgxRy5Tx0OoQo=\n=w8Tl\n-----END PGP PRIVATE KEY BLOCK-----\n",
+    "PassphraseID": "p",
+    "Flags": 3
+   }
+  ],
+  "Passphrase": {
+   "ID": "p",
+   "MemberPassphrases": [
+    {
+     "MemberID": "m",
+     "Passphrase": "-----BEGIN PGP MESSAGE-----\n\nwV4DreNM2N4C5qISAQdAj2kVxuCfhZPVlKtL8v6U8KDQfRUX1ZQpQdhxeHWx\nX3ww0daaVw74JbBJ5L+B2K4vlR5wvz+lOjMx6YdSJSFrJ/zRcrcIPW6nLKOf\nve+zZp020l0BO3fira7N8uC9oA4+7YgE/trP7zLNDmCJHbbdefaONSxSEsQr\nhuYcvGTrGnv/VE5zKi6y84CnqIwA3uLfUrQH75pMWucem/MZCyxkeg7hUIXT\nBigE+x7BJLB9h3c=\n=j51U\n-----END PGP MESSAGE-----\n",
+     "Signature": "-----BEGIN PGP SIGNATURE-----\n\nwrsEARYKAG0Fgmsj5P0JEGjM+IlZsBouRRQAAAAAABwAIHNhbHRAbm90YXRp\nb25zLm9wZW5wZ3Bqcy5vcmdzeJ6TzgOO9Bt8sfw5pgl4HN3ii8+MkhJZCdrs\nTDJZ8RYhBC5PEOvw6L1Dr/bFPWjM+IlZsBouAAD0dAD/Ux69o3dzqzaCNQHe\nHQC/HyjWQF7bxYEceHtzWp5TnAgA/2dy9D/wlqpP8xs9UPmYp1OrpF7E4m1S\nU+SPsgd5Ju4A\n=Ct14\n-----END PGP SIGNATURE-----\n"
+    }
+   ]
+  }
+ }
+}

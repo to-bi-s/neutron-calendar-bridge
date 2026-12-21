@@ -1,0 +1,15 @@
+[package]
+name = "neutron-ui-build"
+description = "Neutron Calendar Bridge: builds the window (crates/ui) to WebAssembly and puts it next to its page and styles"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# (the same version as the `wasm-bindgen` the window is built with)
+wasm-bindgen-cli-support = "=0.2.130"

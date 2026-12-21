@@ -1,0 +1,8 @@
+[
+{"in":"BEGIN:VEVENT\r\nUID:x\r\nX-PM-CONFERENCE-ID;X-PM-PROVIDER=2:ABCDEFGHIJ\r\nX-PM-CONFERENCE-URL;X-PM-HOST=tobi@proton.test:https://meet.proton.me/join/id-ABCDEFGHIJ#pwd-x\r\nEND:VEVENT","out":{"provider":2,"id":"ABCDEFGHIJ","url":"https://meet.proton.me/join/id-ABCDEFGHIJ#pwd-x","host":"tobi@proton.test"}},
+{"in":"BEGIN:VEVENT\r\nUID:x\r\nX-PM-CONFERENCE-ID;X-PM-PROVIDER=1:123\r\nX-PM-CONFERENCE-URL;X-PM-PASSWORD=\"a;b\":https://zoom.test/j/123\r\nEND:VEVENT","out":{"provider":1,"id":"123","url":"https://zoom.test/j/123","password":"a;b"}},
+{"in":"BEGIN:VEVENT\r\nUID:x\r\nX-PM-CONFERENCE-ID:123\r\nX-PM-CONFERENCE-URL:https://x.test\r\nEND:VEVENT","out":{"provider":2,"id":"123","url":"https://x.test"}},
+{"in":"BEGIN:VEVENT\r\nUID:x\r\nX-PM-CONFERENCE-ID:\r\nX-PM-CONFERENCE-URL:\r\nEND:VEVENT","out":null},
+{"in":"BEGIN:VEVENT\r\nUID:x\r\nX-PM-CONFERENCE-ID:1\r\nEND:VEVENT","out":null},
+{"in":"BEGIN:VEVENT\r\nUID:x\r\nEND:VEVENT","out":null}
+]

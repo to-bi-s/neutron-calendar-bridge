@@ -1,0 +1,43 @@
+{
+  "name": "neutron-calendar-bridge",
+  "version": "1.0.8",
+  "description": "Neutron Calendar Bridge before 2.0.0 (Electron, TypeScript), kept for tests only: its tests and comparisons judge the Rust code. Nothing here is shipped.",
+  "private": true,
+  "workspaces": [
+    "client"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/to-bi-s/neutron-calendar-bridge.git"
+  },
+  "main": "dist/main/main.js",
+  "license": "GPL-3.0-only",
+  "author": "Tobi <t0-b1-s@pm.me>",
+  "scripts": {
+    "build": "tsc -p tsconfig.json && node scripts/copy-renderer.mjs",
+    "test": "tsx --test tests/**/*.test.ts",
+    "test:i18n": "npm run build && electron tests/electron/renderer-i18n.harness.js",
+    "strings": "node scripts/extract-strings.mjs",
+    "seed:sessions": "electron scripts/seed-test-sessions.js"
+  },
+  "dependencies": {
+    "@journeyapps/sqlcipher": "6.0.0",
+    "electron-updater": "6.8.11",
+    "express": "4.22.3",
+    "node-ical": "0.27.3",
+    "proton-calendar-client": "0.1.0"
+  },
+  "devDependencies": {
+    "@types/express": "5.0.3",
+    "@types/node": "24.4.0",
+    "electron": "^40.8.2",
+    "electron-builder": "26.0.12",
+    "node-addon-api": "8.9.2",
+    "tsx": "4.20.4",
+    "typescript": "5.9.2"
+  },
+  "allowScripts": {
+    "electron@40.8.2": true,
+    "@journeyapps/sqlcipher@6.0.0": true
+  }
+}

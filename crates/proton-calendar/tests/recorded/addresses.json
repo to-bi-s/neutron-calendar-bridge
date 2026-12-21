@@ -1,0 +1,9 @@
+[
+{"in":["tobi@proton.me","to.bi+work@proton.me"],"out":{"guessed":"tobi@proton.me","alias":"tobi+work@proton.me","uid":"tobi@proton.me"}},
+{"in":["tobi+a@proton.me","tobi+b@proton.me"],"out":{"guessed":"tobi@proton.me","alias":"tobi+a@proton.me","uid":"tobi+a@proton.me"}},
+{"in":["a.B+c@GMAIL.com","x+@y.test"],"out":{"guessed":"ab@gmail.com","alias":"a.B+c@GMAIL.com","uid":"a.B+c@GMAIL.com"}},
+{"in":["A+b@Outlook.com",""],"out":{"guessed":"a@outlook.com","alias":"A+b@Outlook.com","uid":"A+b@Outlook.com"}},
+{"in":["Kein.At","x+y"],"out":{"guessed":"kein.at","alias":"Kein.At","uid":"Kein.At"}},
+{"in":["u@custom.test","u+tag+two@custom.test"],"out":{"guessed":"u@custom.test","alias":"u+tag+two@custom.test","uid":"u@custom.test"}},
+{"in":["üüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüü@xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","a"],"out":{"guessed":"üüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüü@xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","alias":"üüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüü@xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","uid":"üüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüü@xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}}
+]

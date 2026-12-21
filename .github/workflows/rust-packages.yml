@@ -1,0 +1,171 @@
+# The app's packages for Linux (AppImage and .deb, both chips) and Windows (installer), and their trials: the AppImage
+# on a newer system than it was built on, the .deb on bare systems (checks/packages/). The packages are the run's
+# artifacts; the update key is not here, they are signed on the Mac afterwards (scripts/rust-release-files.mjs --sign).
+# Runs by hand (Actions → Rust packages → Run workflow), and on a push to `main` that changes the packaging.
+name: Rust packages
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/rust-packages.yml', 'crates/app/tauri.conf.json', 'crates/app/packaging/**', 'checks/packages/**', 'scripts/rust-release-files.mjs']
+permissions:
+  contents: read
+env:
+  TAURI_CLI: '@tauri-apps/cli@2.13.1'
+  # Without the update key the packages are built unsigned for the updater; the signatures are made on the Mac.
+  NO_UPDATE_KEY: packaging/no-update-key.json
+jobs:
+  linux:
+    name: AppImage and .deb (${{ matrix.chip }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The oldest system the packages are for: what is built here runs on it and on everything newer.
+          - { chip: x64, os: ubuntu-22.04, appimage: x86_64, deb: amd64 }
+          - { chip: arm64, os: ubuntu-22.04-arm, appimage: arm64, deb: arm64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: What the build needs
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev file
+          command -v rustup || { curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal; echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"; }
+      - name: Build the app and its packages
+        working-directory: crates/app
+        run: |
+          rustup target add wasm32-unknown-unknown
+          mkdir -p web # the packager looks for the window's folder before the build that fills it
+          npx --yes "$TAURI_CLI" build --bundles deb,appimage --config "$NO_UPDATE_KEY"
+      - name: The packages, under the names the release carries
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
+          mkdir packages
+          cp target/release/bundle/appimage/*.AppImage "packages/neutron-calendar-bridge-$version-${{ matrix.appimage }}.AppImage"
+          cp target/release/bundle/deb/*.deb "packages/neutron-calendar-bridge-$version-${{ matrix.deb }}.deb"
+          chmod +x packages/*.AppImage
+          ls -la packages
+          dpkg-deb --info packages/*.deb
+          dpkg-deb --contents packages/*.deb | grep -v '/icons/'
+      - uses: actions/upload-artifact@v6
+        with:
+          name: linux-${{ matrix.chip }}
+          path: packages/
+          retention-days: 14
+          if-no-files-found: error
+
+  windows:
+    name: Installer (x64)
+    runs-on: windows-2022
+    timeout-minutes: 75
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Build the app and its installer
+        working-directory: crates/app
+        run: |
+          rustup target add wasm32-unknown-unknown
+          New-Item -ItemType Directory -Force web | Out-Null # the packager looks for the window's folder before the build that fills it
+          npx --yes "$env:TAURI_CLI" build --bundles nsis --config "$env:NO_UPDATE_KEY"
+      - name: The installer, under the name the release carries
+        run: |
+          $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.*)"' | Select-Object -First 1).Matches.Groups[1].Value
+          New-Item -ItemType Directory packages | Out-Null
+          Copy-Item (Get-ChildItem target\release\bundle\nsis\*.exe | Select-Object -First 1).FullName "packages\neutron-calendar-bridge-$version-x64.exe"
+          Get-ChildItem packages | Format-Table Name, Length
+      - name: Installed without questions, the app starts, serves CalDAV and writes its log; then it is removed again
+        run: |
+          $setup = (Get-ChildItem packages\*.exe).FullName
+          Start-Process -FilePath $setup -ArgumentList '/S' -Wait
+          $exe = Get-ChildItem "$env:LOCALAPPDATA" -Recurse -Depth 2 -Filter 'neutron-calendar-bridge.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $exe) { throw "the installer left no neutron-calendar-bridge.exe under $env:LOCALAPPDATA" }
+          "installed: $($exe.FullName)"
+          Get-ChildItem $exe.DirectoryName | Format-Table Name, Length
+          $data = "$env:APPDATA\neutron-calendar-bridge"
+          New-Item -ItemType Directory -Force $data | Out-Null
+          Set-Content -Path "$data\config.json" -Value '{"caldavPort":33291}' -Encoding ascii
+          $app = Start-Process -FilePath $exe.FullName -PassThru
+          $answer = '000'
+          foreach ($second in 1..60) {
+            # (asked the way a calendar app first asks: a plain GET gets 503 only while the app still starts, 401 after)
+            $answer = curl.exe -s -o NUL -m 3 -w '%{http_code}' -X PROPFIND -H 'Depth: 0' http://127.0.0.1:33291/
+            if ($answer -eq '503') { break }
+            Start-Sleep -Seconds 1
+          }
+          $log = "$data\logs\bridge.log"
+          if (Test-Path $log) { "--- bridge.log ---"; Get-Content $log }
+          if ($app.HasExited) { throw "the app ended with exit code $($app.ExitCode)" }
+          if ($answer -ne '503') { throw "the app does not serve CalDAV (answer: $answer)" }
+          if (-not (Select-String -Path $log -Pattern 'starting; log:' -Quiet)) { throw 'the log does not say the app started' }
+          "the app runs and serves CalDAV on port 33291 (no account yet: 503)"
+          Stop-Process -Id $app.Id -Force
+          Get-Process -Name 'neutron-calendar-bridge' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+          Start-Sleep -Seconds 2
+          $uninstall = Join-Path $exe.DirectoryName 'uninstall.exe'
+          if (-not (Test-Path $uninstall)) { throw 'no uninstall.exe beside the app' }
+          Start-Process -FilePath $uninstall -ArgumentList '/S' -Wait
+          foreach ($second in 1..30) { if (-not (Test-Path $exe.FullName)) { break }; Start-Sleep -Seconds 1 }
+          if (Test-Path $exe.FullName) { throw 'the app is still there after uninstalling' }
+          "uninstalled: the app is gone"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: windows-x64
+          path: packages/
+          retention-days: 14
+          if-no-files-found: error
+
+  trials:
+    name: The Linux packages, tried (${{ matrix.chip }})
+    needs: linux
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # A newer system than the one the packages were built on.
+          - { chip: x64, os: ubuntu-24.04 }
+          - { chip: arm64, os: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          name: linux-${{ matrix.chip }}
+          path: packages
+      - name: What the trials need (a display and a session bus; nothing the app itself needs)
+        run: |
+          sudo apt-get update
+          # (libegl1, libgl1, libgles2: the graphics libraries every desktop has; an AppImage does not bring them, and
+          # without libGLESv2 the web view ends the app a moment after it started)
+          sudo apt-get install -y --no-install-recommends xvfb xauth dbus-x11 iproute2 libegl1 libgl1 libgles2
+          chmod +x packages/*.AppImage
+          ls -la packages
+      - name: The AppImage starts on this system as it is
+        id: plain
+        continue-on-error: true
+        run: bash checks/packages/start.sh "$PWD"/packages/*.AppImage
+      - name: What an AppImage may need on Ubuntu 24.04
+        if: steps.plain.outcome == 'failure'
+        run: sudo apt-get install -y --no-install-recommends libfuse2t64
+      - name: The AppImage starts
+        if: steps.plain.outcome == 'failure'
+        run: bash checks/packages/start.sh "$PWD"/packages/*.AppImage
+      - name: The .deb on bare systems (Ubuntu 22.04 and 24.04, Debian 12)
+        run: |
+          for system in ubuntu:22.04 ubuntu:24.04 debian:12; do
+            docker run --rm -v "$PWD:/work" -w /work "$system" bash checks/packages/bare.sh packages/*.deb
+          done
+      - name: How old a system the .deb runs on (the newest glibc version its program asks for)
+        run: |
+          dpkg-deb -x packages/*.deb "$RUNNER_TEMP/new"
+          echo "the .deb asks for $(objdump -T "$RUNNER_TEMP/new/usr/bin/neutron-calendar-bridge" | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -n 1) (Ubuntu 22.04 has 2.35, Debian 12 2.36, Ubuntu 24.04 2.39)"

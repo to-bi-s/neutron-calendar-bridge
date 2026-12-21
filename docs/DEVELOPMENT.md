@@ -1,127 +1,102 @@
 # Developing and releasing Neutron Calendar Bridge
 
-Everything a contributor or maintainer needs that a user does not: how the app is built, tested, signed, released and translated, and how it is put together. The user side is in the [README](../README.md); what the app does in detail is in [BEHAVIOUR.md](BEHAVIOUR.md).
+What a contributor or maintainer needs that a user does not: where things are, how the app is built, checked, packaged and translated. The user side is in the [README](../README.md); what the app does in detail is in [BEHAVIOUR.md](BEHAVIOUR.md); how the app came to be Rust is in [RUST-PLAN.md](RUST-PLAN.md).
 
-## If you have never built an app like this
+From 2.0.0 the app is written in Rust. Up to 1.0.8 it was Electron and TypeScript; a part of that code is kept in `typescript/`, for tests only (its [README](../typescript/README.md) says what and why).
 
-You don't need to be a programmer to build or poke at this app, but a few words help when the instructions below say "Node", "npm" or "Electron":
+## Where things are
 
-- **Node.js** is a program that runs JavaScript outside a browser — the same language web pages use, but on your Mac as an ordinary program. This app is written in TypeScript (JavaScript with type annotations) and everything that builds, tests and packages it is a Node.js script. Get it from [nodejs.org](https://nodejs.org) (the "LTS" installer; version 22 or newer) or, if you use Homebrew, `brew install node`. Afterwards `node --version` in the Terminal prints the version.
-- **npm** comes with Node.js. It downloads the open-source packages the app depends on (`npm install` reads `package.json`, fetches them into `node_modules/`) and runs the project's named commands (`npm run check`, `npm start`, … — the list is the `scripts` section of `package.json`).
-- **Electron** is what turns a web-technology app into a Mac app: a window with Chromium inside for the interface (`src/renderer/`), and Node.js behind it for the real work (`src/main/`: talking to Proton, the local database, the CalDAV server). npm installs it like any other package.
-- **The Xcode Command Line Tools** are Apple's compilers. Two small pieces of the app are not JavaScript — the encrypted database (SQLCipher) and the module that animates the menu-bar menu — and are compiled on your Mac during `npm install` and `npm run build`. `xcode-select --install` gets them (a few hundred MB, no Apple ID needed). Signing and notarizing a build for others (further down) is the one step that needs an Apple Developer account; running the app from source does not.
-- **git** is how the source is fetched and how changes are tracked; it is part of the Command Line Tools.
+| Folder | What it is |
+|---|---|
+| `crates/proton-calendar` | The library: sign-in, sessions, keys, reading and writing events and invitations at Proton |
+| `crates/bridge` | The bridge: one sync engine per account, the encrypted local copy (SQLCipher), the outbox, the CalDAV server, the settings, the texts |
+| `crates/app` | The app around it (Tauri): window, menu-bar icon, menus, notifications, start with the system, updates |
+| `crates/ui` | The window, compiled to WebAssembly; its page, styles and pictures are in `crates/ui/page` |
+| `crates/ui-build` | Builds the window into a folder a web view can show; the app's build script calls it |
+| `crates/live` | The library as a program that scripts can talk to: the live tests and comparisons use it |
+| `locales/` | The five translations (`de`, `nl`, `fr`, `es`, `it`); English is the text in the code |
+| `resources/icons` | The app's icons for the three systems |
+| `scripts/` | `check.mjs`, the Mac app for trying (`rust-app.mjs`), the packages (`rust-package.mjs`, `rust-release-files.mjs`), the list of third-party licences (`notices.mjs`), the icon tools |
+| `checks/` | The app driven by script (`app.mjs`), and the Linux package trials (`packages/`) |
+| `typescript/` | The old code that judges the new, and the comparisons (`typescript/compare`) |
 
-With those four in place, the five commands under "Building from source" are all there is: clone, install, check, start. Everything the app does is in `src/` and `client/src/`, in files whose names say what they hold; the comments at the top of each file explain the rest.
+Every Rust file names the code it follows ("Upstream"): a path in `typescript/` (`src/main/…`, `client/src/…`), or Proton's file and commit.
 
-## How it works
+The app identifies itself to Proton as `NeutronCalendarBridge/<version>` with Proton's generic app version `Other`, never as one of Proton's own apps. Proton answers such a sign-in with a CAPTCHA; the password is used for the sign-in only and not kept.
 
-- `src/main/proton-adapter.ts` — wraps the library in `client/` (proton-calendar-client, the fork of Tactless Autist's library): sign-in (CAPTCHA via a window with Proton's own verification page, second factor, mailbox password), session handling, reading and writing events.
-- `src/main/bridge-service.ts` — the sync engine: one per Proton account, reconciles Proton and the local copy in both directions, follows Proton's change feeds, runs the outbox for changes made while Proton could not be reached.
-- `src/main/mirror-database.ts` — the local copy of calendars and events (SQLite, encrypted with SQLCipher; the key lives with the saved login).
-- `src/main/caldav-server.ts` — an Express CalDAV server (PROPFIND/REPORT/sync-token, Apple's calendar-color namespace, free/busy and guest search for Calendar.app) bound to 127.0.0.1, Digest or Basic authentication with a generated password.
-- `src/main/secret-store.ts` — the saved login, Proton's session, the CalDAV password and the key of the local copy, encrypted with a key in the macOS Keychain (Electron `safeStorage`).
-- `src/main/private-log.ts` — quiet logs: titles, addresses and texts are left out of `bridge.log` unless "Detailed logging" is on.
-- `src/main/updater.ts` — automatic updates from GitHub Releases (electron-updater).
-- `src/renderer/` — the window (plain HTML/CSS/JS, no framework); `src/locales/` — the five translations.
+## Building
 
-The app identifies itself to Proton as `NeutronCalendarBridge/<version>` with Proton's generic app version `Other` — never as one of Proton's own apps. Proton answers such a sign-in with a CAPTCHA; the password is used for the SRP sign-in only and not kept.
+Needs Rust ([rustup.rs](https://rustup.rs)) with `rustup target add wasm32-unknown-unknown` (the window) and `rustup component add clippy` (the check).
 
-## Building from source
+- **Mac:** `node scripts/rust-app.mjs` builds `target/app/Neutron Calendar Bridge.app` and signs it (with the Developer ID when there is one, so that the Keychain takes every build for the same app). Xcode's Command Line Tools are needed.
+- **Linux:** `cargo build -p neutron-app`, after `sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev`.
+- **Windows:** `cargo build -p neutron-app`; WebView2 is part of Windows 11 and of current Windows 10.
 
-You need macOS, Node.js 22 or newer, and the Xcode Command Line Tools (see above): the encrypted local copy (SQLCipher) is compiled during `npm install`, and `npm run build` compiles the small native module that turns the sync symbol in the menu-bar menu (`native/menu-spinner`, for Apple silicon and Intel in one fat binary). The library is an npm workspace in `client/`, so one install at the top covers both (the library's `prepare` script builds it):
+**Beside an installed app:** started with `NEUTRON_PROFILE=dev`, the app keeps its data, its logs and its password-store entry under `neutron-calendar-bridge-dev`. Put a free `caldavPort` into that folder's `config.json` first, or sign a test account in there with `crates/bridge/examples/trial.rs`, which does it. Without the variable the app uses the real folder of an installed app.
 
-```bash
-git clone https://github.com/to-bi-s/neutron-calendar-bridge.git
-cd neutron-calendar-bridge
-npm install
-npm run check        # library build + its offline tests, bridge tests, texts and catalogs, bridge build
-npm start            # runs the bridge from the checkout
-```
+## Checking
 
-The lock file is committed; `npm ci` installs exactly those versions. `npm run check` is the gate before every change: it runs the library's build and offline tests, the bridge's tests (`npm test` alone runs just those), the texts-and-catalogs check (every text of the window and the code has its entry in the five language catalogs) and the bridge build, and stops at the first failure.
+`npm run check` at the top runs everything that must pass before a commit (`scripts/check.mjs`): that the list of third-party licences fits the dependencies, the Rust linter and tests, the TypeScript library's own build and tests, and the two comparisons that run the old tests on the Rust code (the library's suites, and the 283 bridge tests). It needs `npm ci` in `typescript/` once; `node scripts/check.mjs --rust-only` leaves the TypeScript side out.
 
-A packaged app:
+Not part of it, because they need a display, a built app or Proton:
 
-```bash
-npm run package:mac  # → release/: a DMG and a ZIP per architecture (arm64 and x64, from either kind of Mac), plus latest-mac.yml for the updater
-```
+| Command | What it does |
+|---|---|
+| `node checks/app.mjs` | The app itself, driven by script: starts, shows its window, builds its menus, answers CalDAV, quits cleanly. Build with the hook first: `node scripts/rust-app.mjs --trial` on the Mac, `cargo build -p neutron-app --features trial` elsewhere |
+| `node checks/app.mjs --live` | The same with the test account signed in to the profile `dev`, at the real Proton |
+| `npx electron compare/window.harness.js` (in `typescript/`) | The Rust window beside the old one through the same 358 states and clicks: markup, controls, calls and a picture compared after each. Build first: `cargo run -p neutron-ui-build -- target/window-new` |
+| `cargo test -p neutron-ui herbert_through_the_year -- --ignored` | Writes `target/herbert-year/index.html` (Herbert on about a hundred days of the year with what his almanac gives him, the plants' years, the feasts, the night sky through the year, and every plant, flier, constellation and feast symbol by itself) and `sky.html` beside it (a day in June and one in December hour by hour, sunrises and sunsets, eclipses, planets, a shooting star) and `twilight.html` (the twilight step by step: the sun from 9° below the horizon to 10° above it, rising and setting, sixty cards). For looking at; open them in a browser. The comparison above runs without his surroundings (it sets `herbert-nature` to `off`: the old window has none); to see them in the real window: `HERBERT_NATURE=on HERBERT_DAY=2027-04-03T10 npx electron compare/window.harness.js --only "flows linux" --shots <folder> --all-shots` |
+| the live comparisons (`typescript/compare/README.md`) | Test accounts at the real Proton; one run at a time, spaced out |
 
-Both package commands end with `npm rebuild @journeyapps/sqlcipher`: electron-builder compiles SQLCipher in `node_modules` once per architecture and leaves the last one (Intel) behind, which the tests on an Apple-silicon Mac could not load — the rebuild puts this Mac's build back. If `npm test` ever fails with "incompatible architecture", that command is the fix.
+## Packages
 
-This build is not signed or notarized (unless a Developer ID certificate is in your Keychain, which electron-builder then uses). macOS therefore blocks the first start: right-click the app in Applications → **Open**, or allow it under System Settings → Privacy & Security after the first refusal. The app keeps its data in `~/Library/Application Support/neutron-calendar-bridge` and its log in `~/Library/Logs/neutron-calendar-bridge/bridge.log`.
+- **Mac:** `node scripts/rust-package.mjs --arch both` makes, per chip, the signed app, its DMG and the app as `.tar.gz` with its signature, in `target/packages/`. It needs `cargo install tauri-cli`, `rustup target add aarch64-apple-darwin x86_64-apple-darwin`, the Developer ID certificate, and the update key in the Keychain entry "Neutron Calendar Bridge update key". `--notarize` sends the app and the DMG to Apple: only for builds that are given out.
+- **Linux and Windows:** the workflow "Rust packages" builds the AppImage and the .deb for both chips (on Ubuntu 22.04, the oldest system they are for) and the Windows installer, and tries them (`checks/packages/`). It runs on a push that changes the packaging. The .deb asks the system for everything it needs; the AppImage brings its web view but not the graphics libraries of a desktop (libEGL, libGL, libGLESv2), which a bare server lacks and the trial therefore installs. Download its artifacts into `target/packages/` (`gh run download <run> --dir <folder>`, then move the files up).
+- **The update feed:** `node scripts/rust-release-files.mjs --sign` signs the Linux and Windows packages with the update key and writes `latest.json` for everything in the folder. The key is only in the Mac's Keychain, never on GitHub; without it no installed app can be updated, so a backup of it is kept elsewhere. Run `rust-package.mjs` first: it empties the folder.
 
-### The macOS 26 app icon
-
-`resources/icons/app-icon.icns` is the icon for macOS up to 15. macOS 26 wants an Icon Composer icon: `resources/icons/AppIcon.icon` compiled into `resources/icons/Assets.car` (`npm run icon:tahoe`, needs the full Xcode 26 selected with `xcode-select`). The compiled file is committed; the build's afterPack hook (`scripts/after-pack.cjs`) puts it into the app with `CFBundleIconName`.
-
-## Signed builds
-
-A build that opens on any Mac without a warning is signed with a Developer ID and notarized by Apple. It needs an Apple Developer Program membership and two things in your login Keychain, set up once:
-
-1. **The certificate**: Xcode → Settings → Accounts → (your Apple ID) → Manage Certificates → **+** → **Developer ID Application**. `security find-identity -v -p codesigning` then lists "Developer ID Application: *Name* (*Team ID*)".
-2. **Notarization credentials**: create an app-specific password at [account.apple.com](https://account.apple.com) (Sign-In and Security → App-Specific Passwords), then store it under a profile name (the command asks for the password; nothing is written to the repository):
-
-   ```bash
-   xcrun notarytool store-credentials neutron-notary --apple-id <your Apple ID> --team-id <Team ID>
-   ```
-
-Then:
-
-```bash
-npm run package:mac:release   # both architectures: signed, notarized and stapled apps and DMGs, checked as Gatekeeper checks them
-npm run package:mac:quick     # for testing: this Mac's architecture only, the DMG only signed (one wait for Apple instead of two)
-```
-
-The app is signed with the hardened runtime and `resources/entitlements.mac.plist` (only what Electron's JavaScript engine needs; library validation stays on, since every native module is signed with the same certificate). `NEUTRON_NOTARY_PROFILE` picks another profile name. Notarization usually takes a few minutes per upload. Builds given to others go through the full release. CI builds stay unsigned.
-
-## Linux builds (1.0.6)
-
-```bash
-npm run package:linux   # on Linux: release/<name>-<version>-<arch>.AppImage and .deb, x64 and arm64 (add --arm64 or --x64 after `electron-builder --linux` for one)
-```
-
-Both come from the same `package.json` (`build.linux`: AppImage and .deb, x64 and arm64, Office category, the maintainer, a description without Calendar.app). What differs from the Mac:
-
-- **Build on Linux.** electron-builder packages the other architecture too, with a downloaded SQLCipher build; what was tried: arm64 on an arm64 VM (`npx electron-builder --linux --arm64 --publish never` after `npm run build`). An Apple-silicon Mac's Parallels VM is arm64; CI's `ubuntu-24.04` runners are x64, `ubuntu-24.04-arm` arm64.
-- **The .deb on arm64 needs the system `fpm`**: electron-builder's bundled one is x86 only. `sudo apt install ruby ruby-dev rubygems build-essential && sudo gem install fpm --no-document`, then `USE_SYSTEM_FPM=true npm run package:linux`.
-- **The launcher** (`scripts/after-pack.cjs`): the executable is a shell script in front of the real one (`neutron-calendar-bridge.bin`). Inside an AppImage it adds `--no-sandbox`: on Ubuntu 24.04 and later AppArmor keeps unprivileged user namespaces from the app and the SUID sandbox helper cannot be used from an AppImage mount, so Chromium aborted before the app showed anything. The .deb's install script sets the helper up, so the sandbox stays on there.
-- **The icon** (1.0.7): `resources/icons/linux/` holds the launcher icon as PNGs (16 to 1024 px, named `<size>x<size>.png`; `build.linux.icon` points at the folder, so the .desktop entry, the AppImage and the dock get them, and the window carries the 256 px one). They are the macOS 26 icon as macOS renders it (the glass plate from `Assets.car`), drawn once on a Mac by `npm run icon:linux` from a built app (`release/mac-arm64/Neutron Calendar Bridge.app`, or a path as argument) through the system's icon service; re-run it after changing the icon and commit the PNGs.
-- **The Intel (x64) build** (1.0.7) comes from GitHub Actions (`.github/workflows/linux.yml`, an x64 runner): started by hand (Actions → Linux → Run workflow on the branch) or by a `v*` tag, it runs `npm ci`, `npm run build` and `electron-builder --linux AppImage deb --x64` and keeps the AppImage, the .deb and `latest-linux.yml` as the artifact `linux-x64` for seven days — `gh run download <run id> --name linux-x64 --dir release/x64` fetches them for the Release. The ARM files come from the VM (above); the updater reads `latest-linux.yml` on x64 and `latest-linux-arm64.yml` on ARM, so both are attached.
-- **No signing**: nothing to notarize; the files are attached to the GitHub Release as they are. electron-updater updates an AppImage from `latest-linux.yml` (the .deb is updated by hand).
-- **Running the AppImage from a terminal**: `./neutron-calendar-bridge-<version>-<arch>.AppImage` (needs `libfuse2t64` on Ubuntu 24.04). The app's folder is `~/.config/neutron-calendar-bridge/` (logs in `logs/`).
-- **Try it in a VM**: `systemd-run --user --unit=ncb <path to the AppImage>` starts it inside the desktop session from an SSH shell; `journalctl --user -u ncb` has its output. GNOME refuses screenshots over D-Bus; Print in the VM saves to `~/Pictures/Screenshots/`.
+The app asks `https://github.com/to-bi-s/neutron-calendar-bridge/releases/latest/download/latest.json` a minute after starting and then daily, and takes only updates signed with the update key (its public half is in `crates/app/tauri.conf.json`). Release asset names must not contain spaces.
 
 ## Releasing
 
-Two repositories: this public one (`main` = the published history, starting at 1.0.0) and a private one with the full history before 1.0.0. Work happens on the private `main`; a release carries the new commits to the public branch:
+Tobi decides when, and every push goes through his confirmation. Work happens on the main branch of the public repository, `to-bi-s/neutron-calendar-bridge` (remote `origin`), commit by commit, also between releases: what is on `main` is the next version in the making, and the newest release is what people install. The private repository `neutron-calendar-bridge-legacy` (remote `legacy`) is the archive of what came before and is not worked in: the Electron versions, and the history of the Rust rewrite up to 21 December 2026, which came here as one commit.
 
-```bash
-npm run package:mac:release                 # the release script lists the files to attach at the end
-git checkout public
-git cherry-pick <last published commit>..main
-git push origin public:main
-git tag -a v<version> -m "Neutron Calendar Bridge <version>" && git push origin v<version>
-git checkout main && git push legacy main
-```
+1. **Before anything is built:** go through what is still open and decide what goes in. The version stands in `Cargo.toml` (the workspace's) and in the top `package.json`; `CHANGELOG.md` gets its `## <version> (<why>)` section, written for the user and ending with an "Updating:" line. The app shows the changelog on its Info page, so the packages are built after the texts are final. `npm run check`, commit.
+2. **Push `main` to `origin`** and wait for Check and Rust. Start the packages for this commit when the push did not: `gh workflow run rust-packages.yml --repo to-bi-s/neutron-calendar-bridge --ref main`. All of its jobs must be green, the trials included.
+3. **The Mac packages:** `node scripts/rust-package.mjs --arch both --notarize`. It empties `target/packages/` and leaves there, per chip, the DMG and the app as `.tar.gz` with its signature.
+4. **The Linux and Windows packages:** `gh run download <run> --repo to-bi-s/neutron-calendar-bridge --dir target/packages/ci`, move the five files up into `target/packages/` and remove `ci`. Then `node scripts/rust-release-files.mjs --sign`: it signs them with the update key and writes `latest.json` for all three systems.
+5. **Try the packages by hand** on the three systems: install, sign in, a calendar app connected, an event each way, quit. An update can be tried against a folder of packages served from somewhere else (`--base <address>` writes that address into `latest.json`).
+6. **The tag:** tag the commit the packages were built from `v<version>` and push the tag.
+7. **The GitHub Release** for the tag, with every file of `target/packages/` except the `.sig` files (their contents are in `latest.json`): two DMGs, two `.app.tar.gz`, two AppImages, two .deb, the Windows installer and `latest.json`. Ten files. The installed apps ask for `latest.json` of the newest release and fetch their package from the address in it, so a release without one of them leaves that system without the update. The README's download buttons point at the two DMGs by name.
+8. **Afterwards:** an installed app of the version before finds the update (Info → Check for Updates) and installs it.
 
-Then on GitHub → Releases → Draft a new release: the tag, the version as title, the version's CHANGELOG section as body, and **every file the script listed** attached in the "Attach binaries" box: the two DMGs (what people download), the two ZIPs, their `.blockmap` files and `latest-mac.yml` (what the installed apps update from — a release without them is invisible to the updater). Asset names must not contain spaces (`package.json` → `build.mac.artifactName`; GitHub would rename them and the updater would not find them). The DMGs carry no version in their file name so that the README's download buttons can always point at `releases/latest/download/…`.
+### The Mac app icon
 
-## Continuous integration
+`resources/icons/app-icon.icns` is the icon for macOS up to 15. macOS 26 wants an Icon Composer icon: `resources/icons/AppIcon.icon` compiled into `resources/icons/Assets.car` (`node scripts/compile-tahoe-icon.mjs`, needs the full Xcode 26 selected with `xcode-select`). The compiled file is committed, and the packaging puts it into the app. The Linux icons (`resources/icons/linux/`) are that icon as macOS draws it, made once on a Mac by `node scripts/render-linux-icon.mjs <built app>`; the Windows one by `python3 scripts/make-windows-icon.py`. The symbols of the menu-bar menu are in `resources/icons/menu/`: the connection symbol in its four colours is drawn by `python3 scripts/make-status-symbols.py`, and the folders `spinner*` hold the twelve frames of the turning sync symbol.
 
-GitHub Actions (`.github/workflows/`): **Check** on every push and pull request — `npm ci` and `npm run check` on Linux in two time zones (Europe/Amsterdam, Pacific/Auckland), plus the window harnesses in Electron under Xvfb (screenshots as an artifact); **macOS** weekly and when the native module, `package.json` or the lock change — the native module compiled with Xcode, `npm run check` on macOS, the unsigned DMGs for both architectures built and their bundles checked (identifier, version, native modules, the library's `dist/`), kept for three days. Live tests (the library's scenarios and the bridge's two-account run against Proton test accounts) run on a Mac from sessions seeded by hand (`npm run seed:sessions`, which shows Proton's CAPTCHA once per account), not in Actions; see the [library's README](../client/README.md).
+## Third-party licences
+
+The app is built from some 630 open-source packages under MIT, Apache, BSD and similar licences, which ask that their notice comes with every copy. The list is part of the program: `crates/app/notices/THIRD-PARTY-LICENSES.html` is compiled in, and Info → Third-Party Licenses writes it out and opens it in the browser. `node scripts/notices.mjs` makes it with `cargo about` (`cargo install cargo-about --locked --features cli`) from `crates/app/notices/about.toml`, which names the licences that are accepted, all of them usable in a GPL-3.0 app; a dependency under any other licence stops the script until someone has looked at it. The libraries compiled in with a package (SQLCipher, libtomcrypt, OpenSSL) are added with their own licence files. `npm run check` fails when `Cargo.lock` has changed since the list was made: run the script again and commit the list with the lock file. Not covered: the system libraries an AppImage carries (the web view, GTK), which come with their own notices in the system they were taken from.
 
 ## Translations
 
-Herbert's lines (1.0.6) are keys too: `scripts/extract-strings.mjs` walks `src/renderer/herbert/herbert-texts.js`, so a new line needs its five translations like any other text. `src/locales/herbert-keys.json` is the flat list of his lines (regenerated with `node prototypes/herbert/scripts/herbert-keys.mjs` and copied over; the Herbert test checks it matches). Keep translations short: the bubble is 200 px wide, and the English lines stay under 90 characters.
+The app's texts come in English, German, Dutch, French, Spanish and Italian. English is the source text and stands in the code (`t!("…")`, `tn!("one", "other")`); the other languages are catalogs in `locales/<code>.json` (English text → translation, `{name}` placeholders kept, plurals as `one|other`). A missing entry would fall back to English, and `cargo test` fails on one: a new text needs its five translations. Herbert's lines are keys too, and `locales/herbert-keys.json` is the flat list of them, checked by a test.
 
-The app's own texts come in English, German, Dutch, French, Spanish and Italian. English is the source text; the other languages are catalogs in `src/locales/<code>.json` (English text → translation, `{name}` placeholders kept, plurals as `one|other`). A missing entry falls back to English. `npm run strings` collects the texts from the code and the window into `src/locales/keys.json` and reports what each catalog is missing; `npm run check` fails on a missing or mismatched entry; `npm run test:i18n` applies every catalog to the built window in Electron and reports anything that stayed English. The invitation emails are a separate matter: they use Proton's own translations in 34 languages, taken from Proton's open-source web app (Settings → Emails → Language of the emails). Developer statistics and the library's own error texts stay English.
+The invitation emails are a separate matter: they use Proton's own translations in 34 languages (`crates/proton-calendar/data/`, written by `typescript/compare/languages.mjs` from Proton's code). Developer statistics and the library's own error texts stay English.
 
 ## Developer options in the app
 
 Settings → Developer Options (off by default; active only while "Enable developer options" is ticked):
 
-- **Send invitation emails** (1.0.4: one switch): on = live, like Proton Calendar; off = dry run — nothing is sent and nothing changes in Proton, the emails that would have gone out are listed on the Overview and in `bridge.log`. While it is off, the Emails card in Settings says so. The old *test* mode (emails only to an allowlist, anything else refused) still exists for the live tests but is no longer in the window: `invitationEmailMode: "test"` and `invitationEmailAllowlist` in the account's `config.json`.
-- Not in the window any more (1.0.4), still in the code: `applyEmailedAnswers: true` in the account's `config.json` makes the bridge read guests' emailed answers itself, as a safety net for the case that Proton does not record one; tested and not needed in practice (see [BEHAVIOUR.md](BEHAVIOUR.md#answers-from-guests-outside-proton)).
+- **Send invitation emails**: on = live, like Proton Calendar; off = dry run: nothing is sent and nothing changes in Proton, and the emails that would have gone out are listed on the Overview and in `bridge.log`. The *test* mode (emails only to an allowlist, anything else refused) exists for the live tests and is not in the window: `invitationEmailMode: "test"` and `invitationEmailAllowlist` in the account's `config.json`.
 - **Detailed logging**: `bridge.log` with titles, addresses, subjects and email texts, for 24 hours or until switched off; "Delete the Logs" afterwards.
 - Request statistics and the sync passes of the last hour.
+
+## Continuous integration
+
+GitHub Actions (`.github/workflows/`):
+
+- **Check**, on every push and pull request: `npm run check` on Linux in two time zones (Europe/Amsterdam, Pacific/Auckland), and the window comparison in Electron under Xvfb (its pictures are an artifact).
+- **Rust**, on a push to `main` that changes the app: the app built on Linux and Windows, driven by `checks/app.mjs`, and the crates' tests.
+- **Rust packages**, on a push that changes the packaging, or by hand: see Packages.
+
+Live tests never run in CI: they need the test accounts.

@@ -1,0 +1,56 @@
+[package]
+name = "neutron-app"
+description = "Neutron Calendar Bridge: the app around the bridge — window, menu-bar icon, menus, notifications, start with the system"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+# (In the Mac app the program file is named after the app, "Neutron Calendar Bridge": the 1.0.x updater expects that.)
+name = "neutron-calendar-bridge"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[features]
+# The app can be driven by script (checks/app.mjs). Never in a build that is given out.
+trial = []
+
+[build-dependencies]
+neutron-ui-build = { path = "../ui-build" }
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+arboard = { version = "3", default-features = false }
+hex = "0.4"
+log = "0.4"
+neutron-bridge = { path = "../bridge" }
+rfd = { version = "0.18", default-features = false, features = ["xdg-portal"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+sha2 = "0.10"
+sys-locale = "0.3"
+# (webview-data-url: the note in Proton's verification window while its page loads)
+tauri = { version = "2.13", features = ["tray-icon", "image-png", "webview-data-url"] }
+tauri-plugin-opener = "2"
+tauri-plugin-single-instance = "2"
+tauri-plugin-updater = "2"
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "macros", "signal"] }
+url = "2"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = "0.6"
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "objc2-core-foundation", "NSAlert", "NSApplication", "NSAttributedString", "NSColor", "NSEvent", "NSFont", "NSGraphics", "NSImage", "NSImageRep", "NSMenu", "NSMenuItem", "NSResponder", "NSStringDrawing", "NSTrackingArea", "NSView", "NSVisualEffectView"] }
+objc2-foundation = { version = "0.3", features = ["block2", "objc2-core-foundation", "NSString", "NSError", "NSAppleEventManager", "NSAppleEventDescriptor", "NSDictionary", "NSArray", "NSSet", "NSBundle", "NSNotification", "NSOperation", "NSTimer", "NSRunLoop", "NSDate", "NSObjCRuntime", "NSGeometry", "NSAttributedString", "NSData"] }
+objc2-service-management = { version = "0.3", features = ["SMAppService"] }
+objc2-user-notifications = { version = "0.3", features = ["block2", "UNUserNotificationCenter", "UNNotification", "UNNotificationRequest", "UNNotificationContent", "UNNotificationResponse", "UNNotificationSettings", "UNNotificationTrigger"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+notify-rust = { version = "4", default-features = false, features = ["z"] }
+
+[target.'cfg(windows)'.dependencies]
+tauri-winrt-notification = "0.7"
+winreg = "0.55"

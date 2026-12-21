@@ -1,0 +1,609 @@
+/* Herbert's surroundings (2.0.0): what grows, flies, falls and is put out around him. The drawings are in
+   nature_art.rs; this colours and moves them. Two layers lie around his own drawing, one behind and one in front;
+   nature.rs puts this sheet into the page when it makes them, so without them nothing here applies. */
+
+/* The two layers cover his whole card, so that there is a sky above him: the one behind lies before the stage he
+   stands on, the one in front after it. His speech bubble stays on top of both. The card cuts off what reaches
+   beyond it (the sky's colour is drawn wider than he is, for a side panel that was pulled wider). */
+.herbert > svg.herbert-nature { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.herbert-nature-home { overflow: hidden; }
+.herbert.has-nature .herbert-bubble, .herbert.has-nature .herbert-return { z-index: 5; }
+.herbert.is-hidden .herbert-nature { opacity: 0; }
+.herbert-nature { transition: opacity 400ms ease; }
+/* (his own shadow on the ground makes way for the one that follows the sun) */
+.herbert.has-nature .ground { opacity: 0; }
+
+/* ---- the sun, the moon, the light ------------------------------------------- */
+
+.hn-sky-colour, .hn-tint { transition: fill 30s linear; }
+.hn-sun-disc { filter: drop-shadow(0 0 5px rgba(255, 220, 150, 0.8)); }
+/* (its wreath of rays turns slowly; it is drawn around (0, 0)) */
+.hn-sun-rays { opacity: 0.9; transform-box: fill-box; transform-origin: 50% 50%; animation: hn-sun-turn 90s linear infinite; }
+@keyframes hn-sun-turn { to { transform: rotate(360deg); } }
+.hn-moon-halo { fill: rgba(255, 246, 214, 0.10); }
+.hn-moon-dark { fill: rgba(205, 210, 240, 0.10); }
+.hn-moon-lit { fill: #fff6d6; filter: drop-shadow(0 0 3px rgba(255, 246, 214, 0.6)); }
+.hn-shadow { fill: #000000; }
+.hn-cloud { fill: rgba(205, 208, 228, 0.55); animation: hn-cloud 26s ease-in-out infinite alternate; }
+.hn-cloud-b { animation-duration: 34s; animation-delay: -9s; }
+.hn-cloud-c { fill: rgba(190, 194, 220, 0.4); animation-duration: 40s; animation-delay: -20s; }
+@keyframes hn-cloud { from { transform: translateX(-12px); } to { transform: translateX(12px); } }
+.hn-drop { fill: none; stroke: rgba(190, 220, 255, 0.8); stroke-width: 0.8; stroke-linecap: round; }
+
+/* ---- plants ---------------------------------------------------------------- */
+
+.hn-plant { transform-box: fill-box; transform-origin: 50% 100%; animation: hn-sway 5.2s ease-in-out infinite alternate; }
+.hn-plant.hn-pinecone, .hn-plant.hn-mushroom { animation: none; }
+g:nth-of-type(2n) > .hn-plant { animation-duration: 6.4s; animation-delay: -2.1s; }
+g:nth-of-type(3n) > .hn-plant { animation-duration: 4.6s; animation-delay: -1.2s; }
+@keyframes hn-sway { from { transform: rotate(-2.2deg); } to { transform: rotate(2.2deg); } }
+
+.hn-stem { fill: none; stroke: #63b35c; stroke-width: 1.5; stroke-linecap: round; }
+.hn-stem.hn-thick { stroke-width: 2; }
+.hn-stem.hn-stout { stroke-width: 2.8; }
+.hn-blade { fill: none; stroke: #74c468; stroke-width: 1.4; stroke-linecap: round; }
+.hn-leaf, .hn-green, .hn-bud { fill: #74c468; }
+.hn-leaf-dark { fill: #4f9e52; }
+.hn-thorn { fill: none; stroke: #4f9e52; stroke-width: 1; stroke-linecap: round; }
+.hn-white { fill: #ffffff; }
+.hn-white-soft { fill: rgba(255, 255, 255, 0.22); }
+.hn-cream { fill: #fff3b8; }
+.hn-yellow { fill: #ffd84d; }
+.hn-yellow-deep { fill: #ffb92e; }
+.hn-orange { fill: #ff9d2e; }
+.hn-orange-dark { fill: #e0701a; }
+.hn-red { fill: #ff5a6e; }
+.hn-pink { fill: #ff9ec4; }
+.hn-violet { fill: #9b6bff; }
+.hn-lilac { fill: #cdb4ff; }
+.hn-shade { fill: none; stroke: rgba(60, 20, 90, 0.35); stroke-width: 0.7; stroke-linecap: round; }
+.hn-rose { fill: #f04a78; }
+.hn-rose-light { fill: #ffa3bf; }
+.hn-petal-line { fill: none; stroke: rgba(120, 20, 60, 0.5); stroke-width: 0.8; stroke-linecap: round; }
+.hn-magenta { fill: #e86bc8; }
+.hn-magenta-inside { fill: #ffd9f3; }
+.hn-spot { fill: #8a2a7a; }
+.hn-hydrangea-blue { fill: #86aaff; }
+.hn-hydrangea-pink { fill: #f6a1d6; }
+.hn-under { opacity: 0.5; }
+.hn-brown { fill: #7a4a2a; }
+.hn-brown-dark { fill: #4e2c17; }
+.hn-seed { fill: none; stroke: #c98a4a; stroke-width: 0.9; stroke-linecap: round; }
+.hn-sun-head { animation: hn-nod 7s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: 50% 50%; }
+@keyframes hn-nod { from { transform: rotate(-6deg); } to { transform: rotate(6deg); } }
+.hn-carrot-root { fill: #ff8a3d; stroke: #d9601a; stroke-width: 0.5; stroke-linejoin: round; }
+.hn-carrot-line { fill: none; stroke: #d9601a; stroke-width: 0.6; stroke-linecap: round; }
+.hn-fern { fill: none; stroke: #63b35c; stroke-width: 1.2; stroke-linecap: round; }
+.hn-cone { fill: #9a6a3c; }
+.hn-cone-line { fill: none; stroke: #5e3d1f; stroke-width: 0.7; }
+.hn-cap { fill: #ef4444; }
+.hn-wood { fill: none; stroke: #8a5a3c; stroke-width: 2.6; stroke-linecap: round; }
+.hn-wood.hn-twig { stroke-width: 1.3; }
+/* (the part of the branch that comes in from beyond his frame: thicker, as nearer the tree) */
+.hn-wood.hn-bough { stroke-width: 3.6; }
+.hn-blossom-petal { fill: #ffd3e4; }
+.hn-blossom-heart { fill: #ff7fae; }
+.hn-blossom { animation: hn-twinkle 4s ease-in-out infinite; }
+.hn-blossom:nth-child(2n) { animation-delay: -1.7s; }
+.hn-cherry { fill: #e11d48; }
+.hn-cherry-stalk { fill: none; stroke: #7fa04a; stroke-width: 0.9; stroke-linecap: round; }
+.hn-shine { fill: none; stroke: rgba(255, 255, 255, 0.8); stroke-width: 0.8; stroke-linecap: round; }
+.hn-cherry-pair { transform-box: fill-box; transform-origin: 50% 0; animation: hn-sway 3.6s ease-in-out infinite alternate; }
+/* (it sways about where it comes from, 90 units beyond his frame; so far out the swing is smaller, and the tip
+   moves as much as it did) */
+.hn-branch { animation: hn-bough 6s ease-in-out infinite alternate; transform-origin: -90px -13px; }
+@keyframes hn-bough { from { transform: rotate(-0.4deg); } to { transform: rotate(0.6deg); } }
+
+.herbert.sky-dark .hn-plant, .herbert.sky-dark .hn-branch, .herbert.sky-dark .hn-lying { filter: brightness(0.72) saturate(0.8); }
+
+.hn-clock-ray { fill: none; stroke: #ffffff; stroke-width: 0.5; stroke-linecap: round; }
+.hn-clock-heart { fill: #d9c9a8; }
+.hn-seed-grain { fill: #c9a86b; }
+.hn-bamboo { fill: none; stroke: #d9b36a; stroke-width: 2; stroke-linecap: round; }
+.hn-bamboo-node { fill: none; stroke: #a8823e; stroke-width: 0.8; stroke-linecap: round; }
+.hn-twine { fill: none; stroke: #f1e3c0; stroke-width: 0.9; stroke-linecap: round; }
+.hn-tomato { fill: #ef3b3b; stroke: #b81f1f; stroke-width: 0.4; }
+.hn-tomato-green { fill: #9fd36a; stroke: #63a33c; stroke-width: 0.4; }
+.hn-tomato-top { fill: none; stroke: #3f7d4e; stroke-width: 0.8; stroke-linecap: round; }
+.hn-ladybird-shell { fill: #e11d2b; stroke: #2b1a3a; stroke-width: 0.35; }
+.hn-ladybird-ink { fill: none; stroke: #2b1a3a; stroke-width: 0.4; }
+.hn-crawl { animation: hn-crawl 16s ease-in-out infinite alternate; }
+@keyframes hn-crawl { 0% { transform: translate(0, 0) rotate(8deg); } 45% { transform: translate(1.6px, -5px) rotate(18deg); } 55% { transform: translate(1.6px, -5px) rotate(-150deg); } 100% { transform: translate(-1px, 2px) rotate(-170deg); } }
+.hn-forget { fill: #7fc4ff; }
+.hn-forget-bud { fill: #ff9ec4; }
+.hn-plum { fill: #6a3fa0; stroke: #44236e; stroke-width: 0.4; }
+.hn-plum-seam { fill: none; stroke: #44236e; stroke-width: 0.5; stroke-linecap: round; }
+/* (the plum tree's crown; "hn-crown" is the queen bee's) */
+.hn-treetop { fill: #4f9e52; }
+.hn-treetop-light { fill: #74c468; opacity: 0.7; }
+.hn-apple-ripe { fill: #e8443a; stroke: #a8231c; stroke-width: 0.4; }
+.hn-apple-blush { fill: #f2c94c; opacity: 0.75; }
+.hn-hazel { fill: #b5793a; stroke: #7a4a1c; stroke-width: 0.4; }
+.hn-hazel-husk { fill: #a9c46a; }
+.hn-walnut { fill: #d9b98a; stroke: #9a7442; stroke-width: 0.4; }
+.hn-walnut-line { fill: none; stroke: #9a7442; stroke-width: 0.5; stroke-linecap: round; }
+.hn-chestnut { fill: #7a3b1c; stroke: #4e2410; stroke-width: 0.4; }
+.hn-chestnut-spot { fill: #d9b98a; }
+.hn-chestnut-husk { fill: #8fbf4a; stroke: #5e8a2a; stroke-width: 0.4; stroke-linejoin: round; }
+.hn-vine-wood { stroke-width: 2; }
+.hn-wood.hn-vine-wood.hn-bough { stroke-width: 2.8; }
+.hn-vine-leaf { fill: #5fae5a; stroke: #3f7d4e; stroke-width: 0.5; stroke-linejoin: round; }
+.hn-tendril { fill: none; stroke: #7fbf5a; stroke-width: 0.8; stroke-linecap: round; }
+.hn-grape { fill: #b7d84a; stroke: #7da32a; stroke-width: 0.3; }
+.hn-grape-shine { fill: rgba(255, 255, 255, 0.7); }
+.hn-vine { transform-origin: 290px -12px; animation: hn-bough 7s ease-in-out infinite alternate; }
+/* (an apple does not come from the top of the card but from its branch) */
+.hn-fall.hn-from-branch { animation-name: hn-fall-apple; animation-timing-function: ease-in; }
+@keyframes hn-fall-apple { 0% { transform: translate(var(--x, 40px), 26px); opacity: 0; } 10% { opacity: 1; } 96% { opacity: 1; } 100% { transform: translate(var(--x, 40px), var(--land, 164px)); opacity: 0; } }
+.hn-from-branch .hn-swing { animation: none; }
+.hn-acorn-nut { fill: #c98a4a; stroke: #8a5a2b; stroke-width: 0.4; }
+.hn-acorn-cap { fill: #7a4a2a; }
+.hn-acorn-stalk { fill: none; stroke: #7a4a2a; stroke-width: 0.8; stroke-linecap: round; }
+.hn-squirrel-fur { fill: #c8642a; stroke: #7a3414; stroke-width: 0.4; stroke-linejoin: round; }
+.hn-squirrel-belly { fill: #fff1dc; }
+.hn-squirrel-light { fill: none; stroke: #e89a5a; stroke-width: 1.4; stroke-linecap: round; }
+.hn-squirrel-arm { fill: none; stroke: #c8642a; stroke-width: 1.6; stroke-linecap: round; }
+.hn-squirrel-leg { fill: none; stroke: #7a3414; stroke-width: 1.3; stroke-linecap: round; animation: hn-legs 180ms steps(1) infinite; }
+.hn-squirrel-leg-b { animation-delay: -90ms; }
+@keyframes hn-legs { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
+.hn-squirrel-head { transform-box: fill-box; transform-origin: 60% 80%; animation: hn-chew 380ms ease-in-out infinite alternate; }
+@keyframes hn-chew { from { transform: rotate(-3deg); } to { transform: rotate(4deg) translateY(0.5px); } }
+.hn-nibble { animation: hn-nibble 380ms ease-in-out infinite alternate; }
+@keyframes hn-nibble { from { transform: translateY(0); } to { transform: translateY(-0.7px) rotate(-6deg); } }
+.hn-squirrel-tail { transform-box: fill-box; transform-origin: 10% 100%; animation: hn-sway 2.6s ease-in-out infinite alternate; }
+.hn-run { animation: hn-run var(--dur, 3s) linear forwards; }
+@keyframes hn-run { from { transform: translate(var(--from, 270px), 163px); } to { transform: translate(var(--to, 40px), 163px); } }
+.hn-hop { animation: hn-hop 260ms ease-in-out infinite alternate; }
+@keyframes hn-hop { from { transform: translateY(0); } to { transform: translateY(-3.4px); } }
+.hn-basil-leaf { fill: #3f7d4e; }
+.hn-basil-vein { fill: none; stroke: #7a4aa8; stroke-width: 0.6; stroke-linecap: round; }
+.hn-basil-stalk { fill: none; stroke: #7a4aa8; stroke-width: 1; stroke-linecap: round; }
+.hn-basil-flower { fill: #b79cff; }
+.hn-basil-bud { fill: #8a63d9; }
+.hn-visit { animation: hn-visit 3.2s ease-in-out infinite; }
+@keyframes hn-visit { 0% { transform: translate(0, 0); } 25% { transform: translate(5px, -4px); } 50% { transform: translate(-2px, -7px); } 75% { transform: translate(-6px, -2px); } 100% { transform: translate(0, 0); } }
+
+/* ---- what flies ------------------------------------------------------------- */
+
+.hn-flier { animation: hn-cross var(--dur, 12s) linear forwards; opacity: 0; }
+@keyframes hn-cross {
+    0% { transform: translate(var(--from, -12px), var(--y, 60px)); opacity: 0; }
+    6% { opacity: 1; }
+    94% { opacity: 1; }
+    100% { transform: translate(var(--to, 212px), var(--y2, 60px)); opacity: 0; }
+}
+.hn-bob { animation: hn-bob var(--bob, 1.6s) ease-in-out infinite alternate; }
+@keyframes hn-bob { from { transform: translateY(calc(var(--amp, 6px) * -1)); } to { transform: translateY(var(--amp, 6px)); } }
+
+.hn-bee-body { fill: #ffd23f; stroke: #2b1a3a; stroke-width: 0.5; }
+.hn-bee-stripe { fill: none; stroke: #2b1a3a; stroke-width: 1.2; stroke-linecap: round; }
+.hn-bee-head { fill: #2b1a3a; }
+.hn-eye-dot { fill: #ffffff; }
+.hn-bee-sting { fill: none; stroke: #2b1a3a; stroke-width: 0.7; stroke-linecap: round; }
+.hn-wing { fill: rgba(255, 255, 255, 0.78); stroke: rgba(160, 190, 255, 0.7); stroke-width: 0.3; }
+.hn-wings { transform-box: fill-box; transform-origin: 50% 100%; animation: hn-buzz 70ms linear infinite alternate; }
+@keyframes hn-buzz { from { transform: scaleY(1); } to { transform: scaleY(0.3); } }
+.hn-crown { fill: #ffd166; stroke: #b07a00; stroke-width: 0.35; stroke-linejoin: round; }
+.hn-queen .hn-bee-body { fill: #ffbf2e; }
+
+.hn-insect-body { fill: #2b1a3a; }
+.hn-feeler { fill: none; stroke: #2b1a3a; stroke-width: 0.5; stroke-linecap: round; }
+.hn-flap { transform-origin: 0 0; animation: hn-flap 300ms ease-in-out infinite alternate; }
+@keyframes hn-flap { from { transform: scaleX(1); } to { transform: scaleX(0.22); } }
+.hn-fore, .hn-hind { fill: #ffffff; stroke: rgba(40, 20, 60, 0.45); stroke-width: 0.4; }
+.hn-wing-tip { fill: none; }
+.hn-band { fill: none; stroke: #2b1a3a; stroke-width: 1; stroke-linecap: round; }
+.hn-edge { fill: none; stroke: #2b1a3a; stroke-width: 0.9; stroke-linecap: round; }
+.hn-white-edge { stroke: #ffffff; }
+.hn-dark-dot, .hn-eye-spot { fill: #2b1a3a; }
+.hn-white-dot { fill: #ffffff; }
+.hn-eye-ring { fill: #ffe08a; stroke: #2b1a3a; stroke-width: 0.4; }
+.hn-red-spot { fill: #ef4444; }
+.hn-red-band { stroke: #ef4444; stroke-width: 1.4; }
+.hn-brimstone .hn-fore, .hn-brimstone .hn-hind { fill: #f1f06a; }
+.hn-tortoiseshell .hn-fore, .hn-tortoiseshell .hn-hind { fill: #f08a2e; }
+.hn-tortoiseshell .hn-edge { stroke: #3b6fe0; }
+.hn-peacock .hn-fore, .hn-peacock .hn-hind { fill: #b5362a; }
+.hn-orangeTip .hn-wing-tip { fill: #ff8a1e; }
+.hn-white .hn-wing-tip { fill: #6b6480; }
+.hn-blue .hn-fore, .hn-blue .hn-hind { fill: #6fa3ff; }
+.hn-swallowtail .hn-fore, .hn-swallowtail .hn-hind { fill: #f6e27a; }
+.hn-swallowtail .hn-wing-tip { fill: #2b1a3a; }
+.hn-paintedLady .hn-fore, .hn-paintedLady .hn-hind { fill: #f2a25e; }
+.hn-paintedLady .hn-wing-tip { fill: #2b1a3a; }
+.hn-admiral .hn-fore, .hn-admiral .hn-hind { fill: #2a2035; stroke: rgba(255, 255, 255, 0.35); }
+
+.hn-firefly { animation: hn-drift 9s ease-in-out infinite alternate; }
+.hn-glow { fill: #d8ff6a; opacity: 0.3; animation: hn-blink 2.6s ease-in-out infinite; }
+.hn-glow-heart { fill: #f6ffb8; animation: hn-blink 2.6s ease-in-out infinite; }
+g:nth-of-type(2n) > .hn-firefly { animation-duration: 12s; animation-delay: -4s; }
+g:nth-of-type(2n) > .hn-firefly .hn-glow, g:nth-of-type(2n) > .hn-firefly .hn-glow-heart { animation-delay: -1.1s; }
+g:nth-of-type(3n) > .hn-firefly { animation-duration: 7s; animation-delay: -2s; }
+g:nth-of-type(3n) > .hn-firefly .hn-glow, g:nth-of-type(3n) > .hn-firefly .hn-glow-heart { animation-delay: -1.9s; }
+@keyframes hn-drift { 0% { transform: translate(-8px, 4px); } 50% { transform: translate(6px, -7px); } 100% { transform: translate(10px, 5px); } }
+@keyframes hn-blink { 0%, 100% { opacity: 0.05; } 45%, 60% { opacity: 1; } }
+
+.hn-crane { fill: none; stroke: #e6e0f8; stroke-width: 1; stroke-linecap: round; stroke-linejoin: round; transform-box: fill-box; transform-origin: 50% 100%; animation: hn-wingbeat 900ms ease-in-out infinite alternate; }
+@keyframes hn-wingbeat { from { transform: scaleY(1); } to { transform: scaleY(-0.5); } }
+.hn-swallow-dark { fill: #1d2b53; }
+.hn-swallow-belly { fill: #ffffff; }
+.hn-swallow-throat { fill: #c0392b; }
+.hn-swallow-wing-a, .hn-swallow-wing-b { transform-origin: 0 0; animation: hn-swoop 260ms ease-in-out infinite alternate; }
+.hn-swallow-wing-b { animation-delay: -130ms; }
+@keyframes hn-swoop { from { transform: scaleY(1); } to { transform: scaleY(0.35); } }
+.hn-stork-white { fill: #ffffff; stroke: rgba(120, 110, 150, 0.6); stroke-width: 0.4; stroke-linejoin: round; }
+.hn-stork-black { fill: #1a1030; }
+.hn-stork-red { fill: #e2452f; }
+.hn-stork-wing { transform-origin: 0 -1px; animation: hn-glide 1.5s ease-in-out infinite alternate; }
+.hn-stork-wing-far { animation-delay: -0.2s; }
+@keyframes hn-glide { from { transform: scaleY(1); } to { transform: scaleY(-0.45); } }
+.hn-bat-wing, .hn-bat-body { fill: #170d2b; stroke: rgba(210, 190, 255, 0.45); stroke-width: 0.4; stroke-linejoin: round; }
+.hn-bat-left { transform-origin: 0 0; animation: hn-batflap 220ms ease-in-out infinite alternate; }
+.hn-bat-right { transform-origin: 0 0; animation: hn-batflap 220ms ease-in-out infinite alternate; }
+@keyframes hn-batflap { from { transform: scale(1, 1); } to { transform: scale(0.6, -0.5); } }
+
+/* ---- what falls and lies ------------------------------------------------------ */
+
+.hn-fall { animation: hn-fall var(--dur, 9s) linear forwards; opacity: 0; }
+@keyframes hn-fall {
+    0% { transform: translate(var(--x, 40px), -80px); opacity: 0; }
+    8% { opacity: var(--see, 0.95); }
+    90% { opacity: var(--see, 0.95); }
+    100% { transform: translate(calc(var(--x, 40px) + var(--drift, 10px)), var(--land, 164px)); opacity: 0; }
+}
+/* (what does not come and go but stays: a shower's drops; and the gallery's samples) */
+.hn-flier.hn-loop, .hn-fall.hn-loop { animation-iteration-count: infinite; }
+.hn-swing { animation: hn-swing var(--swing, 2.4s) ease-in-out infinite alternate; }
+@keyframes hn-swing { from { transform: translateX(-5px) rotate(var(--turn-a, -18deg)); } to { transform: translateX(5px) rotate(var(--turn-b, 18deg)); } }
+.hn-flake-dot { fill: #ffffff; }
+.hn-flake-star { fill: none; stroke: #ffffff; stroke-width: 0.8; stroke-linecap: round; }
+.hn-flake-fine { stroke-width: 0.6; }
+.hn-leaf-gold path:first-child { fill: #f2b53a; }
+.hn-leaf-orange path:first-child { fill: #e9742b; }
+.hn-leaf-red path:first-child { fill: #cf3d2e; }
+.hn-leaf-ochre path:first-child { fill: #c79a2e; }
+.hn-leaf-brown path:first-child { fill: #9a6233; }
+.hn-rib { fill: none; stroke: rgba(60, 30, 10, 0.5); stroke-width: 0.6; stroke-linecap: round; }
+
+.hn-snow { fill: #ffffff; opacity: 0.94; }
+.hn-snow-front { opacity: 1; }
+.hn-snow-shine { fill: none; stroke: #cfe6ff; stroke-width: 1; stroke-linecap: round; }
+.hn-snowball { fill: #ffffff; stroke: #cfe0f5; stroke-width: 0.8; }
+.hn-coal { fill: #2b1a3a; }
+.hn-carrot { fill: #ff8a3d; }
+.hn-twig-arm { fill: none; stroke: #7a4a2a; stroke-width: 1.2; stroke-linecap: round; }
+.hn-snow-scarf { fill: #ef4444; }
+.hn-pot { fill: #3a2a55; stroke: #3a2a55; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ---- Easter -------------------------------------------------------------------- */
+
+.hn-egg { pointer-events: auto; cursor: pointer; }
+.hn-egg-shell { stroke: rgba(40, 20, 70, 0.55); stroke-width: 0.7; }
+.hn-egg-shine { fill: none; stroke: rgba(255, 255, 255, 0.85); stroke-width: 0.9; stroke-linecap: round; }
+.hn-egg-inner { transform-box: fill-box; transform-origin: 50% 100%; }
+.hn-egg:hover .hn-egg-inner { animation: hn-wobble 500ms ease-in-out 2; }
+.hn-egg.is-found .hn-egg-inner { animation: hn-egg-hop 700ms ease-out 1; }
+.hn-egg.is-found .hn-egg-shell { stroke: #ffd166; stroke-width: 1.2; }
+@keyframes hn-wobble { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-9deg); } 75% { transform: rotate(9deg); } }
+@keyframes hn-egg-hop { 0% { transform: translateY(0) scale(1); } 35% { transform: translateY(-9px) scale(1.15, 0.9); } 70% { transform: translateY(0) scale(0.92, 1.08); } 100% { transform: translateY(0) scale(1); } }
+
+.herbert .hat-bunny .bunny-ear { fill: #ffffff; stroke: var(--herbert-ink); stroke-width: 2; stroke-linejoin: round; }
+.herbert .hat-bunny .bunny-ear-inner { fill: var(--herbert-pink); }
+.herbert .hat-bunny .bunny-band { fill: none; stroke: #ff8fab; stroke-width: 3; stroke-linecap: round; }
+.herbert.occasion-easter .hat-bunny { opacity: 1; visibility: visible; transition: opacity 300ms ease, visibility 0s; }
+.herbert.occasion-easter .ear { opacity: 0; }
+.herbert.is-night.is-asleep .hat-bunny { opacity: 0; visibility: hidden; }
+.herbert.is-night.is-asleep.occasion-easter .ear { opacity: 1; }
+.herbert.occasion-carnival .hat-party { opacity: 1; visibility: visible; transition: opacity 300ms ease, visibility 0s; }
+
+/* ---- the Day of the Dead: his face paint, his crown of marigolds, his serape ----- */
+
+.herbert.occasion-dayOfTheDead .hat-calavera, .herbert.occasion-dayOfTheDead .serape { opacity: 1; visibility: visible; transition: opacity 300ms ease, visibility 0s; }
+.herbert.occasion-dayOfTheDead .cheek { opacity: 0; }
+.calavera-ink { fill: #1d1233; }
+.calavera-petal-a { fill: #ff8a3d; }
+.calavera-petal-b { fill: #ff5fa2; }
+.calavera-marigold { fill: #ff9d2e; stroke: #d96a12; stroke-width: 0.5; }
+.calavera-marigold-line { fill: none; stroke: #d96a12; stroke-width: 0.6; stroke-linecap: round; }
+.calavera-marigold-heart { fill: #ffd23f; }
+.calavera-leaf { fill: #4fbf6a; }
+.calavera-swirl { fill: none; stroke: #ff5fa2; stroke-width: 1.4; stroke-linecap: round; }
+.calavera-swirl-fine { stroke-width: 1.1; stroke: #3ec1ff; }
+.calavera-dot-a { fill: #3ec1ff; }
+.calavera-dot-b { fill: #ffd23f; }
+.serape-base { fill: #c2185b; stroke: var(--herbert-ink, #241a45); stroke-width: 2; stroke-linejoin: round; }
+.serape-stripe-a, .serape-stripe-b, .serape-stripe-c { fill: none; stroke-width: 2.6; }
+.serape-stripe-a { stroke: #ffd23f; }
+.serape-stripe-b { stroke: #3ec1ff; }
+.serape-stripe-c { stroke: #7be05a; }
+.serape-fringe { fill: none; stroke: #ffffff; stroke-width: 1; stroke-linecap: round; }
+
+/* ---- the large cup ----------------------------------------------------------------- */
+
+.hn-held .mug-body, .hn-symbol .mug-body { fill: #ffffff; stroke: var(--herbert-ink, #241a45); stroke-width: 1.6; stroke-linejoin: round; }
+.hn-held .mug-handle, .hn-symbol .mug-handle { fill: none; stroke: var(--herbert-ink, #241a45); stroke-width: 2.6; stroke-linecap: round; }
+.mug-coffee { fill: #6b3f22; stroke: var(--herbert-ink, #241a45); stroke-width: 1.2; }
+.mug-heart { fill: #ff8fab; }
+.mug-steam { fill: none; stroke: #ffffff; stroke-width: 1.5; stroke-linecap: round; opacity: 0; animation: hn-steam 2.8s ease-in-out infinite; }
+.mug-steam-b { animation-delay: -0.9s; }
+.mug-steam-c { animation-delay: -1.8s; }
+@keyframes hn-steam { 0% { opacity: 0; transform: translateY(3px); } 35% { opacity: 0.85; } 100% { opacity: 0; transform: translateY(-7px); } }
+/* (His own small cup, apple and letter are drawn outside the frame, see nature_art.rs; with his surroundings they
+   are not shown, and these in the front layer are.) */
+.herbert.has-nature .held { display: none; }
+.hn-held { opacity: 0; visibility: hidden; transition: opacity 200ms ease, visibility 0s linear 200ms; }
+.herbert.prop-coffee .hn-held-mug, .herbert.prop-apple .hn-held-apple, .herbert.prop-letter .hn-held-letter, .herbert.prop-can .hn-held-can { opacity: 1; visibility: visible; transition: opacity 200ms ease 150ms, visibility 0s; }
+.hn-held-mug .hn-held-move { transform: translate(127px, 117px); }
+.hn-held-apple .hn-held-move { transform: translate(74px, 121px); }
+.hn-held-letter .hn-held-move { transform: translate(66px, 124px) rotate(-10deg); }
+/* (in step with his arm: herbert-sip and herbert-chew-arm in herbert.css) */
+.herbert.motion-sip .hn-held-mug .hn-held-move { animation: hn-sip 3.5s ease-in-out infinite; }
+.herbert.motion-chew .hn-held-apple .hn-held-move { animation: hn-bite 2.6s ease-in-out infinite; }
+@keyframes hn-sip { 0%, 55%, 100% { transform: translate(127px, 117px) rotate(0deg); } 25%, 40% { transform: translate(109px, 111px) rotate(-26deg); } }
+@keyframes hn-bite { 0%, 60%, 100% { transform: translate(74px, 121px) rotate(0deg); } 25%, 40% { transform: translate(92px, 113px) rotate(14deg); } }
+.hn-held-apple-body { fill: #ef4444; stroke: var(--herbert-ink, #241a45); stroke-width: 1.4; stroke-linejoin: round; }
+.hn-held-apple-bite { fill: #fff3d6; stroke: var(--herbert-ink, #241a45); stroke-width: 1; stroke-linejoin: round; }
+.hn-held-paper { fill: #ffffff; stroke: var(--herbert-ink, #241a45); stroke-width: 1.6; }
+.hn-held-fold { fill: none; stroke: var(--herbert-ink, #241a45); stroke-width: 1.2; stroke-linejoin: round; }
+.hn-saucer { fill: #d9d3f0; }
+
+/* ---- feasts --------------------------------------------------------------------------- */
+
+.hn-gold { fill: #ffd166; }
+.hn-gold-dark { fill: #e0a93a; }
+.hn-gold-line { fill: none; stroke: #ffd166; stroke-width: 1.6; stroke-linecap: round; }
+.hn-candle-blue { fill: #9ad1ff; }
+.hn-candle-white { fill: #ffffff; }
+.hn-candle-red { fill: #ef4444; }
+.hn-wick { fill: none; stroke: #3a2a1a; stroke-width: 0.6; }
+.hn-flame { fill: #ffb347; transform-box: fill-box; transform-origin: 50% 100%; animation: hn-flicker 900ms ease-in-out infinite alternate; }
+.hn-flame-heart { fill: #fff3b0; }
+@keyframes hn-flicker { 0% { transform: scale(1, 1) rotate(-3deg); } 50% { transform: scale(0.9, 1.12) rotate(2deg); } 100% { transform: scale(1.05, 0.94) rotate(4deg); } }
+.hn-fir { fill: #3f9a5a; }
+.hn-fir-line { fill: none; stroke: #2c7a45; stroke-width: 0.9; stroke-linecap: round; }
+.hn-berry { fill: #ef4444; }
+.hn-trunk { fill: #7a4a2a; }
+.hn-garland { fill: none; stroke: #ffd166; stroke-width: 1; stroke-linecap: round; }
+.hn-twinkle, .hn-big-star .hn-gold { transform-box: fill-box; transform-origin: 50% 50%; animation: hn-twinkle 2.4s ease-in-out infinite; }
+@keyframes hn-twinkle { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(0.86); opacity: 0.8; } }
+.hn-star-tail { fill: none; stroke: #ffe9a3; stroke-width: 1.2; stroke-linecap: round; opacity: 0.55; }
+
+.hn-burst { opacity: 0; animation: hn-burst 3.4s ease-out infinite; }
+.hn-burst path { fill: none; stroke-width: 1.6; stroke-linecap: round; }
+.hn-burst-gold path { stroke: #ffd166; } .hn-burst-gold circle { fill: #ffd166; }
+.hn-burst-pink path { stroke: #ff8fab; } .hn-burst-pink circle { fill: #ff8fab; }
+.hn-burst-blue path { stroke: #8ad1ff; } .hn-burst-blue circle { fill: #8ad1ff; }
+.hn-burst-green path { stroke: #5ad8c2; } .hn-burst-green circle { fill: #5ad8c2; }
+.hn-burst > g { transform-box: fill-box; transform-origin: 50% 50%; animation: hn-burst-grow 3.4s ease-out infinite; animation-delay: inherit; }
+@keyframes hn-burst { 0% { opacity: 0; } 10% { opacity: 1; } 55% { opacity: 0.9; } 100% { opacity: 0; } }
+@keyframes hn-burst-grow { 0% { transform: scale(0.1); } 60% { transform: scale(1); } 100% { transform: scale(1.12); } }
+
+.hn-streamer { fill: none; stroke-width: 2.2; stroke-linecap: round; animation: hn-streamer 3s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: 50% 0; }
+@keyframes hn-streamer { from { transform: rotate(-4deg); } to { transform: rotate(4deg); } }
+.hn-confetti-rain { animation: hn-confetti 4s ease-in-out infinite alternate; }
+@keyframes hn-confetti { from { transform: translateY(-3px); } to { transform: translateY(5px); } }
+.hn-colours circle { opacity: 0.5; filter: blur(1.4px); animation: hn-puff 3.6s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: 50% 50%; }
+.hn-colours circle:nth-child(2n) { animation-delay: -1.6s; }
+.hn-colours circle:nth-child(3n) { animation-delay: -2.7s; }
+@keyframes hn-puff { from { transform: scale(0.82); opacity: 0.36; } to { transform: scale(1.12); opacity: 0.6; } }
+
+.hn-hanging { transform-origin: 0 -16px; animation: hn-hang 3.4s ease-in-out infinite alternate; }
+@keyframes hn-hang { from { transform: rotate(-5deg); } to { transform: rotate(5deg); } }
+.hn-string { fill: none; stroke: #d9c9a8; stroke-width: 0.8; }
+.hn-lantern-red { fill: #e11d48; }
+.hn-lantern-rib { fill: none; stroke: #ffd166; stroke-width: 0.7; }
+.hn-tassel { fill: none; stroke: #ffd166; stroke-width: 1; stroke-linecap: round; }
+.hn-crescent { fill: #ffe9a3; filter: drop-shadow(0 0 3px rgba(255, 233, 163, 0.6)); }
+.hn-fanous { fill: #7c3aed; }
+.hn-fanous-light, .hn-paper-light { fill: #ffd166; animation: hn-lamp 2.2s ease-in-out infinite alternate; }
+@keyframes hn-lamp { from { opacity: 0.65; } to { opacity: 1; } }
+.hn-olive { fill: none; stroke: #74c468; stroke-width: 1; stroke-linecap: round; }
+.hn-dove { animation: hn-bob 2.4s ease-in-out infinite alternate; --amp: 2.4px; }
+.hn-dove-wing { transform-box: fill-box; transform-origin: 20% 100%; animation: hn-dovewing 1.2s ease-in-out infinite alternate; }
+@keyframes hn-dovewing { from { transform: rotate(-8deg); } to { transform: rotate(14deg) scaleY(0.8); } }
+.hn-stick { fill: none; stroke: #9a6a44; stroke-width: 1.6; stroke-linecap: round; }
+.hn-mask { fill: #b48cff; stroke: #ffd166; stroke-width: 1; stroke-linejoin: round; }
+.hn-mask-eye { fill: #2b1a5e; }
+.hn-feather { fill: none; stroke-width: 1.8; stroke-linecap: round; }
+.hn-pie-tin { fill: #b0b7c3; }
+.hn-pie-crust { fill: #e8b36b; }
+.hn-pie-rim { fill: none; stroke: #c98a4a; stroke-width: 1.2; stroke-linecap: round; }
+.hn-pie-sign { fill: none; stroke: #7a4a2a; stroke-width: 1.5; stroke-linecap: round; }
+.hn-pie-steam { fill: none; stroke: rgba(255, 255, 255, 0.6); stroke-width: 1; stroke-linecap: round; animation: hn-steam 2.8s ease-in-out infinite; }
+.hn-clover { fill: #4fbf6a; }
+.hn-sprout { fill: none; stroke: #74c468; stroke-width: 1.6; stroke-linecap: round; }
+.hn-ribbon { fill: #ff5a6e; }
+.hn-bowl { fill: #8ad1ff; }
+.hn-matzah { fill: #f1d9a0; stroke: #c9a65e; stroke-width: 0.6; }
+.hn-matzah-line { fill: none; stroke: #c9a65e; stroke-width: 0.7; }
+.hn-matzah-dot { fill: none; stroke: #a8823e; stroke-width: 1.1; stroke-linecap: round; }
+.hn-cup-wine { fill: #8e2a5e; stroke: #ffd166; stroke-width: 0.8; }
+.hn-cushion { fill: #b06bff; }
+.hn-straw { fill: none; stroke: #e0b84a; stroke-width: 1.2; stroke-linecap: round; }
+.hn-grain { fill: #f2c94c; }
+.hn-awn { fill: none; stroke: #e0b84a; stroke-width: 0.6; stroke-linecap: round; }
+.hn-stand { fill: none; stroke: #b0b7c3; stroke-width: 1.6; stroke-linecap: round; }
+.hn-sea { fill: #4aa8ff; }
+.hn-land { fill: #6bd08a; }
+.hn-heart-small { fill: #ff8fab; }
+.hn-pole { fill: none; stroke: #e8d5b0; stroke-width: 2.4; stroke-linecap: round; }
+.hn-may-ribbon { fill: none; stroke-width: 1.6; stroke-linecap: round; }
+.hn-pond { fill: rgba(120, 190, 255, 0.45); }
+.hn-pad { fill: #4fbf6a; }
+.hn-lotus { fill: #ff9ec4; }
+.hn-lotus-back { fill: #ffc4dc; }
+.hn-lotus-front { fill: #ffe0ec; }
+.hn-wrap { fill: #fff3b0; }
+.hn-hive { fill: #f2c94c; }
+.hn-hive-line { fill: none; stroke: #c98a2a; stroke-width: 1; }
+.hn-hive-door { fill: #5e3d1f; }
+.hn-honey-pot { fill: #e8b36b; }
+.hn-honey { fill: #ffb92e; }
+.hn-dipper { fill: none; stroke: #8a5a3c; stroke-width: 1.6; stroke-linecap: round; }
+.hn-apple-red { fill: #ef4444; }
+.hn-apple-dent { fill: none; stroke: #a31616; stroke-width: 0.8; stroke-linecap: round; }
+.hn-palm { fill: #7fc96a; }
+.hn-palm-line { fill: none; stroke: #4f9e52; stroke-width: 0.8; }
+.hn-myrtle, .hn-willow { fill: none; stroke: #4f9e52; stroke-width: 1; stroke-linecap: round; }
+.hn-etrog { fill: #f4e04d; }
+.hn-basket { fill: #c98a4a; }
+.hn-basket-line { fill: none; stroke: #8a5a2b; stroke-width: 0.9; }
+.hn-basket-handle { fill: none; stroke: #8a5a2b; stroke-width: 1.8; stroke-linecap: round; }
+.hn-clay { fill: #c9683c; }
+.hn-clay-line { fill: none; stroke: #8a3f20; stroke-width: 0.8; stroke-linecap: round; }
+.hn-paper { fill: #ffb347; }
+.hn-paper-line { fill: none; stroke: #e07a1a; stroke-width: 0.8; }
+.hn-cut { fill: rgba(30, 10, 60, 0.45); }
+.hn-cut-line { fill: none; stroke: rgba(30, 10, 60, 0.45); stroke-width: 1; stroke-linecap: round; }
+.hn-frame { fill: #ffd166; }
+.hn-photo { fill: #f4ecd8; }
+.hn-photo-horn { fill: #ffcf70; }
+.hn-marigold { fill: #ff9d2e; }
+.hn-marigold-heart { fill: #d96a12; }
+.hn-cloth-purple { fill: #7c3aed; }
+.hn-cloth-orange { fill: #ff8a3d; }
+.hn-cloth-pink { fill: #ff5fa2; }
+.hn-trim { fill: none; stroke: #ffffff; stroke-width: 1.4; stroke-dasharray: 1.6 1.6; }
+.hn-skull { fill: #ffffff; stroke: #cfc7e6; stroke-width: 0.4; }
+.hn-skull-line { fill: none; stroke: #1d1233; stroke-width: 0.5; }
+.hn-bread, .hn-cake { fill: #d9a05b; stroke: #a8692d; stroke-width: 0.4; }
+.hn-bread-line, .hn-cake-line { fill: none; stroke: #a8692d; stroke-width: 0.7; stroke-linecap: round; }
+.hn-corn { fill: #ffd23f; }
+.hn-corn-line { fill: none; stroke: #d9a521; stroke-width: 0.5; }
+.hn-atole { fill: #8a5a3c; }
+.hn-petal-trail { fill: none; stroke: #ff9d2e; stroke-width: 2.4; stroke-linecap: round; }
+.hn-teacup { fill: #ffffff; }
+.hn-boot { fill: #ef4444; }
+.hn-boot-cuff { fill: #ffffff; }
+.hn-boot-sole { fill: none; stroke: #7a1a1a; stroke-width: 2; stroke-linecap: round; }
+.hn-cane { fill: none; stroke: #ffffff; stroke-width: 2; stroke-linecap: round; stroke-dasharray: 2.4 2.4; }
+
+/* ---- the night sky --------------------------------------------------------------------- */
+
+.hn-sky { opacity: 0; transition: opacity 900ms ease; }
+.herbert.sky-dark .hn-sky { opacity: 1; }
+/* (his own six stars come out with the dark, not with his bedtime) */
+.herbert.has-nature .sky { opacity: 0; }
+.herbert.has-nature.sky-dark .sky { opacity: 1; }
+.hn-sky-line { fill: none; stroke: rgba(200, 210, 255, 0.34); stroke-width: 0.6; stroke-linecap: round; }
+.hn-sky-star { fill: #ffffff; animation: hn-starlight 4.2s ease-in-out infinite; }
+.hn-sky-star:nth-child(2n) { animation-delay: -1.4s; }
+.hn-sky-star:nth-child(3n) { animation-delay: -2.6s; }
+.hn-sky-star.hn-warm { fill: #ffd9a8; }
+.hn-sky-star.hn-cool { fill: #cfe0ff; }
+@keyframes hn-starlight { 0%, 100% { opacity: 0.95; } 50% { opacity: 0.6; } }
+
+@media (prefers-reduced-motion: reduce) {
+    .herbert-nature * { animation: none !important; }
+    .hn-flier, .hn-fall { display: none; }
+}
+
+/* ─── A plant through its year (2.0.0) ───────────────────────────────────────────────────────────────────────────────
+   Every plant comes up, grows, flowers or bears, is harvested and goes (almanac.rs says where each stands on a day;
+   nature_art.rs wraps it accordingly). A growing plant has no flowers yet; one he has cut has none any more. */
+.hn-growing :is(.hn-white, .hn-white-soft, .hn-green, .hn-violet, .hn-lilac, .hn-yellow, .hn-yellow-deep, .hn-orange, .hn-orange-dark, .hn-cream, .hn-red, .hn-pink, .hn-shade, .hn-rose, .hn-rose-light, .hn-petal-line, .hn-magenta, .hn-magenta-inside, .hn-spot, .hn-bud, .hn-hydrangea-blue, .hn-hydrangea-pink, .hn-brown, .hn-brown-dark, .hn-seed, .hn-forget, .hn-forget-bud, .hn-basil-flower, .hn-basil-bud),
+.hn-cut :is(.hn-white, .hn-white-soft, .hn-green, .hn-violet, .hn-lilac, .hn-yellow, .hn-yellow-deep, .hn-orange, .hn-orange-dark, .hn-cream, .hn-red, .hn-pink, .hn-shade, .hn-petal-line, .hn-magenta, .hn-magenta-inside, .hn-spot, .hn-bud, .hn-hydrangea-blue, .hn-hydrangea-pink, .hn-brown, .hn-brown-dark, .hn-seed, .hn-forget, .hn-forget-bud, .hn-basil-flower, .hn-basil-bud, .hn-clock-ray, .hn-clock-heart, .hn-tomato, .hn-tomato-top) { display: none; }
+/* (where a rose was cut, a hip is left) */
+.hn-cut :is(.hn-rose, .hn-rose-light) { fill: #e2572b; transform-box: fill-box; transform-origin: 50% 50%; transform: scale(0.42); }
+/* (a sunflower stands until its seeds are ripe: the petals go, the head hangs) */
+.hn-seedhead :is(.hn-yellow, .hn-yellow-deep) { display: none; }
+.hn-seedhead .hn-sun-head { animation: none; transform: translateY(2px) scale(0.92); }
+.hn-seedhead .hn-leaf-dark { fill: #9aa35a; }
+/* (what he has cut back fades for a few days, then he clears it away) */
+.hn-fading { filter: saturate(0.35) sepia(0.45); opacity: 0.85; }
+.hn-fading .hn-plant { animation: none; }
+/* (fruit that is not ripe yet is small and green) */
+.hn-unripe :is(.hn-cherry, .hn-apple-ripe, .hn-plum, .hn-grape) { fill: #a9d46c; stroke: #6fa33f; transform-box: fill-box; transform-origin: 50% 50%; transform: scale(0.62); }
+.hn-unripe :is(.hn-apple-blush, .hn-plum-seam, .hn-grape-shine, .hn-shine) { display: none; }
+.hn-sprout { animation-duration: 3.4s; }
+
+/* The vase with what he cut, the crate with what he picked, and his watering can. */
+.hn-vase-glass { fill: rgba(196, 232, 255, 0.5); stroke: #6aa7d8; stroke-width: 0.6; stroke-linejoin: round; }
+.hn-vase-water { fill: rgba(110, 184, 240, 0.5); }
+.hn-crate-wood { fill: #cf9a5e; stroke: #8a5a2b; stroke-width: 0.6; stroke-linejoin: round; }
+.hn-crate-line { fill: none; stroke: #8a5a2b; stroke-width: 0.5; stroke-linecap: round; }
+.herbert.sky-dark :is(.hn-vase, .hn-crate) { filter: brightness(0.72) saturate(0.8); }
+.hn-held-can .hn-held-move { transform: translate(70px, 149px) rotate(-14deg); animation: hn-water 2.2s ease-in-out infinite alternate; }
+.hn-can-body, .hn-can-spout { fill: #5fb3a3; stroke: var(--herbert-ink, #241a45); stroke-width: 1.2; stroke-linejoin: round; }
+.hn-can-handle { fill: none; stroke: var(--herbert-ink, #241a45); stroke-width: 1.8; stroke-linecap: round; }
+.hn-can-rose { fill: none; stroke: var(--herbert-ink, #241a45); stroke-width: 2.4; stroke-linecap: round; }
+.hn-can-water { fill: none; stroke: #6fc0f7; stroke-width: 0.9; stroke-linecap: round; stroke-dasharray: 1.6 2.2; animation: hn-pour 0.6s linear infinite; }
+.hn-can-water-b { animation-delay: -0.2s; }
+.hn-can-water-c { animation-delay: -0.4s; }
+@keyframes hn-pour { to { stroke-dashoffset: -3.8; } }
+@keyframes hn-water { from { transform: translate(70px, 149px) rotate(-8deg); } to { transform: translate(69px, 148px) rotate(-20deg); } }
+
+/* ---- his sunglasses (2.0.0): in front of his eyes, dark, with a little of the eyes showing through ---- */
+.herbert.has-nature .hat-sunglasses { display: none; }
+.hn-shades-lens { fill: #161028; fill-opacity: 0.9; stroke: var(--herbert-ink, #241a45); stroke-width: 1.8; stroke-linejoin: round; }
+.hn-shades-frame { fill: none; stroke: var(--herbert-ink, #241a45); stroke-width: 2.4; stroke-linecap: round; }
+.hn-shades-shine { fill: none; stroke: rgba(255, 255, 255, 0.55); stroke-width: 1.5; stroke-linecap: round; }
+.herbert.season-summer .hat-shades { opacity: 1; visibility: visible; transition: opacity 300ms ease, visibility 0s; }
+/* (as with the ones of 1.0.x: the night cap and the feasts' hats come first) */
+.herbert.is-night.is-asleep .hat-shades, .herbert.season-christmas .hat-shades, .herbert.season-valentine .hat-shades { opacity: 0; visibility: hidden; }
+
+/* ---- King's Day in the Netherlands: his scarf, in orange, and a line of pennants across the sky ---- */
+.herbert.occasion-kingsDay .scarf { opacity: 1; visibility: visible; fill: #ff7a00; transition: opacity 300ms ease, visibility 0s; }
+.hn-bunting-line { fill: none; stroke: #f4efe6; stroke-width: 0.8; stroke-linecap: round; }
+.hn-pennant-orange { fill: #ff7a00; }
+.hn-pennant-sway { transform-box: fill-box; transform-origin: 50% 0; animation: hn-sway 2.6s ease-in-out infinite alternate; }
+.hn-pennant:nth-of-type(2n) .hn-pennant-sway { animation-delay: -1.1s; animation-duration: 3.1s; }
+.herbert.sky-dark .hn-pennant, .herbert.sky-dark .hn-bunting-line { filter: brightness(0.7); }
+
+/* ---- the dandelion's seeds leaving a clock: one after the other the wind lifts them off and carries them away ---- */
+.hn-blown { opacity: 0; animation: hn-blown-a 6.5s ease-in infinite; }
+.hn-blown-1 { animation-name: hn-blown-b; }
+.hn-blown-2 { animation-name: hn-blown-c; }
+@keyframes hn-blown-a { 0% { transform: translate(1px, -1px); opacity: 0; } 6% { opacity: 1; } 22% { transform: translate(5px, -4px) rotate(14deg); } 80% { opacity: 0.9; } 100% { transform: translate(58px, -30px) rotate(38deg); opacity: 0; } }
+@keyframes hn-blown-b { 0% { transform: translate(1px, 1px); opacity: 0; } 6% { opacity: 1; } 26% { transform: translate(6px, -1px) rotate(20deg); } 80% { opacity: 0.9; } 100% { transform: translate(66px, -14px) rotate(52deg); opacity: 0; } }
+@keyframes hn-blown-c { 0% { transform: translate(0, -2px); opacity: 0; } 6% { opacity: 1; } 20% { transform: translate(3px, -7px) rotate(8deg); } 80% { opacity: 0.9; } 100% { transform: translate(44px, -46px) rotate(26deg); opacity: 0; } }
+
+/* ---- his winter stock: nothing in the pile moves ---- */
+.hn-stock .hn-windfall { animation: none; }
+.herbert.sky-dark .hn-stock { filter: brightness(0.72) saturate(0.8); }
+.hn-keepsake .hn-chestnut-husk { display: none; }
+.hn-keepsake .hn-windfall { animation: none; }
+.herbert.sky-dark .hn-keepsake { filter: brightness(0.72) saturate(0.8); }
+
+/* ---- his plum tree through the year ---- */
+.hn-tree > .hn-plant { animation-duration: 9s; animation-delay: -3s; }
+.hn-wood.hn-twigs { stroke-width: 0.9; }
+.hn-treetop-autumn { fill: #dc9a34; }
+.hn-treetop-autumn-light { fill: #f2c65c; opacity: 0.8; }
+.hn-plum-blossom { fill: #ffffff; }
+.hn-plum-blossom-heart { fill: #ffd76a; }
+
+/* ---- 20 April: a small hemp plant ---- */
+.hn-hemp { fill: #3fa052; stroke: #2c7a3d; stroke-width: 0.25; stroke-linejoin: round; }
+.hn-hemp-vein { fill: none; stroke: #2c7a3d; stroke-width: 0.3; stroke-linecap: round; }
+
+/* ---- eclipses, the planets, a shooting star (2.0.0; sky.rs works out when and where) ---- */
+.hn-earth-shadow { fill: rgba(56, 20, 28, 0.93); }
+.hn-moon-blood .hn-moon-lit { fill: #c5522e; filter: drop-shadow(0 0 4px rgba(214, 92, 50, 0.75)); }
+.hn-moon-blood .hn-earth-shadow { fill: rgba(70, 12, 10, 0.3); }
+.hn-moon-blood .hn-moon-halo { fill: rgba(214, 92, 50, 0.18); }
+.hn-new-moon { fill: #1c1538; }
+.hn-corona { fill: rgba(255, 248, 230, 0.2); }
+.hn-corona-inner { fill: rgba(255, 252, 240, 0.9); filter: drop-shadow(0 0 4px rgba(255, 250, 235, 0.9)); }
+.hn-planet-glow { fill: rgba(255, 250, 230, 0.14); }
+.hn-planet-disc { fill: #fff6dc; }
+.hn-planet-venus .hn-planet-disc { fill: #fffbe6; filter: drop-shadow(0 0 2px rgba(255, 251, 230, 0.9)); }
+.hn-planet-spark { fill: rgba(255, 251, 230, 0.7); }
+.hn-planet-jupiter .hn-planet-disc { fill: #ffe7bd; }
+.hn-planet-mars .hn-planet-disc { fill: #ff9566; }
+.hn-planet-mars .hn-planet-glow { fill: rgba(255, 150, 100, 0.18); }
+.hn-planet-saturn .hn-planet-disc { fill: #f1d98f; }
+.hn-planet-ring { fill: none; stroke: #f1d98f; stroke-width: 0.5; }
+.hn-planet-mercury .hn-planet-disc { fill: #e9d9d2; }
+.hn-shooting { opacity: 0; animation: hn-shoot 1.2s ease-out forwards; }
+.hn-shooting.hn-loop { animation: hn-shoot 2.6s ease-out infinite; }
+.hn-shooting-tail { fill: none; stroke: rgba(255, 246, 214, 0.75); stroke-width: 0.9; stroke-linecap: round; }
+.hn-shooting-head { fill: #fffbe6; filter: drop-shadow(0 0 2px rgba(255, 246, 214, 0.9)); }
+@keyframes hn-shoot { 0% { transform: translateX(-34px); opacity: 0; } 12% { opacity: 1; } 70% { opacity: 1; } 100% { transform: translateX(46px); opacity: 0; } }
+
+/* What he tells about when it is clicked (2.0.0; nature.rs: under, tell). The layers let clicks through; the things
+   in them take them. A thing's unseen disc (.hn-hit) makes a small one easier to hit; glows and halos do not count,
+   or half the sky would be the sun. */
+.herbert-nature [data-tell] { pointer-events: auto; cursor: pointer; }
+.herbert-nature .hn-hit { fill: none; stroke: none; pointer-events: all; }
+.herbert-nature .hn-sun-halo, .herbert-nature .hn-sun-glow, .herbert-nature .hn-moon-halo, .herbert-nature .hn-planet-glow { pointer-events: none; }

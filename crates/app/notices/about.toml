@@ -1,0 +1,58 @@
+# What `cargo about` (scripts/notices.mjs) takes for the list of other people's licences that ships in the app.
+
+# The licences the app's dependencies may come under: all of them allow use in a GPL-3.0 app.
+accepted = [
+    "MIT",
+    "MIT-0",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "BSL-1.0",
+    "MPL-2.0",
+    "Unicode-3.0",
+    "CDLA-Permissive-2.0",
+    # SQLite's blessing in place of a licence, and libtomcrypt's, both inside SQLCipher's package.
+    "blessing",
+    "WTFPL",
+]
+# Every system the app is built for, and the window's WebAssembly.
+targets = [
+    "aarch64-apple-darwin",
+    "x86_64-apple-darwin",
+    "x86_64-unknown-linux-gnu",
+    "aarch64-unknown-linux-gnu",
+    "x86_64-pc-windows-msvc",
+    "wasm32-unknown-unknown",
+]
+# What only the tests use is not in the app. Build dependencies stay in: SQLCipher and OpenSSL come in as such.
+ignore-dev-dependencies = true
+# The app's own crates are not other people's.
+private = { ignore = true }
+
+# Proton's Rust crates name a licence file and no licence: it is the MIT licence, copyright Proton AG.
+
+[proton-crypto.clarify]
+license = "MIT"
+[[proton-crypto.clarify.files]]
+path = "LICENSE"
+checksum = "0f1f10f59a851e50a188a252a29fc371af5528402e9c25c5484332ad8b245aab"
+
+[proton-crypto-account.clarify]
+license = "MIT"
+[[proton-crypto-account.clarify.files]]
+path = "LICENSE"
+checksum = "0f1f10f59a851e50a188a252a29fc371af5528402e9c25c5484332ad8b245aab"
+
+[proton-rpgp.clarify]
+license = "MIT"
+[[proton-rpgp.clarify.files]]
+path = "LICENSE"
+checksum = "0f1f10f59a851e50a188a252a29fc371af5528402e9c25c5484332ad8b245aab"
+
+[proton-srp.clarify]
+license = "MIT"
+[[proton-srp.clarify.files]]
+path = "LICENSE"
+checksum = "0f1f10f59a851e50a188a252a29fc371af5528402e9c25c5484332ad8b245aab"

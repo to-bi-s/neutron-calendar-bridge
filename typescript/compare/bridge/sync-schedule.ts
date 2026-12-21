@@ -1,0 +1,10 @@
+import * as original from '../../src/main/sync-schedule';
+import { agree } from './agree';
+export * from '../../src/main/sync-schedule';
+export const includesHolidays = agree('includesHolidays', original.includesHolidays);
+export const isWarningWorthy = agree('isWarningWorthy', original.isWarningWorthy);
+export const nextSyncDelayMs = agree('nextSyncDelayMs', original.nextSyncDelayMs);
+export const localDayOf = agree('localDayOf', original.localDayOf, { send: (date: Date = new Date()) => [date.getTime()] });
+export const msUntilLocalMidnight = agree('msUntilLocalMidnight', original.msUntilLocalMidnight, { send: (date: Date = new Date()) => [date.getTime()] });
+export const calendarStatusOf = agree('calendarStatusOf', original.calendarStatusOf);
+export const trayCalendarsStatusOf = agree('trayCalendarsStatusOf', original.trayCalendarsStatusOf);

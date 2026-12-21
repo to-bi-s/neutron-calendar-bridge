@@ -1,17 +1,15 @@
 #!/usr/bin/env node
 /**
- * `npm run check`: everything that must pass before a patch, in one command.
+ * `npm run check`: everything that must pass before a commit, in one command.
  *
- * 1. the library in client/: its build and all offline tests (`npm run check`
- *    there). Skipped with --bridge-only, or when the folder is not there.
- * 2. Bridge type check (tsc --noEmit).
- * 3. Renderer syntax (node --check).
- * 4. Texts: every key the code uses is in each language catalog (extract-strings --check).
- * 5. Bridge tests (node:test via tsx).
- * 6. Bridge build (tsc + renderer copy), what `npm run package:mac` starts from.
+ * 1. The Rust code (crates/): its linter and its tests.
+ * 2. The TypeScript library kept in typescript/client: its build and its own offline tests, and the type check of the
+ *    old app's sources. They are the judge in step 3, so they have to be sound themselves.
+ * 3. The comparisons: the TypeScript library's test suites with the Rust library doing the work
+ *    (typescript/compare/suites.mjs), and the old bridge's tests with the Rust bridge (typescript/compare/bridge-tests.mjs).
  *
- * Stops at the first failure and prints a summary with the time each step took. No network, no
- * Proton account; the live tests against test accounts are separate (see the roadmap).
+ * Steps 2 and 3 need `npm ci` in typescript/ once; `--rust-only` leaves them out.
+ * Stops at the first failure and prints a summary with the time each step took. No network, no Proton account.
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -19,29 +17,44 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const client = join(root, 'client');
-const bridgeOnly = process.argv.includes('--bridge-only');
+const old = join(root, 'typescript');
+const client = join(old, 'client');
 const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
 const npx = process.platform === 'win32' ? 'npx.cmd' : 'npx';
+/** Node runs a .cmd only through the shell (since 18.20 / 20.12). */
+const shell = process.platform === 'win32';
+const rustOnly = process.argv.includes('--rust-only');
+if (!rustOnly && !existsSync(join(old, 'node_modules'))) {
+    console.error('The comparisons need the packages in typescript/: run `npm ci` there once (or pass --rust-only to leave them out).');
+    process.exit(1);
+}
+const judge = !rustOnly;
+const clippy = spawnSync('cargo', ['clippy', '--version'], { stdio: 'ignore', cwd: root }).status === 0;
 
 const steps = [
-    ...(!bridgeOnly && existsSync(join(client, 'package.json'))
-        ? [{ name: 'library: build + offline tests', cwd: client, command: npm, args: ['run', 'check'] }]
+    { name: 'the list of third-party licences fits Cargo.lock', cwd: root, command: process.execPath, args: ['scripts/notices.mjs', '--check'] },
+    ...(clippy
+        ? [
+              { name: 'rust: linter', cwd: root, command: 'cargo', args: ['clippy', '-q', '--workspace', '--all-targets', '--', '-D', 'warnings'] },
+              { name: 'rust: linter (the app with its trial hook)', cwd: root, command: 'cargo', args: ['clippy', '-q', '-p', 'neutron-app', '--all-targets', '--features', 'trial', '--', '-D', 'warnings'] }
+          ]
         : []),
-    { name: 'bridge: type check', cwd: root, command: npx, args: ['tsc', '--noEmit', '-p', 'tsconfig.json'] },
-    { name: 'bridge: renderer syntax', cwd: root, command: process.execPath, args: ['--check', 'src/renderer/renderer.js'] },
-    { name: 'bridge: renderer i18n syntax', cwd: root, command: process.execPath, args: ['--check', 'src/renderer/i18n.js'] },
-    { name: 'bridge: texts and catalogs', cwd: root, command: process.execPath, args: ['scripts/extract-strings.mjs', '--check'] },
-    { name: 'bridge: tests', cwd: root, command: npm, args: ['test'] },
-    { name: 'herbert: texts and adapter', cwd: root, command: process.execPath, args: ['--test', 'tests/herbert-texts.test.mjs', 'tests/herbert-bridge-adapter.test.mjs'] },
-    { name: 'bridge: build', cwd: root, command: npm, args: ['run', 'build'] }
+    { name: 'rust: tests', cwd: root, command: 'cargo', args: ['test', '-q', '--workspace'] },
+    ...(judge
+        ? [
+              { name: 'typescript: the library (build + offline tests)', cwd: client, command: npm, args: ['run', 'check'] },
+              { name: 'typescript: type check', cwd: old, command: npx, args: ['tsc', '--noEmit', '-p', 'tsconfig.json'] },
+              { name: "compare: the library's TypeScript suites on the Rust library", cwd: old, command: process.execPath, args: ['compare/suites.mjs', '--failed'] },
+              { name: 'compare: the bridge tests on the Rust bridge', cwd: old, command: process.execPath, args: ['compare/bridge-tests.mjs'] }
+          ]
+        : [])
 ];
 
 const results = [];
 for (const step of steps) {
     const started = Date.now();
     console.log(`\n▶ ${step.name}`);
-    const run = spawnSync(step.command, step.args, { cwd: step.cwd, stdio: 'inherit' });
+    const run = spawnSync(step.command, step.args, { cwd: step.cwd, stdio: 'inherit', shell });
     const seconds = ((Date.now() - started) / 1000).toFixed(1);
     const ok = run.status === 0;
     // Could not start at all (e.g. npm not found) or killed: say why.
@@ -60,10 +73,8 @@ const skipped = steps.length - results.length;
 if (skipped) {
     console.log(`  … ${skipped} step(s) not run`);
 }
-if (bridgeOnly) {
-    console.log('  (library skipped: --bridge-only)');
-} else if (!existsSync(join(client, 'package.json'))) {
-    console.log(`  (library skipped: ${client} not found)`);
+if (rustOnly) {
+    console.log('  (the TypeScript library and the comparisons left out: --rust-only)');
 }
 const failed = results.some(({ ok }) => !ok);
 console.log(failed ? '\nCheck FAILED.' : '\nAll checks passed.');

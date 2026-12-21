@@ -1,0 +1,65 @@
+[package]
+name = "neutron-bridge"
+description = "The bridge between Proton Calendar and calendar apps: accounts, local copy, syncing, CalDAV server"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# For running the TypeScript bridge's tests against this one (compare/bridge-tests.mjs): never in the app.
+suites = ["proton-calendar/suites"]
+
+
+[[bin]]
+name = "bridge-suites"
+path = "src/suites/main.rs"
+required-features = ["suites"]
+
+[[example]]
+name = "trial"
+required-features = ["suites"]
+
+[lints]
+workspace = true
+
+[dependencies]
+async-trait = "0.1"
+base64 = "0.22"
+futures-util = { version = "0.3", default-features = false, features = ["alloc", "std"] }
+hex = "0.4"
+http-body-util = "0.1"
+hyper = { version = "1", features = ["http1", "server"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+indexmap = { version = "2", features = ["serde"] }
+log = { version = "0.4", features = ["std"] }
+md-5 = "0.10"
+percent-encoding = "2"
+proton-calendar = { path = "../proton-calendar" }
+rand = "0.8"
+regex = "1"
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "http2"] }
+rusqlite = { version = "0.44", features = ["bundled-sqlcipher-vendored-openssl"] }
+serde = { version = "1", features = ["derive", "rc"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+sha1 = "0.10"
+sha2 = "0.10"
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "macros", "net"] }
+unicode-normalization = "0.1"
+url = "2"
+
+[target.'cfg(not(windows))'.dependencies]
+aes = "0.8"
+cbc = { version = "0.1", features = ["alloc"] }
+pbkdf2 = { version = "0.12", features = ["simple"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+security-framework = "3"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+secret-service = { version = "5", features = ["rt-tokio-crypto-rust"] }
+
+[target.'cfg(windows)'.dependencies]
+aes-gcm = "0.10"
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security_Cryptography"] }

@@ -1,0 +1,25 @@
+# Neutron Calendar Bridge 2.0.0, the rewrite in Rust: see docs/RUST-PLAN.md.
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "2.0.0"
+edition = "2024"
+rust-version = "1.92"
+license = "GPL-3.0-only"
+publish = false
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+unused_must_use = "deny"
+
+[workspace.lints.clippy]
+# The crypto wrapper's rule: nobody asks Proton's crate whether something "is verified" (see crypto.rs and clippy.toml).
+disallowed_methods = "deny"
+too_many_arguments = "allow"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
