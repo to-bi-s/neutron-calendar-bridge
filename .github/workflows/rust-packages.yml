@@ -52,7 +52,7 @@ jobs:
           ls -la packages
           dpkg-deb --info packages/*.deb
           dpkg-deb --contents packages/*.deb | grep -v '/icons/'
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         with:
           name: linux-${{ matrix.chip }}
           path: packages/
@@ -117,7 +117,7 @@ jobs:
           foreach ($second in 1..30) { if (-not (Test-Path $exe.FullName)) { break }; Start-Sleep -Seconds 1 }
           if (Test-Path $exe.FullName) { throw 'the app is still there after uninstalling' }
           "uninstalled: the app is gone"
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         with:
           name: windows-x64
           path: packages/
