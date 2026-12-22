@@ -1252,6 +1252,11 @@ button.sync-control:focus-visible {
     grid-column: span 2;
 }
 
+/* A setting that starts a line of its own (2.0.0: Language, under the Appearance tabs). */
+.setting-field-newline {
+    grid-column: 1;
+}
+
 .setting-field-block {
     margin-top: 16px;
 }
