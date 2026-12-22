@@ -82,6 +82,12 @@ pub async fn bridge(app: AppHandle, window: WebviewWindow, name: String, args: V
     if window.label() != window::MAIN || !window.url().is_ok_and(|url| url.scheme() == "tauri" || url.host_str() == Some("tauri.localhost")) {
         return Err("not allowed".into());
     }
+    answer(app, Some(window), name, args).await
+}
+
+/// What a window asks, answered: the simple window's page asks through `bridge`, the glass window through its link
+/// (glass.rs), which has no page and passes no window.
+pub async fn answer(app: AppHandle, window: Option<WebviewWindow>, name: String, args: Vec<Json>) -> Answer {
     let shell = app.state::<Arc<Shell>>().inner().clone();
     let none = Json::Null;
     let arg = |at: usize| args.get(at).unwrap_or(&none);
@@ -138,6 +144,9 @@ pub async fn bridge(app: AppHandle, window: WebviewWindow, name: String, args: V
             manager.change_settings(arg(0), arg(1).as_str()).map_err(said)?;
             if arg(0)["theme"].is_string() {
                 window::tell_theme(&app);
+            }
+            if arg(0)["interface"].is_string() {
+                crate::glass::interface_changed(&app);
             }
             if let Some(automatic) = arg(0)["autoUpdate"].as_bool() {
                 shell.updates.set_automatic(automatic);
@@ -218,11 +227,15 @@ pub async fn bridge(app: AppHandle, window: WebviewWindow, name: String, args: V
             return Ok(Json::Null);
         }
         "windowDrag" => {
-            let _ = window.start_dragging();
+            if let Some(window) = &window {
+                let _ = window.start_dragging();
+            }
             return Ok(Json::Null);
         }
         "windowZoom" => {
-            let _ = if window.is_maximized().unwrap_or(false) { window.unmaximize() } else { window.maximize() };
+            if let Some(window) = &window {
+                let _ = if window.is_maximized().unwrap_or(false) { window.unmaximize() } else { window.maximize() };
+            }
             return Ok(Json::Null);
         }
         #[cfg(feature = "trial")]

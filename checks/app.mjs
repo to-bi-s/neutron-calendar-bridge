@@ -50,11 +50,11 @@ const check = (what, ok, detail = '') => {
 };
 
 /** One run of the app. */
-function start(words = []) {
+function start(words = [], more = {}) {
     rmSync(work, { recursive: true, force: true });
     mkdirSync(work, { recursive: true });
     writeFileSync(commands, '');
-    const child = spawn(program, words, { env: { ...process.env, NEUTRON_PROFILE: profile, NEUTRON_TRIAL: commands }, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(program, words, { env: { ...process.env, NEUTRON_PROFILE: profile, NEUTRON_TRIAL: commands, ...more }, stdio: ['ignore', 'pipe', 'pipe'] });
     let output = '';
     child.stdout.on('data', (chunk) => (output += chunk));
     child.stderr.on('data', (chunk) => (output += chunk));
@@ -200,11 +200,61 @@ async function main() {
         check('a window that was given its size by hand keeps it', Math.round(byHand[0]) === 1000 && Math.round(byHand[1]) === 640, byHand.join(' × '));
         check('a call the app does not know is refused', await app.page("return await window.__TAURI_INTERNALS__.invoke('bridge', { name: 'nothing', args: [] }).then(() => false, () => true)"));
 
+        // Liquid Glass (Settings → General → Interface): the window drawn by rust-glass, in a program of its own that
+        // the app starts; the simple window makes room for it, and comes back when Simple is chosen.
+        const glassThere = existsSync(path.join(path.dirname(program), process.platform === 'win32' ? 'neutron-glass.exe' : 'neutron-glass'));
+        const glass = async (wanted, ms = 15_000) => {
+            let status = null;
+            for (const until = Date.now() + ms; Date.now() < until; await sleep(250)) {
+                status = await app.ask({ glass: true });
+                if (wanted(status)) break;
+            }
+            return status;
+        };
+        const simpleShown = async () => (await app.ask({ windows: true })).some((window) => window.label === 'main' && window.visible);
+        if (glassThere) {
+            await app.ask({ interface: 'glass' });
+            const drawn = await glass((status) => status.ready || status.cannot);
+            if (drawn.ready) {
+                await sleep(600);
+                check('Liquid Glass: the glass window is drawn, and the simple one has made room', drawn.running && !(await simpleShown()), JSON.stringify(drawn));
+                await app.ask({ interface: 'simple' });
+                const gone = await glass((status) => !status.running);
+                await sleep(600);
+                check('Simple again: the glass window is gone, the simple one is back', !gone.running && (await simpleShown()), JSON.stringify(gone));
+            } else {
+                await sleep(600);
+                check('Liquid Glass cannot be drawn on this computer: the simple window stays', drawn.cannot && (await simpleShown()), JSON.stringify(drawn));
+                await app.ask({ interface: 'simple' });
+            }
+        } else {
+            console.log('  --   no glass program beside the app: the glass window is not checked');
+        }
+
         let since = log().length;
         await app.ask({ menu: 'app:quit' });
         let end = await app.within(8_000);
         check('Quit: the app ends by itself', end === 0, String(end));
         check('with the server and the local copies closed', closedCleanly(since), mask(log().slice(since).slice(-300)));
+
+        // Where the glass cannot be drawn (no Metal, Vulkan or DirectX 12; here its program is told to say so): Liquid
+        // Glass can be chosen all the same, and the simple window stays the window.
+        if (glassThere) {
+            app = start([], { NEUTRON_GLASS_CANNOT: '1' });
+            check('it starts again, on a computer that cannot draw the glass', await app.ready(), app.output());
+            await app.ask({ interface: 'glass' });
+            const refused = await glass((status) => status.cannot && !status.running);
+            await sleep(600);
+            check('Liquid Glass chosen there: the simple window stays the window', refused.cannot && !refused.running && (await simpleShown()), JSON.stringify(refused));
+            await app.ask({ menu: 'app:settings' });
+            await sleep(400);
+            check('and its pages go on opening in it', await simpleShown());
+            await app.ask({ interface: 'simple' });
+            since = log().length;
+            await app.ask({ menu: 'app:quit' });
+            end = await app.within(8_000);
+            check('and Quit ends it', end === 0 && closedCleanly(since), `${end}`);
+        }
 
         // Started by the system at login (the word the autostart entry and the Run key add; the Mac's login item
         // says it in another way, which a script cannot imitate here): in the background until it is opened.

@@ -1,0 +1,22 @@
+[package]
+name = "neutron-glass"
+description = "Neutron Calendar Bridge: its window drawn by rust-glass on the graphics card, a program of its own that the app starts"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "neutron-glass"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+png = "0.17"
+# (rust-glass: MIT or Apache-2.0. It draws with wgpu on Metal, Vulkan or DirectX 12; where none of them is there the
+# app shows its simple window instead.)
+rust-glass = "0.4.0"
+serde_json = { version = "1", features = ["preserve_order"] }

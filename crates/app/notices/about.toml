@@ -7,6 +7,8 @@ accepted = [
     "Apache-2.0",
     "Apache-2.0 WITH LLVM-exception",
     "BSD-3-Clause",
+    # (the two-clause BSD licence: arrayref, which comes in with the glass window's drawing packages)
+    "BSD-2-Clause",
     "ISC",
     "Zlib",
     "BSL-1.0",

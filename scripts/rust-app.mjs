@@ -23,6 +23,8 @@ if (process.platform !== 'darwin') {
     process.exit(1);
 }
 run('cargo', ['build', '-p', 'neutron-app', ...(release ? ['--release'] : []), ...(process.argv.includes('--trial') ? ['--features', 'trial'] : [])]);
+// (the glass window's program, which the app starts from beside itself: crates/app/src/glass.rs)
+run('cargo', ['build', '-p', 'neutron-glass', ...(release ? ['--release'] : [])]);
 const version = /^version = "([^"]+)"/m.exec(readFileSync(path.join(root, 'Cargo.toml'), 'utf8'))[1];
 const app = path.join(root, 'target/app/Neutron Calendar Bridge.app');
 rmSync(app, { recursive: true, force: true });
@@ -30,6 +32,7 @@ mkdirSync(path.join(app, 'Contents/MacOS'), { recursive: true });
 mkdirSync(path.join(app, 'Contents/Resources'), { recursive: true });
 // (The program file keeps the app's name: the 1.0.x updater expects it.)
 cpSync(path.join(root, 'target', release ? 'release' : 'debug', 'neutron-calendar-bridge'), path.join(app, 'Contents/MacOS/Neutron Calendar Bridge'));
+cpSync(path.join(root, 'target', release ? 'release' : 'debug', 'neutron-glass'), path.join(app, 'Contents/MacOS/neutron-glass'));
 cpSync(path.join(root, 'resources/icons/app-icon.icns'), path.join(app, 'Contents/Resources/app-icon.icns'));
 const plist = Object.entries({
     CFBundleName: 'Neutron Calendar Bridge',
@@ -49,6 +52,8 @@ writeFileSync(
     `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0">\n<dict>\n${plist}\n    <key>LSUIElement</key>\n    <true/>\n    <key>NSHighResolutionCapable</key>\n    <true/>\n</dict>\n</plist>\n`,
 );
 const identity = /"(Developer ID Application: [^"]+)"/.exec(spawnSync('security', ['find-identity', '-v', '-p', 'codesigning'], { encoding: 'utf8' }).stdout ?? '')?.[1];
+// (a program inside the app is signed before the app is)
+run('codesign', ['--force', '--sign', identity ?? '-', '--identifier', 'io.github.to-bi-s.neutron-calendar-bridge.trial.glass', path.join(app, 'Contents/MacOS/neutron-glass')]);
 run('codesign', ['--force', '--sign', identity ?? '-', app]);
 // The same for another program that shares the trial's Keychain entry (the bridge's trial example, which signs a
 // test account in): node scripts/rust-app.mjs --also <program>

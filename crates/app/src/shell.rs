@@ -102,6 +102,7 @@ pub fn changed(app: &AppHandle) {
     let handle = app.clone();
     let _ = app.run_on_main_thread(move || {
         window::tell(&handle, "stateChanged()");
+        crate::glass::changed();
         menus::refresh(&handle);
         window::follow_accounts(&handle);
     });
@@ -267,6 +268,7 @@ pub fn quit_then(app: &AppHandle, restart: bool) {
         return;
     }
     shell.clear_copied();
+    crate::glass::close();
     crate::calls::remove_profile_file(&shell.dir);
     let app = app.clone();
     tauri::async_runtime::spawn(async move {

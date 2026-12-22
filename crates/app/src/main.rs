@@ -5,6 +5,7 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod calls;
+mod glass;
 mod login_item;
 #[cfg(target_os = "macos")]
 mod menu_pictures;

@@ -183,8 +183,22 @@ pub fn follow_windows(app: &AppHandle) {
     let _ = app;
 }
 
-/// Shows the window in front of other apps; never hides it. (On the main thread.)
+/// Shows the window in front of other apps; never hides it. (On the main thread.) The glass window where Liquid
+/// Glass is chosen and can be drawn (glass.rs), the simple one otherwise.
 pub fn show(app: &AppHandle) {
+    if !crate::glass::open(app, None, None) {
+        show_simple(app);
+    }
+}
+
+/// Closes the simple window (the glass one has taken its place).
+pub fn close_simple(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window(MAIN) {
+        let _ = window.close();
+    }
+}
+
+fn show_simple(app: &AppHandle) {
     let window = match app.get_webview_window(MAIN) {
         Some(window) => window,
         None => match build(app) {
@@ -210,7 +224,14 @@ pub fn show(app: &AppHandle) {
 
 /// Opens the window on one of its pages, for an account.
 pub fn open(app: &AppHandle, page: &str, account: Option<&str>) {
-    show(app);
+    if !crate::glass::open(app, Some(page), account) {
+        open_simple(app, page, account);
+    }
+}
+
+/// The simple window on one of its pages (also for the pages the glass window does not have yet).
+pub fn open_simple(app: &AppHandle, page: &str, account: Option<&str>) {
+    show_simple(app);
     tell(app, &format!("navigate({}, {})", serde_json::json!(page), serde_json::json!(account)));
 }
 

@@ -92,6 +92,15 @@ fn obey(app: &AppHandle, line: &Json) {
             let _ = main.set_size(tauri::LogicalSize::new(width, height));
         }
         say(&json!({ "id": id, "value": before }));
+    } else if line["glass"] == true {
+        // (the glass window's program: running, drawn, or found unable to draw)
+        say(&json!({ "id": id, "value": crate::glass::status() }));
+    } else if let Some(interface) = line["interface"].as_str() {
+        // (Settings → General → Interface, chosen as in either window)
+        let shell = app.state::<std::sync::Arc<crate::shell::Shell>>().inner().clone();
+        let changed = shell.manager.change_settings(&json!({ "interface": interface }), None).map_err(|error| error.to_string());
+        crate::glass::interface_changed(app);
+        say(&json!({ "id": id, "value": changed.err().unwrap_or_default() }));
     } else if line["windows"] == true {
         let windows: Vec<Json> = app.webview_windows().iter().map(|(label, window)| json!({ "label": label, "visible": window.is_visible().unwrap_or(false) })).collect();
         say(&json!({ "id": id, "value": windows }));
