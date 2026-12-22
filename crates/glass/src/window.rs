@@ -85,11 +85,42 @@ pub struct Window {
     /// The window has no title bar of its own (the Mac): its three buttons stand in the side panel's top, and
     /// everything begins a little lower.
     pub seamless: bool,
+    /// Frames that come faster than any screen shows them.
+    hurry: Hurry,
+    /// The second that is being counted, and its frames so far (NEUTRON_GLASS_FRAMES).
+    counted: (u64, u32),
+}
+
+/// A window that another window covers has nothing to draw on, and rust-glass then asks for its next frame at once,
+/// again and again: 3500 frames a second were counted on such a window, none of them seen, one processor busy with
+/// nothing. Frames that follow each other faster than a screen could show them are told apart here, and from the
+/// thirtieth on each one waits a little, until frames come at a screen's pace again.
+#[derive(Default)]
+struct Hurry {
+    last: Option<std::time::Instant>,
+    in_a_row: u32,
+}
+
+impl Hurry {
+    /// Closer together than this, two frames were not both shown: the fastest screens show one every four
+    /// thousandths of a second.
+    const TOO_SOON: std::time::Duration = std::time::Duration::from_millis(2);
+    const REST: std::time::Duration = std::time::Duration::from_millis(33);
+
+    /// A frame begins at `now`: how long it should wait first.
+    fn rest(&mut self, now: std::time::Instant) -> Option<std::time::Duration> {
+        let hurried = self.last.is_some_and(|last| now.saturating_duration_since(last) < Self::TOO_SOON);
+        self.in_a_row = if hurried { self.in_a_row + 1 } else { 0 };
+        let rest = (self.in_a_row >= 30).then_some(Self::REST);
+        // (the time it rests does not count as time between two frames)
+        self.last = Some(now + rest.unwrap_or_default());
+        rest
+    }
 }
 
 impl Window {
     pub fn new(link: Link) -> Window {
-        Window { link, state: Json::Null, texts: Texts::default(), page: Page::Overview, asked: HashMap::new(), started: false, system_dark: false, forced_dark: None, problem: None, herbert: crate::herbert::Herbert::default(), mind: crate::mind::Mind::default(), side: SIDE, keep: None, dragging: None, seamless: false }
+        Window { link, state: Json::Null, texts: Texts::default(), page: Page::Overview, asked: HashMap::new(), started: false, system_dark: false, forced_dark: None, problem: None, herbert: crate::herbert::Herbert::default(), mind: crate::mind::Mind::default(), side: SIDE, keep: None, dragging: None, seamless: false, hurry: Hurry::default(), counted: (0, 0) }
     }
 
     /// The window's own things are kept in this file: so far the side panel's width.
@@ -798,6 +829,21 @@ impl App for Window {
     }
 
     fn update(&mut self, ctx: &mut Context, _: &FrameInfo) {
+        // (only a real window is ever covered: pictures and tests have no waker)
+        if ctx.waker().is_some() {
+            if let Some(rest) = self.hurry.rest(std::time::Instant::now()) {
+                std::thread::sleep(rest);
+            }
+            // (how many frames a second the window draws, said once a second: NEUTRON_GLASS_FRAMES=1)
+            if std::env::var_os("NEUTRON_GLASS_FRAMES").is_some() {
+                self.counted.1 += 1;
+                let second = ctx.time as u64;
+                if second != self.counted.0 {
+                    eprintln!("second {second}: {} frames", self.counted.1);
+                    self.counted = (second, 0);
+                }
+            }
+        }
         #[cfg(target_os = "macos")]
         if self.seamless {
             seamless::place_buttons();
@@ -907,6 +953,40 @@ mod tests {
         }
         let (x, y) = app.herbert.looking();
         assert!(x < -0.3 && y > 0.5, "{x} {y}");
+    }
+
+    #[test]
+    fn frames_nobody_sees_are_slowed_down_and_seen_ones_are_not() {
+        use std::time::{Duration, Instant};
+        let start = Instant::now();
+        // A screen's pace, sixty and a hundred and twenty frames a second: never a rest.
+        for every in [16_667, 8_333] {
+            let mut hurry = Hurry::default();
+            assert!((0..600).all(|frame| hurry.rest(start + Duration::from_micros(every * frame)).is_none()));
+        }
+        // A second pass over the same frame now and then (the layout changed): no rest either.
+        let mut hurry = Hurry::default();
+        let mut now = start;
+        for frame in 0..600 {
+            now += Duration::from_micros(if frame % 2 == 0 { 8_000 } else { 300 });
+            assert!(hurry.rest(now).is_none());
+        }
+        // A covered window, a frame every third of a thousandth of a second: from the thirtieth on each one rests,
+        // and goes on resting for as long as they come like that.
+        let mut hurry = Hurry::default();
+        let (mut now, mut rested) = (start, 0);
+        for frame in 0..200 {
+            now += Duration::from_micros(300);
+            if let Some(rest) = hurry.rest(now) {
+                assert!(frame >= 30);
+                now += rest;
+                rested += 1;
+            }
+        }
+        assert_eq!(rested, 170);
+        // Seen again: at once at the screen's pace.
+        now += Duration::from_millis(8);
+        assert!(hurry.rest(now).is_none());
     }
 
     #[test]

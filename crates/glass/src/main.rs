@@ -4,6 +4,8 @@
 //!
 //!   neutron-glass [--size 1060x720] [--keep <file>] the window, linked to the app that started it (the file: where it
 //!                                                   keeps how wide its side panel was dragged)
+//!                                                   (NEUTRON_GLASS_FRAMES=1: it says on standard error how many
+//!                                                   frames it draws in each second)
 //!   neutron-glass --picture <state.json> <out.png> [--page overview|settings] [--dark|--light] [--texts <catalog.json>] [--size 1060x720] [--side 235] [--seamless] [--pointer 900,700]
 //!                                                   a picture of the window showing that state, without a window
 #![cfg_attr(windows, windows_subsystem = "windows")]

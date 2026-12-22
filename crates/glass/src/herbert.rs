@@ -493,13 +493,15 @@ pub fn paint(ui: &mut Ui, card: Rect, parts: &[(&Part, f32)], scale: f32, look: 
     };
     let stands: Vec<(Option<tiny_skia::Transform>, f32)> = parts.iter().flat_map(|(part, time)| part.things.iter().map(|thing| turned(thing, moved(thing, &part.motions, *time)))).collect();
     let mut bodies: Vec<Option<Glass>> = Vec::with_capacity(things.len());
-    for (index, (thing, (over, _))) in things.iter().zip(&stands).enumerate() {
+    for (thing, (over, _)) in things.iter().zip(&stands) {
         bodies.push(match &thing.item {
             Item::Body { pieces, glass, fuse } if !pieces.is_empty() => {
                 let size = pieces.iter().map(|piece| piece.w.min(piece.h)).fold(0.0, f32::max) * scale;
-                let mut made = Glass::group(pieces.iter().map(|piece| shape(piece, *glass, over)).collect(), material(*glass, size)).fuse(fuse * scale);
-                ui.ctx.prepare_glass(Id::new(("herbert", index)), &mut made, false);
-                Some(made)
+                // His pieces are not made ready by rust-glass ("prepare_glass"): that measures what lies behind each
+                // piece in every frame and lets its shadow follow the measurement, and because he moves the
+                // measurement never comes to rest, so the window was drawn anew as fast as the screen allows (60 to
+                // 120 times a second, counted) where 30 are asked for. They are dark glass with an even shadow.
+                Some(Glass::group(pieces.iter().map(|piece| shape(piece, *glass, over)).collect(), material(*glass, size)).fuse(fuse * scale).darkness(1.0))
             }
             _ => None,
         });
