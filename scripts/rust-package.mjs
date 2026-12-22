@@ -60,8 +60,14 @@ mkdirSync(path.join(root, 'crates/app/web'), { recursive: true });
 for (const chip of chips) {
     const triple = CHIPS[chip];
     console.log(`\n── ${chip} (${triple}) ──`);
+    // The glass window's program (crates/glass), which the app starts from beside itself: built first, and handed
+    // to the packager as a program that goes into the app with it (signed like the app; the packager wants the
+    // file under the name of the chip it is for). Only here: an ordinary build of the app needs no glass program.
+    run('cargo', ['build', '--release', '--target', triple, '-p', 'neutron-glass']);
+    mkdirSync(path.join(root, 'crates/app/binaries'), { recursive: true });
+    copyFileSync(path.join(root, 'target', triple, 'release/neutron-glass'), path.join(root, 'crates/app/binaries', `neutron-glass-${triple}`));
     const car = path.join(root, 'resources/icons/Assets.car');
-    const config = JSON.stringify({ bundle: { macOS: { files: existsSync(car) ? { 'Resources/Assets.car': car } : {} } } });
+    const config = JSON.stringify({ bundle: { externalBin: ['binaries/neutron-glass'], macOS: { files: existsSync(car) ? { 'Resources/Assets.car': car } : {} } } });
     run('cargo', ['tauri', 'build', '--target', triple, '--bundles', 'app,dmg', '--config', config], {
         cwd: path.join(root, 'crates/app'),
         env: { ...process.env, APPLE_SIGNING_IDENTITY: identity, TAURI_SIGNING_PRIVATE_KEY: updateKey, TAURI_SIGNING_PRIVATE_KEY_PASSWORD: '' }
@@ -90,6 +96,7 @@ for (const chip of chips) {
         copyFileSync(path.join(bundle, 'macos', `${APP}.app.tar.gz`), tar);
         copyFileSync(path.join(bundle, 'macos', `${APP}.app.tar.gz.sig`), `${tar}.sig`);
     }
+    if (!existsSync(path.join(app, 'Contents/MacOS/neutron-glass'))) fail('The glass window\'s program is not in the app.');
     built.push({ chip, triple, app, dmg, tar });
 }
 

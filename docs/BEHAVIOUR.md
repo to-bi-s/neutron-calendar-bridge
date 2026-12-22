@@ -92,6 +92,7 @@ Settings → General → Interface has three choices. **Simple** is the window e
 - Choosing Liquid Glass in the simple window opens the glass window on Settings and closes the simple one once the glass one is drawn; choosing Simple or Automatic in the glass window does the reverse.
 - Where the glass cannot be drawn (its program is missing, cannot start, or finds no graphics card it can use), the simple window opens instead, on the page that was asked for, and stays the window until the app is started again. The setting keeps what was chosen. bridge.log says why (`[glass] …`).
 - Closing the glass window ends its program; the app goes on in the menu bar and starts it again when the window is opened.
+- On the Mac the glass window stands in the Dock with the app's icon, as a program of its own: its name there is `neutron-glass` for now, and quitting it from the Dock closes only the window.
 
 ## Herbert and the Pro Version (1.0.6)
 

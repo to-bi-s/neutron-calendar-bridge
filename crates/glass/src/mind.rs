@@ -285,7 +285,9 @@ mod tests {
         mind.tick(20.0, 12, &texts);
         assert!(mind.classes().contains("is-worried"), "{}", mind.classes());
         let worried = mind.bubble.as_ref().expect("he says he is worried");
-        assert!(matches!(texts::lookup("worried"), Some(Entry::Many(lines)) if lines.contains(&worried.text.as_str())));
+        // (one of his lines for it, whichever was drawn; where a line has room for a name, it is filled as he fills it)
+        let filled = |line: &str| line.replace(", {name}", "").replace("{name}", "you");
+        assert!(matches!(texts::lookup("worried"), Some(Entry::Many(lines)) if lines.iter().any(|line| filled(line) == worried.text)), "{}", worried.text);
         // it is typed letter by letter, and gone after its time
         assert_eq!(worried.typed(20.05).chars().count(), 3);
         assert!(worried.until > 23.0);

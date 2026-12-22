@@ -22,3 +22,5 @@ session*.json
 target/
 # The comparisons' bundled tests (typescript/compare)
 typescript/.built/
+# the glass window's program, copied here for the packager (scripts/rust-package.mjs)
+crates/app/binaries/

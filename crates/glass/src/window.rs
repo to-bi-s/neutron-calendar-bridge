@@ -488,9 +488,28 @@ fn row(ui: &mut Ui, name: &str, value: &str) {
     });
 }
 
+/// The glass window is a program of its own, without an app around it: in the Dock it would stand with the
+/// picture of a bare program. It is given the app's icon.
+#[cfg(target_os = "macos")]
+fn dock_icon() {
+    use objc2::{AnyThread, MainThreadMarker};
+    let Some(main) = MainThreadMarker::new() else { return };
+    let data = objc2_foundation::NSData::with_bytes(include_bytes!("../../../resources/icons/app-icon.icns"));
+    if let Some(icon) = objc2_app_kit::NSImage::initWithData(objc2_app_kit::NSImage::alloc(), &data) {
+        #[allow(unsafe_code)]
+        // SAFETY: on the main thread (the marker says so), with an image that lives through the call; the
+        // application keeps its own reference.
+        unsafe {
+            objc2_app_kit::NSApplication::sharedApplication(main).setApplicationIconImage(Some(&icon));
+        }
+    }
+}
+
 impl App for Window {
     fn window_created(&mut self, window: &rust_glass::winit::window::Window) {
         self.system_dark = window.theme() == Some(rust_glass::winit::window::Theme::Dark);
+        #[cfg(target_os = "macos")]
+        dock_icon();
     }
 
     fn update(&mut self, ctx: &mut Context, _: &FrameInfo) {
