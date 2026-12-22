@@ -117,6 +117,7 @@ const elements = {
     settingLookback: document.getElementById('setting-lookback'),
     settingLookahead: document.getElementById('setting-lookahead'),
     settingTheme: document.getElementById('setting-theme'),
+    settingInterface: document.getElementById('setting-interface'),
     // Invitations
     invitationSupportNote: document.getElementById('invitation-support-note'),
     settingLanguage: document.getElementById('setting-language'),
@@ -1473,6 +1474,7 @@ const renderState = async () => {
     // Settings
     applyTheme(bridgeState.theme);
     showThemeChoice(themePreference);
+    showTabChoice(elements.settingInterface, bridgeState.interface || 'automatic');
     elements.openAtLogin.checked = Boolean(bridgeState.openAtLogin);
     elements.openAtLoginNote.textContent = bridgeState.openAtLoginNote || '';
     elements.openAtLoginNote.hidden = !bridgeState.openAtLoginNote;
@@ -1826,13 +1828,36 @@ elements.settingLookback.addEventListener('change', async () => {
     }
 });
 
-/** The Appearance tabs (2.0.0: tabs instead of a list to open): the one that is chosen, and the only one the Tab key stops at. */
-function showThemeChoice(preference) {
-    for (const tab of elements.settingTheme.querySelectorAll('[data-value]')) {
-        const chosen = tab.dataset.value === preference;
+/** A row of tabs with this one chosen (Appearance, Interface): it is also the only one the Tab key stops at. */
+function showTabChoice(tabs, value) {
+    for (const tab of tabs.querySelectorAll('[data-value]')) {
+        const chosen = tab.dataset.value === value;
         tab.setAttribute('aria-checked', chosen ? 'true' : 'false');
         tab.tabIndex = chosen ? 0 : -1;
     }
+}
+
+function showThemeChoice(preference) {
+    showTabChoice(elements.settingTheme, preference);
+}
+
+/** A row of tabs: a click chooses one, the arrow keys go to the next. */
+function listenToTabs(tabs, choose) {
+    tabs.addEventListener('click', (event) => {
+        const tab = event.target instanceof Element ? event.target.closest('[data-value]') : null;
+        if (tab) void choose(tab.dataset.value);
+    });
+    tabs.addEventListener('keydown', (event) => {
+        const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
+        if (!step) return;
+        event.preventDefault();
+        const all = [...tabs.querySelectorAll('[data-value]')];
+        const at = all.findIndex((tab) => tab.getAttribute('aria-checked') === 'true');
+        if (at < 0) return;
+        const next = all[(at + step + all.length) % all.length];
+        next.focus();
+        void choose(next.dataset.value);
+    });
 }
 
 /** The Appearance the user picked: shown at once, then saved. */
@@ -1847,21 +1872,15 @@ async function chooseTheme(theme) {
     }
 }
 
-elements.settingTheme.addEventListener('click', (event) => {
-    const tab = event.target instanceof Element ? event.target.closest('[data-value]') : null;
-    if (tab) void chooseTheme(tab.dataset.value);
-});
-
-elements.settingTheme.addEventListener('keydown', (event) => {
-    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
-    if (!step) return;
-    event.preventDefault();
-    const tabs = [...elements.settingTheme.querySelectorAll('[data-value]')];
-    const at = tabs.findIndex((tab) => tab.getAttribute('aria-checked') === 'true');
-    if (at < 0) return;
-    const next = tabs[(at + step + tabs.length) % tabs.length];
-    next.focus();
-    void chooseTheme(next.dataset.value);
+listenToTabs(elements.settingTheme, chooseTheme);
+listenToTabs(elements.settingInterface, async (chosen) => {
+    showTabChoice(elements.settingInterface, chosen);
+    try {
+        await window.bridgeApi.updateConfig({ interface: chosen });
+        await renderState();
+    } catch (error) {
+        setDashboardError(error instanceof Error ? error.message : String(error));
+    }
 });
 
 elements.settingLookahead.addEventListener('change', async () => {

@@ -486,6 +486,9 @@
   "Auto Setup": [
     "index.html"
   ],
+  "Automatic": [
+    "index.html"
+  ],
   "Automatic checks are off (Settings → General); the button checks now.": [
     "src/renderer/renderer.js"
   ],
@@ -1480,6 +1483,9 @@
     "src/main/main.ts",
     "src/main/tray-menu.ts"
   ],
+  "Interface": [
+    "index.html"
+  ],
   "Internet’s back. So am I.": [
     "src/renderer/herbert/herbert-texts.js"
   ],
@@ -1599,6 +1605,12 @@
     "index.html"
   ],
   "Light": [
+    "index.html"
+  ],
+  "Liquid Glass": [
+    "index.html"
+  ],
+  "Liquid Glass is drawn by the graphics card and is still being built: so far it has the side panel, Overview and Settings. Until it is complete, Automatic opens the simple window.": [
     "index.html"
   ],
   "Live": [
@@ -2686,6 +2698,9 @@
     "src/main/bridge-service.ts"
   ],
   "Signs in to Proton, keeps an encrypted copy of your calendars on this Mac and serves it to Calendar.app, Thunderbird or any other CalDAV app, with changes flowing both ways. Your calendars are decrypted here only and never pass through anyone else's server.": [
+    "index.html"
+  ],
+  "Simple": [
     "index.html"
   ],
   "Since the app started: {count} email moved to {destination}.|Since the app started: {count} emails moved to {destination}.": [

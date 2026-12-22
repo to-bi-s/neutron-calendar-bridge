@@ -1163,5 +1163,10 @@
   "<strong>for 5€ or more:</strong> Proof of your amazingness - Unlocks the Pro version of my app": "<strong>à partir de 5€ :</strong> La preuve de votre grandeur - Débloque la version Pro de mon app",
   "<strong>for 10€ or more:</strong> 1 Premium Support Ticket - Whenever you have an issue with my app, I will fix it for you": "<strong>à partir de 10€ :</strong> 1 Ticket de support premium - Dès que vous avez un souci avec mon app, je le corrige pour vous",
   "<strong>for 20€ or more:</strong> 1 Feature Request for any of my apps": "<strong>à partir de 20€ :</strong> 1 Demande de fonctionnalité pour l’une de mes apps",
-  "Starts the bridge when you log in": "Démarre le bridge à votre connexion"
+  "Starts the bridge when you log in": "Démarre le bridge à votre connexion",
+  "Interface": "Interface",
+  "Automatic": "Automatique",
+  "Liquid Glass": "Liquid Glass",
+  "Simple": "Simple",
+  "Liquid Glass is drawn by the graphics card and is still being built: so far it has the side panel, Overview and Settings. Until it is complete, Automatic opens the simple window.": "Liquid Glass est dessiné par la carte graphique et est encore en construction : pour l’instant, il y a le panneau latéral, la vue d’ensemble et les réglages. Tant qu’il n’est pas terminé, « Automatique » ouvre la fenêtre simple."
 }

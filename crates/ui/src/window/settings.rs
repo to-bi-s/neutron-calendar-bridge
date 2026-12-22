@@ -16,7 +16,7 @@ use super::{
     markdown::{render_markdown, without_title},
     render::render_state,
     state,
-    theme::{apply_theme, show_theme_choice, theme_preference},
+    theme::{apply_theme, show_tab_choice, show_theme_choice, theme_preference},
     util::{Form, confirm, content, field, label, local, locale_compare, number, number_of, or_text, round, run, set_dashboard_error, text, trim},
 };
 use crate::{
@@ -496,7 +496,33 @@ async fn save_for_account(patch: Json) -> Result<(), String> {
     render_state().await
 }
 
-/// The settings above the updates (in renderer.js: from "open at login" to the folder for emails about meetings).
+/// A row of tabs: a click chooses one, the arrow keys go to the next (as in any group of choices).
+fn listen_to_tabs(tabs: &web_sys::HtmlElement, choose: impl Fn(String) + Clone + 'static) {
+    let chosen = choose.clone();
+    on(tabs, "click", move |event| {
+        if let Some(value) = target(&event).and_then(|clicked| clicked.up("[data-value]")).and_then(|tab| tab.data("value")) {
+            chosen(value);
+        }
+    });
+    let row = tabs.clone();
+    on(tabs, "keydown", move |event| {
+        let Some(key) = event.dyn_ref::<web_sys::KeyboardEvent>().map(web_sys::KeyboardEvent::key) else { return };
+        let step = match key.as_str() {
+            "ArrowRight" | "ArrowDown" => 1,
+            "ArrowLeft" | "ArrowUp" => -1,
+            _ => return,
+        };
+        event.prevent_default();
+        let all = all_in(&row, "[data-value]");
+        let Some(at) = all.iter().position(|tab| tab.get_attribute("aria-checked").as_deref() == Some("true")) else { return };
+        let next = &all[(at as i32 + step).rem_euclid(all.len() as i32) as usize];
+        if let Some(value) = next.data("value") {
+            let _ = next.focus();
+            choose(value);
+        }
+    });
+}
+
 /// The Appearance the user picked: shown at once, then saved.
 fn choose_theme(theme: String) {
     if theme == theme_preference() {
@@ -511,6 +537,7 @@ fn choose_theme(theme: String) {
     });
 }
 
+/// The settings above the updates (in renderer.js: from "open at login" to the folder for emails about meetings).
 pub fn listen_to_settings() {
     let elements = els();
 
@@ -523,27 +550,16 @@ pub fn listen_to_settings() {
 
     listen(&elements.setting_lookback, "change", || save(json!({ "eventLookbackDays": number_of(&els().setting_lookback.value()) })));
 
-    // Appearance: a click on a tab, or an arrow key while one of them has the keyboard.
-    on(&elements.setting_theme, "click", |event| {
-        if let Some(theme) = target(&event).and_then(|clicked| clicked.up("[data-value]")).and_then(|tab| tab.data("value")) {
-            choose_theme(theme);
-        }
-    });
-    on(&elements.setting_theme, "keydown", |event| {
-        let Some(key) = event.dyn_ref::<web_sys::KeyboardEvent>().map(web_sys::KeyboardEvent::key) else { return };
-        let step = match key.as_str() {
-            "ArrowRight" | "ArrowDown" => 1,
-            "ArrowLeft" | "ArrowUp" => -1,
-            _ => return,
-        };
-        event.prevent_default();
-        let tabs = all_in(&els().setting_theme, "[data-value]");
-        let Some(at) = tabs.iter().position(|tab| tab.get_attribute("aria-checked").as_deref() == Some("true")) else { return };
-        let next = &tabs[(at as i32 + step).rem_euclid(tabs.len() as i32) as usize];
-        if let Some(theme) = next.data("value") {
-            let _ = next.focus();
-            choose_theme(theme);
-        }
+    // Appearance and Interface: a click on a tab, or an arrow key while one of them has the keyboard.
+    listen_to_tabs(&elements.setting_theme, choose_theme);
+    listen_to_tabs(&elements.setting_interface, |interface| {
+        show_tab_choice(&els().setting_interface, &interface);
+        run(async move {
+            // (the app opens the other kind of window by itself when this changes what is shown)
+            if let Err(error) = save(json!({ "interface": interface })).await {
+                set_dashboard_error(&error);
+            }
+        });
     });
 
     listen(&elements.setting_lookahead, "change", || save(json!({ "eventLookaheadDays": number_of(&els().setting_lookahead.value()) })));

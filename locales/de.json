@@ -1689,5 +1689,10 @@
   "Don’t be shy. Take this nut. The walnut tree has plenty more.": "Nur keine Scheu. Nimm die Nuss. Der Walnussbaum hat noch viele davon.",
   "A hedgehog carries about five thousand spines, and never pricks itself.": "Ein Igel trägt rund fünftausend Stacheln und sticht sich nie selbst.",
   "Hedgehogs sleep through the winter. A sensible plan, really.": "Igel verschlafen den Winter. Eigentlich ein vernünftiger Plan.",
-  "A hedgehog walks a mile or more each night, looking for supper.": "Ein Igel läuft jede Nacht ein, zwei Kilometer auf der Suche nach dem Abendessen."
+  "A hedgehog walks a mile or more each night, looking for supper.": "Ein Igel läuft jede Nacht ein, zwei Kilometer auf der Suche nach dem Abendessen.",
+  "Interface": "Oberfläche",
+  "Automatic": "Automatisch",
+  "Liquid Glass": "Liquid Glass",
+  "Simple": "Einfach",
+  "Liquid Glass is drawn by the graphics card and is still being built: so far it has the side panel, Overview and Settings. Until it is complete, Automatic opens the simple window.": "Liquid Glass wird von der Grafikkarte gezeichnet und ist noch im Aufbau: bisher gibt es die Seitenleiste, die Übersicht und die Einstellungen. Bis es fertig ist, öffnet „Automatisch“ das einfache Fenster."
 }

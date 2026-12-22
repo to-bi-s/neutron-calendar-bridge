@@ -19,8 +19,8 @@ use crate::{
 };
 
 /// The settings the window may change (not, say, where reading the mailbox got to).
-const SETTINGS: [&str; 18] = [
-    "pollIntervalMs", "eventLookbackDays", "eventLookaheadDays", "theme", "appLanguage", "invitationEmailMode", "invitationEmailAllowlist", "invitationEmailLanguage", "applyEmailedAnswers",
+const SETTINGS: [&str; 19] = [
+    "pollIntervalMs", "eventLookbackDays", "eventLookaheadDays", "theme", "interface", "appLanguage", "invitationEmailMode", "invitationEmailAllowlist", "invitationEmailLanguage", "applyEmailedAnswers",
     "developerMode", "calendarEmailsAfter", "calendarEmailsFolder", "newCalendarAddress", "notifications", "notificationTitles", "autoUpdate", "proUnlocked", "detailedLogging",
 ];
 /// Proton's own folders: emails about meetings go to another one, or are moved by the choices above it.
@@ -219,6 +219,7 @@ impl Bridge {
             "eventLookbackDays": config.event_lookback_days,
             "eventLookaheadDays": config.event_lookahead_days,
             "theme": config.theme,
+            "interface": config.interface,
             "appLanguage": config.app_language,
             "language": current_language(),
             "appLanguages": APP_LANGUAGES,

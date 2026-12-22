@@ -1252,9 +1252,19 @@ button.sync-control:focus-visible {
     grid-column: span 2;
 }
 
-/* A setting that starts a line of its own (2.0.0: Language, under the Appearance tabs). */
+/* A setting that starts a line of its own (2.0.0: Interface and Language, under the Appearance tabs). */
 .setting-field-newline {
     grid-column: 1;
+}
+
+.setting-field-span2.setting-field-newline {
+    grid-column: 1 / span 2;
+}
+
+/* A note between the lines of a settings grid. */
+.settings-grid .setting-grid-note {
+    grid-column: 1 / -1;
+    margin: -4px 0 0;
 }
 
 .setting-field-block {

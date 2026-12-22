@@ -117,9 +117,11 @@ test('the same files both ways: what 1.0.x wrote is read here, and 1.0.x reads i
         for (const [First, Second] of [[TypeScriptConfig, ConfigStore], [ConfigStore, TypeScriptConfig]] as any[]) {
             const dir = mkdtempSync(join(tmpdir(), 'neutron-files-'));
             new First(dir).update({ pollIntervalMs: 300_000, theme: 'dark', excludedCalendarIds: ['x'], developerMode: true, detailedLogging: '24h', detailedLoggingUntil: 99, calendarEmailsAfter: 'folder', calendarEmailsFolder: 'Termine', otherClientLastSeen: { at: 5, name: 'BusyCal' }, emailedAnswersCursor: { account: 'a', cursor: 3 }, leftoverEvents: [{ calendarID: 'c', eventID: 'e', account: 'a', at: Date.now() }] });
-            assert.deepEqual(new Second(dir).load(), new First(dir).load());
+            // (2.0.0 has one setting 1.0.x does not know, "interface", for its window of glass: left out of the comparison)
+            const shared = (config: any) => { const { interface: _own, ...rest } = config; return rest; };
+            assert.deepEqual(shared(new Second(dir).load()), shared(new First(dir).load()));
             new Second(dir).update({ notifications: false });
-            assert.deepEqual(new First(dir).load(), new Second(dir).load());
+            assert.deepEqual(shared(new First(dir).load()), shared(new Second(dir).load()));
             assert.equal(new First(dir).load().notifications, false);
             rmSync(dir, { recursive: true, force: true });
         }

@@ -19,6 +19,16 @@ pub enum Theme {
     Dark,
 }
 
+/// How the window is drawn (2.0.0): by rust-glass on the graphics card where that works, or the simple window that
+/// every computer can show. "Automatic" lets the app choose.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Interface {
+    Automatic,
+    Glass,
+    Simple,
+}
+
 /// Invitation emails: only to the allowlist, none at all (reported only), or as from Proton's apps.
 pub use proton_calendar::client::Mode as EmailMode;
 
@@ -85,6 +95,7 @@ pub struct Config {
     /// Calendars that do not count towards your availability.
     pub transparent_calendar_ids: Vec<String>,
     pub theme: Theme,
+    pub interface: Interface,
     /// "system" or a code.
     pub app_language: String,
     pub invitation_email_mode: EmailMode,
@@ -199,6 +210,7 @@ impl Config {
             excluded_calendar_ids: ids(&file["excludedCalendarIds"]),
             transparent_calendar_ids: ids(&file["transparentCalendarIds"]),
             theme: chosen(&file["theme"], Theme::System),
+            interface: chosen(&file["interface"], Interface::Automatic),
             app_language: file["appLanguage"].as_str().filter(|code| is_app_language(code)).unwrap_or("system").into(),
             // Live since 0.32.3; test and dry run are developer options.
             invitation_email_mode: chosen(&file["invitationEmailMode"], EmailMode::Live),

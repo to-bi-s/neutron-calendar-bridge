@@ -121,6 +121,7 @@ elements! {
     setting_lookback: HtmlSelectElement = "setting-lookback",
     setting_lookahead: HtmlSelectElement = "setting-lookahead",
     setting_theme: HtmlElement = "setting-theme",
+    setting_interface: HtmlElement = "setting-interface",
     // Invitations
     invitation_support_note: HtmlElement = "invitation-support-note",
     setting_language: HtmlSelectElement = "setting-language",
