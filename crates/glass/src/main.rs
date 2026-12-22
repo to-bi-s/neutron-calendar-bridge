@@ -7,8 +7,11 @@
 //!                                                   a picture of the window showing that state, without a window
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
+mod drops;
 mod herbert;
 mod link;
+mod shapes;
+mod styles;
 mod texts;
 mod window;
 
@@ -18,6 +21,13 @@ use serde_json::{Value as Json, json};
 
 fn main() {
     let words: Vec<String> = std::env::args().skip(1).collect();
+    if words.first().map(String::as_str) == Some("--card") {
+        if let Err(error) = card(&words[1..]) {
+            eprintln!("{error}");
+            std::process::exit(1);
+        }
+        return;
+    }
     if words.first().map(String::as_str) == Some("--picture") {
         if let Err(error) = picture(&words[1..]) {
             eprintln!("{error}");
@@ -31,12 +41,40 @@ fn main() {
         std::process::exit(3);
     }
     let app = window::Window::new(link::Link::start());
-    let options = Options { title: "Neutron Calendar Bridge".into(), size: (1060.0, 720.0), min_size: (900.0, 560.0), ..Options::default() };
+    // (the app says how large its window is for the accounts it has: `--size 1060x820`)
+    let size = words.iter().position(|word| word == "--size").and_then(|at| words.get(at + 1)).and_then(|size| size.split_once('x')).and_then(|(w, h)| Some((w.parse::<f32>().ok()?, h.parse::<f32>().ok()?))).unwrap_or((1060.0, 720.0));
+    let options = Options { title: "Neutron Calendar Bridge".into(), size, min_size: (900.0, 560.0), ..Options::default() };
     if let Err(error) = run(options, app) {
         // No Metal, Vulkan or DirectX 12 here, or no window to draw to: the app opens its simple window instead.
         link::say(&json!({ "failed": error }));
         std::process::exit(3);
     }
+}
+
+/// Herbert's card alone: `--card <year-month-day> <hour> <out.png> [points per unit] [width in his units]`.
+fn card(words: &[String]) -> Result<(), String> {
+    let (day, hour, out) = (words.first().ok_or("which day?")?, words.get(1).and_then(|hour| hour.parse::<u32>().ok()).ok_or("which hour?")?, words.get(2).ok_or("where to?")?);
+    let numbers: Vec<u32> = day.split('-').filter_map(|part| part.parse().ok()).collect();
+    let [year, month, on] = numbers[..] else { return Err("the day as year-month-day".into()) };
+    let scale = words.get(3).and_then(|scale| scale.parse::<f32>().ok()).unwrap_or(2.6);
+    let width = words.get(4).and_then(|width| width.parse::<f32>().ok()).unwrap_or(374.8);
+    let moment = herbert::Moment { date: (year as i32, month, on), hour, place: (50.9, 10.0), ahead: 1.0, width: width.round() as u32, glass_from: 3.2 / scale };
+    let started = std::time::Instant::now();
+    let items = herbert::build(&moment)?;
+    let took = started.elapsed();
+    let (bodies, pieces) = drops::count(&items);
+    let (w, h) = ((width * scale * 2.0) as u32, (241.5 * scale * 2.0) as u32);
+    let mut app = herbert::Alone { items };
+    let mut host = Headless::new(w, h, 2.0)?;
+    app.setup(&mut host.ctx);
+    host.settle(&mut app, 2.0);
+    let file = std::fs::File::create(out).map_err(|error| format!("{out}: {error}"))?;
+    let mut encoder = png::Encoder::new(std::io::BufWriter::new(file), w, h);
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_depth(png::BitDepth::Eight);
+    encoder.write_header().and_then(|mut writer| writer.write_image_data(&host.pixels())).map_err(|error| error.to_string())?;
+    println!("{out}: {} things, {bodies} bodies of glass, {pieces} drops, built in {:.0} ms", app.items.len(), took.as_secs_f64() * 1000.0);
+    Ok(())
 }
 
 /// A picture of the window, for looking at it and for its tests.
@@ -52,11 +90,29 @@ fn picture(words: &[String]) -> Result<(), String> {
     if after("--page").map(String::as_str) == Some("settings") {
         app.page = window::Page::Settings;
     }
+    // (his card as it stands on a day, at an hour: `--herbert 2027-08-08 11`; without it, as it stands now)
+    if let Some(at) = words.iter().position(|word| word == "--herbert") {
+        let numbers: Vec<u32> = words.get(at + 1).map(String::as_str).unwrap_or("").split('-').filter_map(|part| part.parse().ok()).collect();
+        let ([year, month, on], Some(hour)) = (numbers[..].try_into().unwrap_or([2027, 8, 8]), words.get(at + 2).and_then(|hour| hour.parse::<u32>().ok())) else { return Err("--herbert <year-month-day> <hour>".into()) };
+        app.herbert.pinned = Some(((year as i32, month, on), hour));
+    }
     app.forced_dark = if words.iter().any(|word| word == "--dark") { Some(true) } else if words.iter().any(|word| word == "--light") { Some(false) } else { None };
     let (width, height) = after("--size").and_then(|size| size.split_once('x')).and_then(|(w, h)| Some((w.parse::<f32>().ok()?, h.parse::<f32>().ok()?))).unwrap_or((1060.0, 720.0));
     let mut host = Headless::new((width * 2.0) as u32, (height * 2.0) as u32, 2.0)?;
     app.setup(&mut host.ctx);
     host.settle(&mut app, 1.5);
+    // (how long the whole window takes when all of it is drawn anew, as when it is resized)
+    if words.iter().any(|word| word == "--time") {
+        host.set_full_redraw(true);
+        let started = std::time::Instant::now();
+        for _ in 0..60 {
+            host.step(&mut app, 1.0 / 60.0, &[]);
+            let _ = host.pixels();
+        }
+        println!("the whole window drawn anew: {:.1} ms a frame, {} passes", started.elapsed().as_secs_f64() * 1000.0 / 60.0, host.info.gpu.passes);
+        host.set_full_redraw(false);
+        host.settle(&mut app, 0.5);
+    }
     let file = std::fs::File::create(out).map_err(|error| format!("{out}: {error}"))?;
     let mut encoder = png::Encoder::new(std::io::BufWriter::new(file), (width * 2.0) as u32, (height * 2.0) as u32);
     encoder.set_color(png::ColorType::Rgba);

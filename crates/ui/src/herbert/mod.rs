@@ -23,7 +23,7 @@
 
 pub mod almanac;
 pub mod bridge;
-mod frame;
+pub mod frame;
 mod js;
 mod nature;
 pub mod nature_art;

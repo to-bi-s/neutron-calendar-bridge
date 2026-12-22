@@ -1223,6 +1223,58 @@ pub fn vine_escape(bunches: usize) -> String {
     )
 }
 
+/// A whole card as it stands at one moment: the words his root element carries (the hour, the season, the feasts)
+/// and the drawings behind and in front of him. For whoever draws it without a page: the gallery of the tests, and
+/// the window of glass (crates/glass), which turns these drawings into drops.
+pub struct Still {
+    pub classes: String,
+    pub back: String,
+    pub front: String,
+    /// What has left the card: the vine's shoots at its top right corner, the nasturtium's at its bottom left one.
+    pub escape: (String, String),
+}
+
+/// `place`: latitude and longitude; `ahead`: the hours its clocks are ahead of universal time.
+pub fn still(date: almanac::Date, hour: u32, place: (f64, f64), ahead: f64) -> Still {
+    let garden = almanac::garden(date);
+    let air = almanac::air(date, hour);
+    let occasions = almanac::occasions(date, hour);
+    let days = (date.number() - 730_120) as f64 + (f64::from(hour) - ahead - 12.0) / 24.0;
+    let heaven = crate::herbert::sky::heaven(days, place.0, place.1);
+    let night = crate::herbert::sky::light(heaven.sun.height).dark;
+    static CARD: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let (heaven_back, tint) = crate::herbert::sky::heaven_markup(&heaven, air.rain > 0.0, &CARD.fetch_add(1, std::sync::atomic::Ordering::Relaxed).to_string());
+    let mut classes = String::from(if night { "is-idle is-night sky-dark" } else { "is-idle" });
+    if date.month == 12 && date.day >= 6 { classes += " season-christmas" }
+    if matches!(date.month, 12 | 1 | 2) { classes += " season-winter" }
+    if matches!(date.month, 7 | 8) && (12..17).contains(&hour) { classes += " season-summer" }
+    let pumpkin = date.month == 10 && date.day >= 25;
+    if pumpkin { classes += " season-halloween" }
+    for occasion in &occasions {
+        classes += &format!(" occasion-{}", occasion.name);
+    }
+    let scene = Scene {
+        garden: garden.clone(),
+        snow: air.snow,
+        leaves_lie: air.leaves_lie,
+        petals_lie: air.petals_lie,
+        fireflies: air.fireflies,
+        symbols: occasions.iter().filter_map(|occasion| occasion.symbol).collect(),
+        eggs: occasions.iter().any(|occasion| occasion.eggs).then(|| vec![3]),
+        pumpkin,
+        sky: if night { crate::herbert::sky::markup(days, place.0, place.1) } else { String::new() },
+        heaven: heaven_back,
+        tint,
+        bees_about: air.bees > 0.0,
+        raining: air.rain > 0.0,
+        ladybirds: air.ladybirds,
+        stock: almanac::winter_stock(date),
+        pile: almanac::stock(date),
+    };
+    let (back, front) = layers(&scene);
+    Still { classes, back, front, escape: escape(&scene) }
+}
+
 /// What has left his card on a day: the vine's shoots at the top right corner, and the nasturtium's at the bottom
 /// left one (each nothing while its plant is not there, and as young, as bare or as faded as the plant is).
 pub fn escape(scene: &Scene) -> (String, String) {
@@ -2231,37 +2283,8 @@ mod gallery {
         let days = (date.number() - 730_120) as f64 + (f64::from(hour) - ahead - 12.0) / 24.0;
         let heaven = crate::herbert::sky::heaven(days, place.0, place.1);
         let night = crate::herbert::sky::light(heaven.sun.height).dark;
-        let mut classes = String::from(if night { "is-idle is-night sky-dark" } else { "is-idle" });
-        static CARD: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-        let (heaven_back, tint) = crate::herbert::sky::heaven_markup(&heaven, air.rain > 0.0, &CARD.fetch_add(1, std::sync::atomic::Ordering::Relaxed).to_string());
-        if date.month == 12 && date.day >= 6 { classes += " season-christmas" }
-        if matches!(date.month, 12 | 1 | 2) { classes += " season-winter" }
-        if matches!(date.month, 7 | 8) && (12..17).contains(&hour) { classes += " season-summer" }
-        let pumpkin = date.month == 10 && date.day >= 25;
-        if pumpkin { classes += " season-halloween" }
-        for occasion in &occasions {
-            classes += &format!(" occasion-{}", occasion.name);
-        }
+        let Still { mut classes, back, mut front, escape: escaped } = still(date, hour, place, ahead);
         classes += extra;
-        let scene = Scene {
-            garden: garden.clone(),
-            snow: air.snow,
-            leaves_lie: air.leaves_lie,
-            petals_lie: air.petals_lie,
-            fireflies: air.fireflies,
-            symbols: occasions.iter().filter_map(|occasion| occasion.symbol).collect(),
-            eggs: occasions.iter().any(|occasion| occasion.eggs).then(|| vec![3]),
-            pumpkin,
-            sky: if night { crate::herbert::sky::markup(days, place.0, place.1) } else { String::new() },
-            heaven: heaven_back,
-            tint,
-            bees_about: air.bees > 0.0,
-            raining: air.rain > 0.0,
-            ladybirds: air.ladybirds,
-            stock: almanac::winter_stock(date),
-            pile: almanac::stock(date),
-        };
-        let (back, mut front) = layers(&scene);
         front += fliers;
         let said = |one: &Standing| match one.stage {
             Stage::Growing(grown) => format!("{} (growing {:.0}%)", one.plant.name(), grown * 100.0),
@@ -2295,7 +2318,7 @@ mod gallery {
         if air.leaves > 0.0 { what.push(format!("leaves {:.1}/min", air.leaves)) }
         if air.bees > 0.0 { what.push(format!("bees {:.2}/min", air.bees)) }
         what.extend(air.butterflies.iter().map(|kind| kind.name().to_string()));
-        format!(r#"<figure><figcaption><b>{:04}-{:02}-{:02} {hour}:00</b><br>{}</figcaption>{}</figure>"#, date.year, date.month, date.day, what.join(", "), herbert(&classes, &back, &front, &escape(&scene)))
+        format!(r#"<figure><figcaption><b>{:04}-{:02}-{:02} {hour}:00</b><br>{}</figcaption>{}</figure>"#, date.year, date.month, date.day, what.join(", "), herbert(&classes, &back, &front, &escaped))
     }
 
     /// The cards around the sun's rising (or its setting) on a day in central Germany: forty and twenty minutes

@@ -15,8 +15,15 @@ path = "src/main.rs"
 workspace = true
 
 [dependencies]
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+iana-time-zone = "0.1"
+# (Herbert's drawings, as his card in the simple window has them: herbert.rs turns them into drops of glass)
+neutron-ui = { path = "../ui", default-features = false, features = ["herbert"] }
 png = "0.17"
 # (rust-glass: MIT or Apache-2.0. It draws with wgpu on Metal, Vulkan or DirectX 12; where none of them is there the
 # app shows its simple window instead.)
 rust-glass = "0.4.0"
 serde_json = { version = "1", features = ["preserve_order"] }
+tiny-skia = "0.11"
+# (usvg reads the drawings' shapes; their styles are resolved before, in styles.rs)
+usvg = { version = "0.45", default-features = false }

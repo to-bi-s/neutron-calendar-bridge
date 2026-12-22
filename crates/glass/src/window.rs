@@ -68,11 +68,13 @@ pub struct Window {
     /// A picture is asked to be dark or light whatever the state says.
     pub forced_dark: Option<bool>,
     problem: Option<String>,
+    /// His card in the side panel.
+    pub herbert: crate::herbert::Herbert,
 }
 
 impl Window {
     pub fn new(link: Link) -> Window {
-        Window { link, state: Json::Null, texts: Texts::default(), page: Page::Overview, asked: HashMap::new(), started: false, system_dark: false, forced_dark: None, problem: None }
+        Window { link, state: Json::Null, texts: Texts::default(), page: Page::Overview, asked: HashMap::new(), started: false, system_dark: false, forced_dark: None, problem: None, herbert: crate::herbert::Herbert::default() }
     }
 
     fn ask(&mut self, name: &str, args: Vec<Json>, what: Asked) {
@@ -209,9 +211,12 @@ impl Window {
         let foot = 58.0 * accounts.len().max(1) as f32 + 56.0;
         let room = ui.available_height() - foot;
         if room > 60.0 {
-            let card = ui.allocate(vec2(ui.available_width(), room));
+            // (as high as in the simple window where there is room, and down at the accounts)
+            let high = room.min(crate::herbert::CARD_HEIGHT + 16.0);
+            ui.space(room - high);
+            let card = ui.allocate(vec2(ui.available_width(), high));
             if app["proUnlocked"] == true {
-                crate::herbert::card(ui, card, self.dark());
+                self.herbert.card(ui, card);
             }
         }
         ui.separator();

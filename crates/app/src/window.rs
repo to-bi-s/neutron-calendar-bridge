@@ -65,6 +65,11 @@ pub fn follow_accounts(app: &AppHandle) {
     fit_accounts(app, accounts(app));
 }
 
+/// The size a new window has for the accounts there are now (for the glass window, which is made elsewhere).
+pub fn size_for_now(app: &AppHandle) -> (f64, f64) {
+    wanted_size(app, accounts(app))
+}
+
 fn accounts(app: &AppHandle) -> usize {
     app.state::<Arc<Shell>>().manager.count()
 }
