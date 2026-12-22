@@ -85,6 +85,8 @@ pub struct Window {
     /// The window has no title bar of its own (the Mac): its three buttons stand in the side panel's top, and
     /// everything begins a little lower.
     pub seamless: bool,
+    /// The night sky with its aurora, the dark window's ground (aurora.rs): made when the window opens.
+    sky: Option<rust_glass::paint::ImageId>,
     /// Frames that come faster than any screen shows them.
     hurry: Hurry,
     /// The second that is being counted, and its frames so far (NEUTRON_GLASS_FRAMES).
@@ -120,7 +122,7 @@ impl Hurry {
 
 impl Window {
     pub fn new(link: Link) -> Window {
-        Window { link, state: Json::Null, texts: Texts::default(), page: Page::Overview, asked: HashMap::new(), started: false, system_dark: false, forced_dark: None, problem: None, herbert: crate::herbert::Herbert::default(), mind: crate::mind::Mind::default(), side: SIDE, keep: None, dragging: None, seamless: false, hurry: Hurry::default(), counted: (0, 0) }
+        Window { link, state: Json::Null, texts: Texts::default(), page: Page::Overview, asked: HashMap::new(), started: false, system_dark: false, forced_dark: None, problem: None, herbert: crate::herbert::Herbert::default(), mind: crate::mind::Mind::default(), side: SIDE, keep: None, dragging: None, seamless: false, sky: None, hurry: Hurry::default(), counted: (0, 0) }
     }
 
     /// The window's own things are kept in this file: so far the side panel's width.
@@ -819,6 +821,10 @@ mod seamless {
 }
 
 impl App for Window {
+    fn setup(&mut self, ctx: &mut Context) {
+        self.sky = Some(ctx.add_image(crate::aurora::SIZE.0 as u32, crate::aurora::SIZE.1 as u32, crate::aurora::picture()));
+    }
+
     fn window_created(&mut self, window: &rust_glass::winit::window::Window) {
         self.system_dark = window.theme() == Some(rust_glass::winit::window::Theme::Dark);
         #[cfg(target_os = "macos")]
@@ -853,13 +859,33 @@ impl App for Window {
         ctx.theme.dark = dark;
         ctx.theme.accent = Color::hex(if dark { VIOLET_ON_DARK } else { VIOLET });
         let screen = ctx.screen;
-        // The page's ground, with a breath of the app's violet in it for the tiles of glass to catch.
-        let (top, bottom) = if dark { (0x1d1a29, 0x15131d) } else { (0xfbfaff, 0xf1edff) };
-        ctx.background().gradient(screen.expand(64.0), 0.0, Color::hex(top), Color::hex(bottom), vec2(0.0, 1.0));
         let side = Rect { min: screen.min, max: vec2(screen.min.x + self.side.min(screen.width() * 0.5), screen.max.y) };
-        let glow = Color::hex(VIOLET).alpha(if dark { 0.2 } else { 0.1 });
-        ctx.background().shadow(Rect::from_center_size(vec2(side.max.x + 120.0, screen.min.y - 40.0), vec2(360.0, 200.0)), Corner::Capsule, 170.0, glow);
-        ctx.background().shadow(Rect::from_center_size(vec2(screen.max.x - 60.0, screen.max.y + 60.0), vec2(420.0, 240.0)), Corner::Capsule, 190.0, glow);
+        match self.sky.filter(|_| dark) {
+            // The dark window's ground: a night sky with a purple aurora (Tobi, 2026-12-24), drawn by aurora.rs. The
+            // picture fills the page beside the side panel, cut at its edges where the page is wider or higher
+            // than it; the stars are drawn here, sharp at any size.
+            Some(sky) => {
+                let page = Rect { min: vec2(side.max.x, screen.min.y), max: screen.max };
+                ctx.background().fill(screen.expand(64.0), 0.0, Color::hex(0x04040c));
+                let (wide, high) = (crate::aurora::SIZE.0 as f32, crate::aurora::SIZE.1 as f32);
+                let (shown_wide, shown_high) = if page.width() / page.height() > wide / high { (1.0, (page.height() / page.width()) * (wide / high)) } else { ((page.width() / page.height()) * (high / wide), 1.0) };
+                // (cut evenly left and right; from the top when it has to be, for the aurora stands low)
+                let part = Rect { min: vec2((1.0 - shown_wide) / 2.0, 1.0 - shown_high), max: vec2((1.0 + shown_wide) / 2.0, 1.0) };
+                ctx.background().image(page, 0.0, sky, part, Color::WHITE);
+                for (x, y, size, bright) in crate::aurora::stars() {
+                    let at = vec2(page.min.x + x * page.width(), page.min.y + y * page.height());
+                    ctx.background().fill(Rect::from_center_size(at, vec2(size, size)), Corner::Capsule, Color::hex(0xe9e4ff).alpha(bright));
+                }
+            }
+            // The light window's ground, with a breath of the app's violet in it for the tiles of glass to catch.
+            None => {
+                let (top, bottom) = if dark { (0x1d1a29, 0x15131d) } else { (0xfbfaff, 0xf1edff) };
+                ctx.background().gradient(screen.expand(64.0), 0.0, Color::hex(top), Color::hex(bottom), vec2(0.0, 1.0));
+                let glow = Color::hex(VIOLET).alpha(if dark { 0.2 } else { 0.1 });
+                ctx.background().shadow(Rect::from_center_size(vec2(side.max.x + 120.0, screen.min.y - 40.0), vec2(360.0, 200.0)), Corner::Capsule, 170.0, glow);
+                ctx.background().shadow(Rect::from_center_size(vec2(screen.max.x - 60.0, screen.max.y + 60.0), vec2(420.0, 240.0)), Corner::Capsule, 190.0, glow);
+            }
+        }
         // The side panel's ground: the simple window's purple (styles.css: --sidebar-top, --sidebar-bottom), a
         // little light from its top left corner, and a fine line where the page begins.
         let ground = Rect { min: vec2(-64.0, -64.0), max: vec2(side.max.x, screen.max.y + 64.0) };

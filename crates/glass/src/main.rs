@@ -10,6 +10,7 @@
 //!                                                   a picture of the window showing that state, without a window
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
+mod aurora;
 mod drops;
 mod herbert;
 mod link;
