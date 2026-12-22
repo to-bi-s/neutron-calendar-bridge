@@ -4,7 +4,7 @@
 //!
 //!   neutron-glass [--size 1060x720] [--keep <file>] the window, linked to the app that started it (the file: where it
 //!                                                   keeps how wide its side panel was dragged)
-//!   neutron-glass --picture <state.json> <out.png> [--page overview|settings] [--dark|--light] [--texts <catalog.json>] [--size 1060x720] [--side 235]
+//!   neutron-glass --picture <state.json> <out.png> [--page overview|settings] [--dark|--light] [--texts <catalog.json>] [--size 1060x720] [--side 235] [--seamless] [--pointer 900,700]
 //!                                                   a picture of the window showing that state, without a window
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
@@ -104,6 +104,8 @@ fn picture(words: &[String]) -> Result<(), String> {
     if let Some(name) = after("--react") {
         app.mind.play(name);
     }
+    // (as on the Mac, where the window has no title bar of its own: `--seamless`)
+    app.seamless = words.iter().any(|word| word == "--seamless");
     // (the side panel as wide as this: `--side 235`)
     if let Some(side) = after("--side").and_then(|side| side.parse::<f32>().ok()) {
         app.side = side;
@@ -123,6 +125,11 @@ fn picture(words: &[String]) -> Result<(), String> {
     let mut host = Headless::new((width * 2.0) as u32, (height * 2.0) as u32, 2.0)?;
     app.setup(&mut host.ctx);
     host.settle(&mut app, 1.5);
+    // (the pointer at a place in the window, for his eyes to follow: `--pointer 900,700`)
+    if let Some((x, y)) = after("--pointer").and_then(|at| at.split_once(',')).and_then(|(x, y)| Some((x.parse::<f32>().ok()?, y.parse::<f32>().ok()?))) {
+        host.step(&mut app, 0.02, &[rust_glass::input::Event::PointerMoved(vec2(x, y))]);
+        host.settle(&mut app, 0.3);
+    }
     // (how long the whole window takes when all of it is drawn anew, as when it is resized)
     if words.iter().any(|word| word == "--time") {
         host.set_full_redraw(true);

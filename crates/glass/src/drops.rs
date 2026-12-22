@@ -77,6 +77,8 @@ pub struct Thing {
     /// Their numbers in the card's list of motions, the outermost first.
     pub moves: std::sync::Arc<[usize]>,
     pub cut: Option<Cut>,
+    /// It is part of a pupil: it goes where he looks.
+    pub pupil: bool,
 }
 
 /// Points of the picture a shape is measured in, to one unit of the card.
@@ -442,7 +444,7 @@ pub fn of(shapes: &[Shape], card: (f32, f32, f32, f32), glass_from: f32) -> Vec<
     let lens = |eye: &mut Option<(f32, f32, f32, f32)>, moves: &std::sync::Arc<[usize]>, things: &mut Vec<Thing>| {
         if let Some((x, y, w, h)) = eye.take() {
             let item = Item::Body { pieces: vec![Piece { x, y, w, h, form: Form::Oval, colour: [255.0; 3], strength: 0.0 }], glass: Glassy::Clear, fuse: 0.0 };
-            things.push(Thing { item, moves: moves.clone(), cut: None });
+            things.push(Thing { item, moves: moves.clone(), cut: None, pupil: false });
         }
     };
     for shape in shapes {
@@ -520,7 +522,8 @@ pub fn of(shapes: &[Shape], card: (f32, f32, f32, f32), glass_from: f32) -> Vec<
                 strokes(shape, *width, colour, ink, &mut items);
             }
         }
-        things.extend(items.into_iter().map(|item| Thing { item, moves: moves.clone(), cut }));
+        let pupil = shape.names.within("pupil");
+        things.extend(items.into_iter().map(|item| Thing { item, moves: moves.clone(), cut, pupil }));
     }
     lens(&mut eye, &eye_moves, &mut things);
     things

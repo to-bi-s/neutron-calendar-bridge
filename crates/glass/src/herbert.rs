@@ -154,7 +154,7 @@ fn by_night(back: &mut Part, front: &mut Part) {
     back.things.extend(tints);
     let none: Arc<[usize]> = Arc::from(Vec::new());
     for (y, w, h, alpha) in [(84.0, 96.0, 112.0, SHINE), (128.0, 84.0, 60.0, SHINE * 0.6)] {
-        back.things.push(Thing { item: Item::Halo { x: 100.0, y, w, h, colour: [226.0, 214.0, 255.0], alpha, soft: 20.0 }, moves: none.clone(), cut: None });
+        back.things.push(Thing { item: Item::Halo { x: 100.0, y, w, h, colour: [226.0, 214.0, 255.0], alpha, soft: 20.0 }, moves: none.clone(), cut: None, pupil: false });
     }
 }
 
@@ -194,9 +194,27 @@ pub struct Herbert {
     pub frozen: Option<f32>,
     /// When the him that is shown came, in the window's seconds: his reaction's movements count from there.
     him_since: std::cell::Cell<f32>,
+    /// Where his eyes are turned (-1 to 1 each way), and when that was last worked out.
+    looks: std::cell::Cell<((f32, f32), f32)>,
+    /// Where the pointer was last seen, and when it last moved.
+    pointer: std::cell::Cell<Option<(Vec2, f32)>>,
 }
 
+/// How long after the pointer's last move he still looks at it, in seconds; then he looks ahead again. (The simple
+/// window's numbers, here and below: crates/ui/src/herbert/mod.rs, `look` and `refresh_gaze`.)
+const LOOKS_FOR: f32 = 4.0;
+/// How far the pointer is from his eyes when they are turned all the way, in points across and down.
+const FAR: (f32, f32) = (240.0, 180.0);
+/// How far his pupils go, in his units across and down.
+const PUPILS_GO: (f32, f32) = (3.2, 2.6);
+
 impl Herbert {
+    /// Where his eyes are turned at the moment, -1 to 1 across and down.
+    #[cfg(test)]
+    pub fn looking(&self) -> (f32, f32) {
+        self.looks.get().0
+    }
+
     /// The hour his card is for.
     pub fn hour(&self) -> u32 {
         use chrono::Timelike;
@@ -206,7 +224,10 @@ impl Herbert {
     /// Draws his card into its place, him under the words of his mood. Whenever the hour or the card's width is
     /// another, his garden is built anew in the background, and whenever his mood is, he is; what was there
     /// before stays until the new is.
-    pub fn card(&self, ui: &mut Ui, place: Rect, mood: &str) {
+    ///
+    /// His eyes follow the pointer wherever it is in the window, for a few seconds after it last moved; while a
+    /// reaction turns them somewhere (`glance`: a point in his own drawing), they look there.
+    pub fn card(&self, ui: &mut Ui, place: Rect, mood: &str, glance: Option<(f32, f32)>) {
         let card = place.shrink2(vec2(0.0, 8.0));
         let scale = card.height() / HEIGHT;
         let width = card.width() / scale;
@@ -299,11 +320,51 @@ impl Herbert {
         if let Some((_, front)) = &garden {
             parts.push((front, time));
         }
-        paint(ui, card, &parts, scale);
+        let look = self.look(ui, card, scale, mood, glance, time);
+        paint(ui, card, &parts, scale, look);
         // (what moves is painted again: thirty times a second is enough for wind and breath)
         if self.frozen.is_none() && parts.iter().any(|(part, _)| !part.motions.is_empty()) {
             ui.ctx.request_repaint_after(std::time::Duration::from_millis(33));
         }
+    }
+}
+
+impl Herbert {
+    /// How far his pupils are moved at this moment, in his units: towards the pointer or the place a reaction
+    /// turns them to, and there in a sixth of a second, not at once.
+    fn look(&self, ui: &mut Ui, card: Rect, scale: f32, mood: &str, glance: Option<(f32, f32)>, time: f32) -> (f32, f32) {
+        let is = |word: &str| mood.split_whitespace().any(|one| one == word);
+        // (his eyes in the window: in his drawing they are at 100, 68)
+        let eyes = vec2(card.center().x, card.min.y + (68.0 - TOP) * scale);
+        let outside = vec2(f32::NAN, f32::NAN);
+        let pointer = Some(ui.ctx.pointer_or(outside)).filter(|at| at.x.is_finite());
+        let seen = match (pointer, self.pointer.get()) {
+            (Some(at), Some((was, since))) if at == was => Some((at, since)),
+            (Some(at), _) => Some((at, time)),
+            (None, _) => None,
+        };
+        self.pointer.set(seen);
+        let towards = if is("is-asleep") {
+            None
+        } else if let Some((x, y)) = glance {
+            Some(vec2(card.center().x + (x - 100.0) * scale, card.min.y + (y - TOP) * scale))
+        } else {
+            seen.filter(|(_, since)| time - since < LOOKS_FOR).map(|(at, _)| at)
+        };
+        let wanted = towards.map_or((0.0, 0.0), |at| (((at.x - eyes.x) / FAR.0).clamp(-1.0, 1.0), ((at.y - eyes.y) / FAR.1).clamp(-1.0, 1.0)));
+        let ((x, y), last) = self.looks.get();
+        // (in a picture of one moment they are there at once)
+        let near = if self.frozen.is_some() { 1.0 } else { 1.0 - (-((time - last).clamp(0.0, 1.0)) / 0.06).exp() };
+        let now = (x + (wanted.0 - x) * near, y + (wanted.1 - y) * near);
+        let there = (now.0 - wanted.0).abs() < 0.004 && (now.1 - wanted.1).abs() < 0.004;
+        self.looks.set((if there { wanted } else { now }, time));
+        if !there || towards.is_some() && glance.is_none() {
+            // (his eyes are on their way; or the moment comes at which he looks ahead again)
+            ui.ctx.request_repaint_after(std::time::Duration::from_millis(if there { 500 } else { 33 }));
+        }
+        // (curious, or with the pointer on him, he looks harder; worried, less)
+        let eager = if is("is-curious") || pointer.is_some_and(|at| card.contains(at)) { 1.2 } else if is("is-worried") { 0.6 } else { 1.0 };
+        (now.0 * PUPILS_GO.0 * eager, now.1 * PUPILS_GO.1 * eager)
     }
 }
 
@@ -401,7 +462,9 @@ fn moved(thing: &Thing, motions: &[Motion], time: f32) -> (Option<tiny_skia::Tra
 
 /// Paints a card's parts into its place, each so many seconds into its movements: `scale` points to one of his
 /// units, his middle in the card's middle.
-pub fn paint(ui: &mut Ui, card: Rect, parts: &[(&Part, f32)], scale: f32) {
+///
+/// `look`: how far his pupils are moved, in his units.
+pub fn paint(ui: &mut Ui, card: Rect, parts: &[(&Part, f32)], scale: f32, look: (f32, f32)) {
     let origin = vec2(card.center().x - 100.0 * scale, card.min.y - TOP * scale);
     let place = |x: f32, y: f32, w: f32, h: f32| Rect::from_center_size(vec2(origin.x + x * scale, origin.y + y * scale), vec2(w * scale, h * scale));
     let oval = |rect: Rect| {
@@ -424,7 +487,11 @@ pub fn paint(ui: &mut Ui, card: Rect, parts: &[(&Part, f32)], scale: f32) {
     // Where each thing is at this moment; then the bodies of glass are made ready (each is told what lies behind
     // it); then everything is painted, cut to the card's rounded shape.
     let things: Vec<&Thing> = parts.iter().flat_map(|(part, _)| part.things.iter()).collect();
-    let stands: Vec<(Option<tiny_skia::Transform>, f32)> = parts.iter().flat_map(|(part, time)| part.things.iter().map(|thing| moved(thing, &part.motions, *time))).collect();
+    let turned = |thing: &Thing, (over, shows): (Option<tiny_skia::Transform>, f32)| {
+        // (a pupil goes where he looks, after whatever else moves it)
+        if thing.pupil && look != (0.0, 0.0) { (Some(over.unwrap_or_default().post_translate(look.0, look.1)), shows) } else { (over, shows) }
+    };
+    let stands: Vec<(Option<tiny_skia::Transform>, f32)> = parts.iter().flat_map(|(part, time)| part.things.iter().map(|thing| turned(thing, moved(thing, &part.motions, *time)))).collect();
     let mut bodies: Vec<Option<Glass>> = Vec::with_capacity(things.len());
     for (index, (thing, (over, _))) in things.iter().zip(&stands).enumerate() {
         bodies.push(match &thing.item {
@@ -527,7 +594,7 @@ impl App for Alone {
         let screen = ctx.screen;
         ctx.background().gradient(screen.expand(64.0), 0.0, Color::hex(0x34246f), Color::hex(0x241650), vec2(0.0, 1.0));
         let parts: Vec<(&Part, f32)> = self.card.parts.iter().map(|part| (&**part, self.time)).collect();
-        region(ctx, "card", screen, |ui| paint(ui, screen, &parts, screen.height() / HEIGHT));
+        region(ctx, "card", screen, |ui| paint(ui, screen, &parts, screen.height() / HEIGHT, (0.0, 0.0)));
     }
 }
 

@@ -14,8 +14,9 @@ use crate::texts::Texts;
 
 /// The side panel's width in points: as it comes, and how narrow and wide it can be dragged (the limits are the
 /// simple window's: styles.css, --sidebar-min, --sidebar-max). As it comes it is wider than the simple window's
-/// 283: the width Tobi dragged it to (2026-12-24), with the list of pages written a little larger to fill it.
-const SIDE: f32 = 292.0;
+/// 283: the width Tobi dragged it to (2026-12-24, three times: 292, then 311, then 338), with the panel's writing
+/// and icons larger to fill it.
+const SIDE: f32 = 338.0;
 const SIDE_LIMITS: (f32, f32) = (235.0, 420.0);
 /// The app's violet (styles.css: --primary), a little lighter where the window is dark.
 const VIOLET: u32 = 0x6d4aff;
@@ -208,21 +209,21 @@ impl Window {
         let white = Color::hex(0xf5f3ff);
         let (left, right) = (panel.min.x + 18.0, panel.max.x - 18.0);
         // (in a window without a title bar the window's three buttons stand above the name, as in the simple window)
-        let mut y = panel.min.y + if self.seamless { 54.0 } else { 22.0 };
+        let mut y = panel.min.y + if self.seamless { 50.0 } else { 22.0 };
 
         // The app's name with its version, and the Pro Version's mark: beside the name where there is room.
-        let name = ui.layout_text("NEUTRON CALENDAR BRIDGE", &TextStyle::new(11.0).weight(Weight::Bold));
+        let name = ui.layout_text("NEUTRON CALENDAR BRIDGE", &TextStyle::new(12.0).weight(Weight::Bold));
         ui.painter().text(vec2(left, y), &name, white.alpha(0.74));
         let mut marks = vec![(format!("V{}", app["appVersion"].as_str().unwrap_or("")), white.alpha(0.16), white.alpha(0.86))];
         if app["proUnlocked"] == true {
             marks.push(("PRO".to_string(), Color::hex(0xffcf4a), Color::hex(0x3a2a00)));
         }
-        let marks: Vec<_> = marks.into_iter().map(|(text, ground, ink)| (ui.layout_text(&text, &TextStyle::new(10.5).weight(Weight::Bold)), ground, ink)).collect();
+        let marks: Vec<_> = marks.into_iter().map(|(text, ground, ink)| (ui.layout_text(&text, &TextStyle::new(11.5).weight(Weight::Bold)), ground, ink)).collect();
         let wide: f32 = marks.iter().map(|(text, ..)| text.size.x + 16.0 + 6.0).sum();
         let (mut x, beside) = if left + name.size.x + 8.0 + wide <= right + 6.0 { (left + name.size.x + 8.0, true) } else { (left, false) };
         let line = if beside { y + name.size.y / 2.0 } else { y + name.size.y + 15.0 };
         for (text, ground, ink) in &marks {
-            let mark = Rect::from_min_size(vec2(x, line - 9.0), vec2(text.size.x + 16.0, 18.0));
+            let mark = Rect::from_min_size(vec2(x, line - 10.0), vec2(text.size.x + 16.0, 20.0));
             ui.painter().fill(mark, Corner::Capsule, *ground);
             ui.painter().text_centered(mark, text, *ink, 1.0);
             x = mark.max.x + 6.0;
@@ -243,7 +244,7 @@ impl Window {
         rows.push(row(Icon::Gear, self.t("Settings"), None, Some(Page::Settings), "settings", None));
         rows.push(row(Icon::Info, self.t("Info"), None, None, "info", None));
         for (index, one) in rows.iter().enumerate() {
-            let place = Rect::from_min_size(vec2(panel.min.x + 10.0, y), vec2(panel.width() - 20.0, if one.below.is_some() { 54.0 } else { 38.0 }));
+            let place = Rect::from_min_size(vec2(panel.min.x + 10.0, y), vec2(panel.width() - 20.0, if one.below.is_some() { 54.0 } else { 40.0 }));
             let here = one.page == Some(self.page);
             let touched = ui.interact(Id::new(("page", index)), place, Sense::Press);
             if touched.hovered {
@@ -253,12 +254,12 @@ impl Window {
                 ui.painter().fill(place, 10.0, Color::WHITE.alpha(if here { 0.15 } else { 0.08 }));
             }
             let ink = if here { Color::WHITE } else { white.alpha(if touched.hovered { 0.9 } else { 0.65 }) };
-            ui.painter().icon(vec2(place.min.x + 23.0, place.center().y), 18.0, one.icon, ink);
-            let (from, room) = (place.min.x + 43.0, place.width() - 43.0 - 12.0);
-            let label = fitted(ui, &one.label, &TextStyle::new(15.0).weight(if here { Weight::Semibold } else { Weight::Medium }), room);
+            ui.painter().icon(vec2(place.min.x + 25.0, place.center().y), 21.0, one.icon, ink);
+            let (from, room) = (place.min.x + 48.0, place.width() - 48.0 - 12.0);
+            let label = fitted(ui, &one.label, &TextStyle::new(17.0).weight(if here { Weight::Semibold } else { Weight::Medium }), room);
             match &one.below {
                 Some(below) => {
-                    let below = fitted(ui, below, &TextStyle::new(12.5), room);
+                    let below = fitted(ui, below, &TextStyle::new(14.0), room);
                     let top = place.center().y - (label.size.y + 1.0 + below.size.y) / 2.0;
                     ui.painter().text(vec2(from, top), &label, ink);
                     ui.painter().text(vec2(from, top + label.size.y + 1.0), &below, white.alpha(if here { 0.7 } else { 0.5 }));
@@ -276,25 +277,25 @@ impl Window {
         }
 
         // The panel's foot, from below: the bar with the three buttons, the accounts above it, a fine line.
-        let bar = Rect { min: vec2(panel.min.x + 14.0, panel.max.y - 16.0 - 40.0), max: vec2(panel.max.x - 14.0, panel.max.y - 16.0) };
+        let bar = Rect { min: vec2(panel.min.x + 14.0, panel.max.y - 16.0 - 44.0), max: vec2(panel.max.x - 14.0, panel.max.y - 16.0) };
         let lines = accounts.len().max(1) as f32;
         let foot = bar.min.y - 12.0 - 44.0 * lines - 12.0;
         ui.painter().fill(Rect { min: vec2(panel.min.x, foot), max: vec2(panel.max.x, foot + 1.0) }, 0.0, Color::WHITE.alpha(0.08));
         let mut at = foot + 12.0;
         for account in &accounts {
             let (dot, _) = health_colour(account);
-            ui.painter().fill(Rect::from_center_size(vec2(left + 5.0, at + 20.0), vec2(9.0, 9.0)), Corner::Capsule, dot);
-            let room = right - left - 20.0;
-            let who = fitted(ui, account["username"].as_str().unwrap_or(""), &TextStyle::new(13.5).weight(Weight::Semibold), room);
-            let how = fitted(ui, account["message"].as_str().unwrap_or(""), &TextStyle::new(12.0), room);
-            let top = at + 20.0 - (who.size.y + 2.0 + how.size.y) / 2.0;
-            ui.painter().text(vec2(left + 20.0, top), &who, Color::WHITE);
-            ui.painter().text(vec2(left + 20.0, top + who.size.y + 2.0), &how, white.alpha(0.55));
+            ui.painter().fill(Rect::from_center_size(vec2(left + 5.0, at + 22.0), vec2(10.0, 10.0)), Corner::Capsule, dot);
+            let room = right - left - 22.0;
+            let who = fitted(ui, account["username"].as_str().unwrap_or(""), &TextStyle::new(15.0).weight(Weight::Semibold), room);
+            let how = fitted(ui, account["message"].as_str().unwrap_or(""), &TextStyle::new(13.5), room);
+            let top = at + 22.0 - (who.size.y + 2.0 + how.size.y) / 2.0;
+            ui.painter().text(vec2(left + 22.0, top), &who, Color::WHITE);
+            ui.painter().text(vec2(left + 22.0, top + who.size.y + 2.0), &how, white.alpha(0.55));
             at += 44.0;
         }
         if accounts.is_empty() {
-            let none = fitted(ui, &self.t("No Account Yet"), &TextStyle::new(13.0), right - left);
-            ui.painter().text(vec2(left, at + 20.0 - none.size.y / 2.0), &none, white.alpha(0.7));
+            let none = fitted(ui, &self.t("No Account Yet"), &TextStyle::new(14.5), right - left);
+            ui.painter().text(vec2(left, at + 22.0 - none.size.y / 2.0), &none, white.alpha(0.7));
         }
 
         // Herbert, on a tile of glass of his own that shades the purple: down at the accounts, as high as in the
@@ -305,7 +306,7 @@ impl Window {
             let card = Rect { min: vec2(panel.min.x + 14.0, foot - 12.0 - high), max: vec2(panel.max.x - 14.0, foot - 12.0) };
             let now = ui.ctx.time;
             self.mind.tick(now, self.herbert.hour(), &self.texts);
-            self.herbert.card(ui, card, &self.mind.classes());
+            self.herbert.card(ui, card, &self.mind.classes(), self.mind.glance());
             // (a click on him)
             if ui.interact(Id::new("herbert"), card, Sense::Click).clicked {
                 self.mind.poke();
@@ -591,7 +592,7 @@ fn fitted(ui: &mut Ui, text: &str, style: &TextStyle, width: f32) -> std::rc::Rc
 /// The icons of the three buttons at the side panel's foot, as the simple window draws them (index.html: twenty
 /// units each way): refresh, add an account, quit.
 fn foot_icon(ui: &mut Ui, which: usize, middle: Vec2, ink: Color) {
-    let (unit, width) = (0.9, 1.5);
+    let (unit, width) = (1.05, 1.7);
     let at = |x: f32, y: f32| vec2(middle.x + (x - 10.0) * unit, middle.y + (y - 10.0) * unit);
     let mut painter = ui.painter();
     let mut lines = |points: &[(f32, f32)]| {
@@ -874,6 +875,38 @@ mod tests {
         assert_eq!(app.side, 300.0);
         assert_eq!(window(Some(file.clone())).side, 300.0, "the next window is as wide");
         let _ = std::fs::remove_file(&file);
+    }
+
+    #[test]
+    fn his_eyes_follow_the_pointer_and_then_look_ahead_again() {
+        let Ok(mut host) = Headless::new(1060, 820, 1.0) else { return };
+        let mut app = window(None);
+        app.state["accounts"][0]["proUnlocked"] = json!(true);
+        app.herbert.pinned = Some(((2027, 8, 8), 11));
+        app.setup(&mut host.ctx);
+        host.step(&mut app, 0.1, &[]);
+        assert_eq!(app.herbert.looking(), (0.0, 0.0), "nothing to look at: straight ahead");
+        // The pointer far to the right of him and above: his eyes go there, in a moment and not at once.
+        host.step(&mut app, 0.02, &[Event::PointerMoved(vec2(1000.0, 60.0))]);
+        host.step(&mut app, 0.02, &[]);
+        let first = app.herbert.looking();
+        assert!(first.0 > 0.05 && first.0 < 0.9 && first.1 < -0.05, "on their way: {first:?}");
+        for _ in 0..30 {
+            host.step(&mut app, 0.033, &[]);
+        }
+        assert_eq!(app.herbert.looking(), (1.0, -1.0), "all the way to the right and up");
+        // The pointer rests: after four seconds he looks ahead again.
+        for _ in 0..150 {
+            host.step(&mut app, 0.033, &[]);
+        }
+        assert_eq!(app.herbert.looking(), (0.0, 0.0));
+        // Below him and to the left.
+        host.step(&mut app, 0.02, &[Event::PointerMoved(vec2(10.0, 810.0))]);
+        for _ in 0..30 {
+            host.step(&mut app, 0.033, &[]);
+        }
+        let (x, y) = app.herbert.looking();
+        assert!(x < -0.3 && y > 0.5, "{x} {y}");
     }
 
     #[test]

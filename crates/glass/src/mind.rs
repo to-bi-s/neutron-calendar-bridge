@@ -229,6 +229,11 @@ impl Mind {
 
     /// The words his drawing wears at the moment: his mood or the face of the reaction that plays, its prop and
     /// its motion, and whether something waits in his bag, whether he is busy, whether he speaks.
+    /// Where the reaction that plays turns his eyes, if it turns them: a point in his own drawing.
+    pub fn glance(&self) -> Option<(f32, f32)> {
+        self.reaction.and_then(|(reaction, _)| reaction.gaze).map(|[x, y]| (x as f32, y as f32))
+    }
+
     pub fn classes(&self) -> String {
         let mut classes: Vec<String> = Vec::new();
         match self.reaction {
