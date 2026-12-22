@@ -27,7 +27,7 @@ pub mod frame;
 mod js;
 mod nature;
 pub mod nature_art;
-mod reactions;
+pub mod reactions;
 pub mod sky;
 pub mod texts;
 mod web;

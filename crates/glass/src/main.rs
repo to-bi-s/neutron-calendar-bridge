@@ -10,6 +10,7 @@
 mod drops;
 mod herbert;
 mod link;
+mod mind;
 mod shapes;
 mod styles;
 mod texts;
@@ -63,10 +64,12 @@ fn card(words: &[String]) -> Result<(), String> {
     // (the moment of its movements: `--at 1.5`, seconds)
     let time = words.iter().position(|word| word == "--at").and_then(|at| words.get(at + 1)).and_then(|time| time.parse::<f32>().ok()).unwrap_or(0.0);
     let started = std::time::Instant::now();
-    let built = herbert::build(&moment)?;
+    // (the words of his mood or of a reaction: `--mood "is-reacting react-poke face-shy"`)
+    let mood = words.iter().position(|word| word == "--mood").and_then(|at| words.get(at + 1)).cloned().unwrap_or_default();
+    let built = herbert::build(&moment, &mood)?;
     let took = started.elapsed();
-    let (bodies, pieces) = drops::count(&built.things);
-    let (things, motions) = (built.things.len(), built.motions.len());
+    let (bodies, pieces) = built.parts.iter().map(|part| drops::count(&part.things)).fold((0, 0), |sum, one| (sum.0 + one.0, sum.1 + one.1));
+    let (things, motions) = (built.parts.iter().map(|part| part.things.len()).sum::<usize>(), built.parts.iter().map(|part| part.motions.len()).sum::<usize>());
     let (w, h) = ((width * scale * 2.0) as u32, (241.5 * scale * 2.0) as u32);
     let mut app = herbert::Alone { card: built, time };
     let mut host = Headless::new(w, h, 2.0)?;
@@ -88,8 +91,15 @@ fn picture(words: &[String]) -> Result<(), String> {
     let read = |path: &String| std::fs::read_to_string(path).map_err(|error| format!("{path}: {error}")).and_then(|text| serde_json::from_str::<Json>(&text).map_err(|error| format!("{path}: {error}")));
     let mut app = window::Window::new(link::Link::alone());
     app.state = read(state)?;
-    if let Some(catalog) = after("--texts") {
-        app.texts = texts::Texts::from(&json!({ "language": "xx", "catalog": read(catalog)? }));
+    // (his lines and the window's texts in another language: `--texts locales/de.json`; English without it)
+    app.texts = texts::Texts::from(&json!({ "language": "en", "catalog": match after("--texts") {
+        Some(catalog) => read(catalog)?,
+        None => json!({}),
+    } }));
+    app.mind.feed(&app.state);
+    // (one of his reactions: `--react delivered`; without it he greets, as when the window opens)
+    if let Some(name) = after("--react") {
+        app.mind.play(name);
     }
     if after("--page").map(String::as_str) == Some("settings") {
         app.page = window::Page::Settings;
@@ -99,7 +109,7 @@ fn picture(words: &[String]) -> Result<(), String> {
         let numbers: Vec<u32> = words.get(at + 1).map(String::as_str).unwrap_or("").split('-').filter_map(|part| part.parse().ok()).collect();
         let ([year, month, on], Some(hour)) = (numbers[..].try_into().unwrap_or([2027, 8, 8]), words.get(at + 2).and_then(|hour| hour.parse::<u32>().ok())) else { return Err("--herbert <year-month-day> <hour>".into()) };
         app.herbert.pinned = Some(((year as i32, month, on), hour));
-        app.herbert.frozen = Some(0.0);
+        app.herbert.frozen = Some(after("--at").and_then(|time| time.parse().ok()).unwrap_or(0.0));
     }
     app.forced_dark = if words.iter().any(|word| word == "--dark") { Some(true) } else if words.iter().any(|word| word == "--light") { Some(false) } else { None };
     let (width, height) = after("--size").and_then(|size| size.split_once('x')).and_then(|(w, h)| Some((w.parse::<f32>().ok()?, h.parse::<f32>().ok()?))).unwrap_or((1060.0, 720.0));

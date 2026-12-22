@@ -70,11 +70,13 @@ pub struct Window {
     problem: Option<String>,
     /// His card in the side panel.
     pub herbert: crate::herbert::Herbert,
+    /// What he makes of what happens: his mood, his reactions, what he says.
+    pub mind: crate::mind::Mind,
 }
 
 impl Window {
     pub fn new(link: Link) -> Window {
-        Window { link, state: Json::Null, texts: Texts::default(), page: Page::Overview, asked: HashMap::new(), started: false, system_dark: false, forced_dark: None, problem: None, herbert: crate::herbert::Herbert::default() }
+        Window { link, state: Json::Null, texts: Texts::default(), page: Page::Overview, asked: HashMap::new(), started: false, system_dark: false, forced_dark: None, problem: None, herbert: crate::herbert::Herbert::default(), mind: crate::mind::Mind::default() }
     }
 
     fn ask(&mut self, name: &str, args: Vec<Json>, what: Asked) {
@@ -131,6 +133,8 @@ impl Window {
                     (Some(Asked::Texts), Ok(answer)) => self.texts = Texts::from(&answer),
                     (_, Ok(answer)) if answer["accounts"].is_array() => {
                         self.state = answer;
+                        // (what has happened since the last state makes Herbert react)
+                        self.mind.feed(&self.state);
                         if self.app()["language"].as_str().is_some_and(|language| language != self.texts.language) {
                             self.ask("getTranslations", vec![], Asked::Texts);
                         }
@@ -216,7 +220,18 @@ impl Window {
             ui.space(room - high);
             let card = ui.allocate(vec2(ui.available_width(), high));
             if app["proUnlocked"] == true {
-                self.herbert.card(ui, card);
+                let now = ui.ctx.time;
+                self.mind.tick(now, self.herbert.hour(), &self.texts);
+                self.herbert.card(ui, card, &self.mind.classes());
+                // (a click on him)
+                if ui.interact(Id::new("herbert"), card, rust_glass::Sense::Click).clicked() {
+                    self.mind.poke();
+                }
+                if let Some(said) = &self.mind.bubble {
+                    crate::herbert::bubble(ui, card.shrink2(vec2(0.0, 8.0)), &said.typed(now), &said.text, self.dark());
+                    // (it is typed, and it goes when its time is over)
+                    ui.ctx.request_repaint_after(std::time::Duration::from_millis(33));
+                }
             }
         }
         ui.separator();

@@ -76,31 +76,63 @@ impl Moment {
     }
 }
 
-/// A card: its things in the order they are painted, and what moves.
-pub struct Card {
+/// A part of a card: its things in the order they are painted, and what moves.
+pub struct Part {
     pub things: Vec<Thing>,
     pub motions: Vec<Motion>,
+}
+
+/// A card: what is behind him, he himself, what is in front of him. In parts, because he changes with every
+/// reaction and his garden only with the hour.
+pub struct Card {
+    pub parts: [Arc<Part>; 3],
 }
 
 /// His blinking: in the simple window his code gives his eyelids the animation for a moment, every few seconds.
 /// Here the sheet does it, with a pause between two blinks (`--glass-every` is this module's own word).
 const BLINKING: &str = ".herbert .lid { animation: herbert-blink 180ms ease-in-out infinite; --glass-every: 4.6s; }";
 
-/// The card of a moment as things to paint.
-pub fn build(moment: &Moment) -> Result<Card, String> {
-    let date = almanac::Date::new(moment.date.0, moment.date.1, moment.date.2);
-    let still = nature_art::still(date, moment.hour, moment.place, moment.ahead);
-    let stage = format!(r#"<g class="herbert-stage">{}</g>"#, frame::SVG);
-    let (shapes, motions) = shapes::of_card(&still.classes, &[&still.back, &stage, &still.front], &[HERBERT_CSS, NATURE_CSS, BLINKING])?;
+/// One drawing of a card as things to paint, under the words the card's root wears.
+fn part(moment: &Moment, classes: &str, drawing: &str) -> Result<Part, String> {
+    let (shapes, motions) = shapes::of_card(classes, &[drawing], &[HERBERT_CSS, NATURE_CSS, BLINKING])?;
     let width = moment.width as f32;
-    Ok(Card { things: drops::of(&shapes, (100.0 - width / 2.0, TOP, width, HEIGHT), moment.glass_from), motions })
+    Ok(Part { things: drops::of(&shapes, (100.0 - width / 2.0, TOP, width, HEIGHT), moment.glass_from), motions })
+}
+
+fn still_of(moment: &Moment) -> nature_art::Still {
+    nature_art::still(almanac::Date::new(moment.date.0, moment.date.1, moment.date.2), moment.hour, moment.place, moment.ahead)
+}
+
+/// What is behind and in front of him at a moment.
+fn garden(moment: &Moment) -> Result<(Part, Part), String> {
+    let still = still_of(moment);
+    Ok((part(moment, &still.classes, &still.back)?, part(moment, &still.classes, &still.front)?))
+}
+
+/// He himself at a moment. `mood`: the words his mind gives his drawing (his mood, a reaction's face, prop and
+/// motion); they take the place of the mood the card has by itself.
+fn himself(moment: &Moment, mood: &str) -> Result<Part, String> {
+    let still = still_of(moment);
+    let classes = if mood.is_empty() { still.classes.clone() } else { format!("{} {mood}", crate::mind::without_mood(&still.classes)) };
+    part(moment, &classes, &format!(r#"<g class="herbert-stage">{}</g>"#, frame::SVG))
+}
+
+/// The whole card of a moment.
+pub fn build(moment: &Moment, mood: &str) -> Result<Card, String> {
+    let (back, front) = garden(moment)?;
+    Ok(Card { parts: [Arc::new(back), Arc::new(himself(moment, mood)?), Arc::new(front)] })
 }
 
 #[derive(Default)]
 struct Made {
-    /// The moment that is being built or was built last.
-    wanted: Option<Moment>,
-    card: Option<(Moment, Arc<Card>)>,
+    /// The garden that is being built or was built last, and the one that is there.
+    garden_wanted: Option<Moment>,
+    garden: Option<(Arc<Part>, Arc<Part>)>,
+    /// The same for him: the moment and the words of his mood.
+    him_wanted: Option<(Moment, String)>,
+    him: Option<Arc<Part>>,
+    /// A new him has come since the last frame: his movements begin anew.
+    him_is_new: bool,
 }
 
 /// His card, kept between frames: what was built, and what is being built.
@@ -111,12 +143,21 @@ pub struct Herbert {
     pub pinned: Option<((i32, u32, u32), u32)>,
     /// The moment of its movements to show, in seconds (for a picture); else the window's own time.
     pub frozen: Option<f32>,
+    /// When the him that is shown came, in the window's seconds: his reaction's movements count from there.
+    him_since: std::cell::Cell<f32>,
 }
 
 impl Herbert {
-    /// Draws his card into its place. Whenever the hour or the card's width is another, the card is built anew in
-    /// the background, and the one before stays until it is there.
-    pub fn card(&self, ui: &mut Ui, place: Rect) {
+    /// The hour his card is for.
+    pub fn hour(&self) -> u32 {
+        use chrono::Timelike;
+        self.pinned.map_or_else(|| chrono::Local::now().hour(), |(_, hour)| hour)
+    }
+
+    /// Draws his card into its place, him under the words of his mood. Whenever the hour or the card's width is
+    /// another, his garden is built anew in the background, and whenever his mood is, he is; what was there
+    /// before stays until the new is.
+    pub fn card(&self, ui: &mut Ui, place: Rect, mood: &str) {
         let card = place.shrink2(vec2(0.0, 8.0));
         let scale = card.height() / HEIGHT;
         let width = card.width() / scale;
@@ -125,37 +166,87 @@ impl Herbert {
             Some((date, hour)) => Moment { date, hour, place: (50.9, 10.0), ahead: 1.0, width: width.round() as u32, glass_from: thinnest_glass() / scale },
             None => Moment::now(width, scale),
         };
-        if made.wanted.as_ref() != Some(&moment) {
-            made.wanted = Some(moment.clone());
-            if self.pinned.is_some() {
-                if let Ok(card) = build(&moment) {
-                    made.card = Some((moment, Arc::new(card)));
-                }
-            } else {
-                let (shared, waker): (Arc<Mutex<Made>>, Option<Waker>) = (self.made.clone(), ui.ctx.waker());
-                std::thread::spawn(move || {
-                    if let Ok(built) = build(&moment) {
+        let in_background = self.pinned.is_none();
+        if made.garden_wanted.as_ref() != Some(&moment) {
+            made.garden_wanted = Some(moment.clone());
+            let (shared, waker, moment): (Arc<Mutex<Made>>, Option<Waker>, Moment) = (self.made.clone(), ui.ctx.waker(), moment.clone());
+            let work = move |made: Option<&mut Made>| {
+                let Ok((back, front)) = garden(&moment) else { return };
+                let store = |made: &mut Made| {
+                    // (only if nobody has asked for another one meanwhile)
+                    if made.garden_wanted.as_ref() == Some(&moment) {
+                        made.garden = Some((Arc::new(back), Arc::new(front)));
+                    }
+                };
+                match made {
+                    Some(made) => store(made),
+                    None => {
                         if let Ok(mut made) = shared.lock() {
-                            // (only if nobody has asked for another one meanwhile)
-                            if made.wanted.as_ref() == Some(&moment) {
-                                made.card = Some((moment, Arc::new(built)));
-                            }
+                            store(&mut made);
                         }
                         if let Some(waker) = waker {
                             waker.wake();
                         }
                     }
-                });
+                }
+            };
+            if in_background {
+                std::thread::spawn(move || work(None));
+            } else {
+                work(Some(&mut made));
             }
         }
-        let built = made.card.as_ref().map(|(_, card)| card.clone());
+        let wanted = (moment.clone(), mood.to_string());
+        if made.him_wanted.as_ref() != Some(&wanted) {
+            made.him_wanted = Some(wanted.clone());
+            let (shared, waker): (Arc<Mutex<Made>>, Option<Waker>) = (self.made.clone(), ui.ctx.waker());
+            let work = move |made: Option<&mut Made>| {
+                let Ok(him) = himself(&wanted.0, &wanted.1) else { return };
+                let store = |made: &mut Made| {
+                    if made.him_wanted.as_ref() == Some(&wanted) {
+                        made.him = Some(Arc::new(him));
+                        made.him_is_new = true;
+                    }
+                };
+                match made {
+                    Some(made) => store(made),
+                    None => {
+                        if let Ok(mut made) = shared.lock() {
+                            store(&mut made);
+                        }
+                        if let Some(waker) = waker {
+                            waker.wake();
+                        }
+                    }
+                }
+            };
+            if in_background {
+                std::thread::spawn(move || work(None));
+            } else {
+                work(Some(&mut made));
+            }
+        }
+        let time = self.frozen.unwrap_or(ui.ctx.time as f32);
+        if std::mem::take(&mut made.him_is_new) {
+            self.him_since.set(time);
+        }
+        let (garden, him) = (made.garden.clone(), made.him.clone());
         drop(made);
         // The card's ground: the purple of his card in the simple window. His sky's own colour is washed over it.
         ui.painter().gradient(card, 16.0, colour([0x34 as f32, 0x24 as f32, 0x6f as f32], 1.0), colour([0x24 as f32, 0x16 as f32, 0x50 as f32], 1.0), vec2(0.0, 1.0));
-        let Some(built) = built else { return };
-        paint(ui, card, &built, scale, self.frozen.unwrap_or(ui.ctx.time as f32));
+        let mut parts: Vec<(&Part, f32)> = Vec::new();
+        if let Some((back, _)) = &garden {
+            parts.push((back, time));
+        }
+        if let Some(him) = &him {
+            parts.push((him, time - self.him_since.get()));
+        }
+        if let Some((_, front)) = &garden {
+            parts.push((front, time));
+        }
+        paint(ui, card, &parts, scale);
         // (what moves is painted again: thirty times a second is enough for wind and breath)
-        if self.frozen.is_none() && !built.motions.is_empty() {
+        if self.frozen.is_none() && parts.iter().any(|(part, _)| !part.motions.is_empty()) {
             ui.ctx.request_repaint_after(std::time::Duration::from_millis(33));
         }
     }
@@ -253,9 +344,9 @@ fn moved(thing: &Thing, motions: &[Motion], time: f32) -> (Option<tiny_skia::Tra
     (if still { None } else { Some(all) }, shows)
 }
 
-/// Paints the card into its place: `scale` points to one of his units, his middle in the card's middle; `time`
-/// seconds into its movements.
-pub fn paint(ui: &mut Ui, card: Rect, built: &Card, scale: f32, time: f32) {
+/// Paints a card's parts into its place, each so many seconds into its movements: `scale` points to one of his
+/// units, his middle in the card's middle.
+pub fn paint(ui: &mut Ui, card: Rect, parts: &[(&Part, f32)], scale: f32) {
     let origin = vec2(card.center().x - 100.0 * scale, card.min.y - TOP * scale);
     let place = |x: f32, y: f32, w: f32, h: f32| Rect::from_center_size(vec2(origin.x + x * scale, origin.y + y * scale), vec2(w * scale, h * scale));
     let oval = |rect: Rect| {
@@ -277,9 +368,10 @@ pub fn paint(ui: &mut Ui, card: Rect, built: &Card, scale: f32, time: f32) {
     };
     // Where each thing is at this moment; then the bodies of glass are made ready (each is told what lies behind
     // it); then everything is painted, cut to the card's rounded shape.
-    let stands: Vec<(Option<tiny_skia::Transform>, f32)> = built.things.iter().map(|thing| moved(thing, &built.motions, time)).collect();
-    let mut bodies: Vec<Option<Glass>> = Vec::with_capacity(built.things.len());
-    for (index, (thing, (over, _))) in built.things.iter().zip(&stands).enumerate() {
+    let things: Vec<&Thing> = parts.iter().flat_map(|(part, _)| part.things.iter()).collect();
+    let stands: Vec<(Option<tiny_skia::Transform>, f32)> = parts.iter().flat_map(|(part, time)| part.things.iter().map(|thing| moved(thing, &part.motions, *time))).collect();
+    let mut bodies: Vec<Option<Glass>> = Vec::with_capacity(things.len());
+    for (index, (thing, (over, _))) in things.iter().zip(&stands).enumerate() {
         bodies.push(match &thing.item {
             Item::Body { pieces, glass, fuse } if !pieces.is_empty() => {
                 let size = pieces.iter().map(|piece| piece.w.min(piece.h)).fold(0.0, f32::max) * scale;
@@ -294,7 +386,7 @@ pub fn paint(ui: &mut Ui, card: Rect, built: &Card, scale: f32, time: f32) {
     let mut painter = ui.painter();
     let mask = painter.add_mask(card, 16.0, false, no_fade);
     painter.with_mask(mask, |painter| {
-        for ((thing, body), (over, shows)) in built.things.iter().zip(&bodies).zip(&stands) {
+        for ((thing, body), (over, shows)) in things.iter().zip(&bodies).zip(&stands) {
             let one = |painter: &mut rust_glass::paint::Painter| match &thing.item {
                 Item::Body { pieces, glass, .. } => {
                     let Some(body) = body else { return };
@@ -343,6 +435,31 @@ pub fn paint(ui: &mut Ui, card: Rect, built: &Card, scale: f32, time: f32) {
     });
 }
 
+/// His speech bubble over his card: its foot a little above his horn, as high as its whole text needs (so that it
+/// does not grow while it is typed), and higher than the card if it has to be.
+pub fn bubble(ui: &mut Ui, card: Rect, typed: &str, whole: &str, dark: bool) {
+    let style = TextStyle { wrap: Some(card.width() - 44.0), ..TextStyle::new(12.5).weight(Weight::Medium) };
+    let (room, shown) = (ui.layout_text(whole, &style), ui.layout_text(typed, &style));
+    let size = vec2((room.size.x + 24.0).max(56.0), room.size.y + 16.0);
+    let foot = card.min.y + (2.0 - TOP) * (card.height() / HEIGHT) - 9.0;
+    let rect = Rect::from_center_size(vec2(card.center().x, foot - size.y / 2.0), size);
+    let (ground, ink, edge) = if dark { (Color::hex(0x211d2e), Color::WHITE.alpha(0.94), Color::hex(0x8f76ff).alpha(0.5)) } else { (Color::WHITE, Color::hex(0x262a33), Color::hex(0x6e59ca).alpha(0.34)) };
+    let mut painter = ui.painter();
+    painter.shadow(rect, 13.0, 7.0, Color::BLACK.alpha(0.28));
+    // (its little point, towards him: a few lines, each shorter than the one above)
+    for step in 0..6 {
+        let (half, y) = (6.0 - step as f32, rect.max.y - 0.5 + step as f32);
+        painter.line(vec2(rect.center().x - half, y), vec2(rect.center().x + half, y), 1.4, if step == 5 { edge } else { ground });
+    }
+    painter.fill(rect.expand(1.0), 14.0, edge);
+    painter.fill(rect, 13.0, ground);
+    for step in 0..5 {
+        let (half, y) = (5.0 - step as f32, rect.max.y - 0.6 + step as f32);
+        painter.line(vec2(rect.center().x - half, y), vec2(rect.center().x + half, y), 1.4, ground);
+    }
+    painter.text(vec2(rect.center().x - room.size.x / 2.0, rect.center().y - room.size.y / 2.0), &shown, ink);
+}
+
 /// A card alone, as wide as given, for a picture of it (main.rs).
 pub struct Alone {
     pub card: Card,
@@ -354,7 +471,8 @@ impl App for Alone {
     fn update(&mut self, ctx: &mut Context, _: &FrameInfo) {
         let screen = ctx.screen;
         ctx.background().gradient(screen.expand(64.0), 0.0, Color::hex(0x34246f), Color::hex(0x241650), vec2(0.0, 1.0));
-        region(ctx, "card", screen, |ui| paint(ui, screen, &self.card, screen.height() / HEIGHT, self.time));
+        let parts: Vec<(&Part, f32)> = self.card.parts.iter().map(|part| (&**part, self.time)).collect();
+        region(ctx, "card", screen, |ui| paint(ui, screen, &parts, screen.height() / HEIGHT));
     }
 }
 
@@ -373,13 +491,14 @@ mod tests {
     #[test]
     fn his_card_is_built_for_every_season() {
         for (date, hour) in [((2027, 1, 15), 9), ((2027, 4, 28), 12), ((2027, 8, 8), 11), ((2027, 9, 8), 15), ((2027, 10, 27), 18), ((2027, 12, 24), 22)] {
-            let card = build(&moment(date, hour)).unwrap_or_else(|error| panic!("{date:?} {hour}: {error}"));
-            let items: Vec<&Item> = card.things.iter().map(|thing| &thing.item).collect();
+            let card = build(&moment(date, hour), "").unwrap_or_else(|error| panic!("{date:?} {hour}: {error}"));
+            let things: Vec<&Thing> = card.parts.iter().flat_map(|part| part.things.iter()).collect();
+            let items: Vec<&Item> = things.iter().map(|thing| &thing.item).collect();
             let of = |wanted: Glassy| items.iter().filter(|item| matches!(item, Item::Body { glass, .. } if *glass == wanted)).count();
             assert!(of(Glassy::Milk) >= 5 && of(Glassy::Clear) == 2 && of(Glassy::Vivid) >= 4, "{date:?} {hour}: milk {} clear {} vivid {}", of(Glassy::Milk), of(Glassy::Clear), of(Glassy::Vivid));
             let black = items.iter().any(|item| matches!(item, Item::Dot { colour, .. } if colour.iter().all(|part| *part < 20.0)));
             assert!(black, "{date:?} {hour}: the black of his eyes");
-            let (bodies, drops) = drops::count(&card.things);
+            let (bodies, drops) = card.parts.iter().map(|part| drops::count(&part.things)).fold((0, 0), |sum, one| (sum.0 + one.0, sum.1 + one.1));
             assert!(bodies < 400 && drops < 4000, "{date:?} {hour}: {bodies} bodies, {drops} drops");
         }
     }
@@ -387,7 +506,7 @@ mod tests {
     /// Ripe fruit lights up, fruit that still grows does not: the grapes on 8 September and on 8 August.
     #[test]
     fn ripe_fruit_is_lit_and_unripe_fruit_is_not() {
-        let ripe = |date| build(&Moment { width: 375, glass_from: 1.2, ..moment(date, 12) }).expect("a card").things.iter().filter(|thing| matches!(thing.item, Item::Body { glass: Glassy::Ripe, .. })).count();
+        let ripe = |date| build(&Moment { width: 375, glass_from: 1.2, ..moment(date, 12) }, "").expect("a card").parts.iter().flat_map(|part| part.things.iter()).filter(|thing| matches!(thing.item, Item::Body { glass: Glassy::Ripe, .. })).count();
         let (august, september) = (ripe((2027, 8, 8)), ripe((2027, 9, 8)));
         assert!(september > august + 40, "ripe bodies: {august} in August, {september} in September");
     }
@@ -415,21 +534,33 @@ mod moving {
     /// again; it is painted cut to the eye's round opening. And the plants beside him sway.
     #[test]
     fn he_blinks_and_his_garden_sways() {
-        let card = build(&Moment { date: (2027, 8, 8), hour: 11, place: (50.9, 10.0), ahead: 1.0, width: 375, glass_from: 1.2 }).expect("a card");
-        let lids: Vec<&Thing> = card.things.iter().filter(|thing| thing.moves.iter().any(|index| card.motions[*index].animation.every.is_some())).collect();
+        let card = build(&Moment { date: (2027, 8, 8), hour: 11, place: (50.9, 10.0), ahead: 1.0, width: 375, glass_from: 1.2 }, "").expect("a card");
+        let him = &card.parts[1];
+        let lids: Vec<&Thing> = him.things.iter().filter(|thing| thing.moves.iter().any(|index| him.motions[*index].animation.every.is_some())).collect();
         assert_eq!(lids.len(), 2);
         for lid in lids {
             assert!(lid.cut.is_some_and(|cut| cut.oval && (cut.w - 17.0).abs() < 0.5));
             // (its own movement, apart from his breathing, which moves it along with all of him)
-            let blink = lid.moves.iter().map(|index| &card.motions[*index]).find(|motion| motion.animation.every.is_some()).expect("its blink");
+            let blink = lid.moves.iter().map(|index| &him.motions[*index]).find(|motion| motion.animation.every.is_some()).expect("its blink");
             let down = |time: f32| blink.moved(blink.animation.at(time).0).ty;
             // (in the middle of a blink it is down; between two blinks it is where the still card has it)
             assert!((down(0.09) - 21.0).abs() < 0.1 && down(2.0).abs() < 0.1 && (down(4.69) - 21.0).abs() < 0.1, "{} {} {}", down(0.09), down(2.0), down(4.69));
-            assert!(moved(lid, &card.motions, 0.09).0.is_some_and(|over| over.ty > 15.0));
+            assert!(moved(lid, &him.motions, 0.09).0.is_some_and(|over| over.ty > 15.0));
         }
         // something of the garden is elsewhere a second later, and nothing that has no motion ever is
-        let elsewhere = card.things.iter().filter(|thing| moved(thing, &card.motions, 1.0).0 != moved(thing, &card.motions, 2.0).0).count();
+        let elsewhere: usize = card.parts.iter().map(|part| part.things.iter().filter(|thing| moved(thing, &part.motions, 1.0).0 != moved(thing, &part.motions, 2.0).0).count()).sum();
         assert!(elsewhere > 200, "{elsewhere} things move");
-        assert!(card.things.iter().filter(|thing| thing.moves.is_empty()).all(|thing| moved(thing, &card.motions, 1.7) == (None, 1.0)));
+        assert!(card.parts.iter().all(|part| part.things.iter().filter(|thing| thing.moves.is_empty()).all(|thing| moved(thing, &part.motions, 1.7) == (None, 1.0))));
+    }
+
+    /// A reaction changes him: what his drawing wears for "poke" gives him another face than his resting one, and
+    /// his garden is not built anew for it.
+    #[test]
+    fn a_reaction_shows_on_him() {
+        let moment = Moment { date: (2027, 8, 8), hour: 11, place: (50.9, 10.0), ahead: 1.0, width: 223, glass_from: 4.8 };
+        let poke = neutron_ui::herbert::reactions::reaction("poke").expect("a poke").classes().join(" ");
+        let (resting, poked) = (himself(&moment, "is-idle").expect("him"), himself(&moment, &poke).expect("him, poked"));
+        let look = |part: &Part| part.things.iter().map(|thing| format!("{:?}", std::mem::discriminant(&thing.item))).collect::<Vec<_>>().len();
+        assert!(look(&resting) != look(&poked) || resting.motions.len() != poked.motions.len(), "a poke changes nothing of him");
     }
 }
