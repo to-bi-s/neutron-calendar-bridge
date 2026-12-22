@@ -22,7 +22,7 @@ use std::cell::{Cell, RefCell};
 use serde_json::Value as Json;
 
 use super::{Herbert, ReactOptions, State, StateOptions};
-use crate::json::{Read, is_truthy};
+use super::web::{Read, is_truthy};
 
 const DAY: f64 = 24.0 * 60.0 * 60.0 * 1000.0;
 

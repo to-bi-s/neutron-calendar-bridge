@@ -26,7 +26,7 @@ use super::{
     nature_art::{self as art, Flight, Scene},
     sky,
 };
-use crate::dom::{document, js_get, now, store, stored};
+use super::web::{document, js_get, now, store, stored};
 
 /// Every so often something may come by.
 const BREATH: f64 = 4000.0;

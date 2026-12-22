@@ -17,6 +17,9 @@
 //! texts.rs; the app's state becomes calls on this handle through bridge.rs.
 //!
 //! Upstream: src/renderer/herbert/herbert.js (createHerbert).
+//!
+//! Licence: his files are offered under MIT as well as under the app's GPL-3.0-only (README.md and LICENSE-MIT in
+//! this folder). The folder uses nothing else of the app: web.rs has the few things he needs of the page.
 
 pub mod almanac;
 pub mod bridge;
@@ -27,6 +30,7 @@ pub mod nature_art;
 mod reactions;
 pub mod sky;
 pub mod texts;
+mod web;
 
 use std::{
     cell::{Cell, RefCell},
@@ -41,8 +45,7 @@ use web_sys::{Element, EventTarget, HtmlElement, Node, SvgElement, VisibilitySta
 pub use self::bridge::{Bridge, Facts};
 pub use self::reactions::{FACES, LIFE, REACTIONS, Reaction, SEASONS, STATES, State};
 use self::js::{clamp, replace_all, to_fixed2, to_int32};
-use crate::dom::{after, clear_timeout, document, js_get, now, store, stored, window};
-use crate::json::is_truthy;
+use web::{after, clear_timeout, document, is_truthy, js_get, now, store, stored, window};
 
 /// How he is set up. `Default` is what herbert.js took when an option was left out.
 #[derive(Clone, Debug, PartialEq)]
