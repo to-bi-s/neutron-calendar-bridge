@@ -996,6 +996,9 @@ pub struct Air {
     pub windfall: Vec<(Windfall, f64)>,
     /// Bats, on the evenings around Halloween.
     pub bats: f64,
+    /// A hedgehog trots through, a minute: from April to early November (it sleeps through the winter), now and
+    /// then by day, more often from the evening on, which is its time.
+    pub hedgehogs: f64,
     pub snow: Snow,
     /// Leaves a minute.
     pub leaves: f64,
@@ -1086,6 +1089,9 @@ pub fn air(date: Date, hour: u32) -> Air {
         4 | 9 => !(6..20).contains(&hour),
         _ => !(6..18).contains(&hour),
     };
+    if date.within((4, 1), (11, 5)) {
+        air.hedgehogs = if !(7..18).contains(&hour) { 0.1 } else { 0.035 };
+    }
     if after_dusk && air.rain == 0.0 {
         air.bats = match date.month {
             _ if date.within((10, 25), (10, 31)) => 1.5,
@@ -1576,6 +1582,9 @@ mod tests {
         let night = |month, day, hour| (0..9).map(|later| air(d(2027, month, day).plus(later), hour)).find(|air| air.rain == 0.0).expect("a dry night");
         assert!(night(7, 10, 23).bats > night(4, 20, 22).bats && night(4, 20, 22).bats > 0.0 && night(7, 10, 3).bats > 0.0);
         assert!(air(d(2027, 10, 30), 20).bats > night(7, 10, 23).bats);
+        // the hedgehog: asleep in winter, about from April to early November, and mostly from the evening on
+        assert!(noon(1, 20).hedgehogs == 0.0 && noon(3, 31).hedgehogs == 0.0 && noon(11, 6).hedgehogs == 0.0);
+        assert!(noon(6, 10).hedgehogs > 0.0 && night(6, 10, 22).hedgehogs > noon(6, 10).hedgehogs && night(6, 10, 4).hedgehogs > noon(6, 10).hedgehogs);
         assert!(noon(7, 10).bats == 0.0 && air(d(2027, 7, 10), 19).bats == 0.0 && air(d(2027, 1, 10), 23).bats == 0.0 && air(d(2027, 11, 20), 22).bats == 0.0);
         // snow: on Christmas Eve always; in a winter about every second day; never in July
         assert!(noon(12, 24).snow.falling > 0.0 && noon(12, 24).snow.lies);

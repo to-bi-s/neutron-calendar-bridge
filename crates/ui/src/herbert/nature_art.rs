@@ -343,6 +343,40 @@ pub fn squirrel(sitting: bool, taken: Option<Windfall>) -> String {
     }
 }
 
+/// How the hedgehog is at the moment.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Hedgehog {
+    /// Trotting along, its short legs going.
+    Trotting,
+    /// Caught: rolled up into a ball of spines, the tip of its nose just showing.
+    Rolled,
+    /// With a walnut in its mouth.
+    WithNut,
+}
+
+/// The hedgehog, standing on (0, 0) and looking to the left.
+pub fn hedgehog(how: Hedgehog) -> String {
+    if how == Hedgehog::Rolled {
+        let spikes = (0..14u32).fold(String::new(), |mut all, index| {
+            let turn = f64::from(index) * 360.0 / 14.0;
+            let _ = write!(all, r#"<path class="hn-hedgehog-spike" transform="rotate({turn:.0} 0 -6.4)" d="M0 -12.6 v-2.6"/>"#);
+            all
+        });
+        return format!(
+            r#"<g class="hn-hedgehog hn-hedgehog-rolled">{spikes}<circle class="hn-hedgehog-spines" cy="-6.4" r="6.6"/><path class="hn-hedgehog-quill" d="M-3.6 -9 l-1 -1.8 M0 -10 v-2 M3.6 -9 l1 -1.8 M-5 -5.6 l-2 -0.6 M5 -5.6 l2 -0.6 M-2.4 -3.4 l-1 1.6 M2.4 -3.4 l1 1.6 M0 -6.6 v-1.6"/><ellipse class="hn-hedgehog-face" cx="-4.4" cy="-2.6" rx="2" ry="1.3"/><circle class="hn-coal" cx="-6" cy="-2.4" r="0.7"/></g>"#
+        );
+    }
+    let legs = if how == Hedgehog::Trotting {
+        r#"<path class="hn-squirrel-leg hn-squirrel-leg-a" d="M-4.6 -1.2 l-1 1.6 M4 -1.2 l1 1.6"/><path class="hn-squirrel-leg hn-squirrel-leg-b" d="M-2 -1.2 l0.8 1.6 M6.4 -1.2 l-0.8 1.6"/>"#
+    } else {
+        r#"<path class="hn-hedgehog-leg" d="M-4.6 -1.2 l-0.6 1.6 M-2 -1.2 l0.4 1.6 M4 -1.2 l0.4 1.6 M6.4 -1.2 l0.6 1.6"/>"#
+    };
+    let nut = if how == Hedgehog::WithNut { format!(r#"<g transform="translate(-14 -1.4) scale(0.72)">{}</g>"#, windfall(Windfall::Walnut)) } else { String::new() };
+    format!(
+        r#"<g class="hn-hedgehog">{legs}<path class="hn-hedgehog-spike" d="M-5.6 -7 l-1.8 -2.2 M-2.8 -9 l-0.8 -2.6 M0.6 -9.8 l0.2 -2.8 M4 -9.2 l1.2 -2.4 M6.8 -7.2 l2 -1.8 M8.4 -4.2 l2.4 -0.8 M8.6 -1.6 l2.2 0.6"/><path class="hn-hedgehog-spines" d="M-6.8 -0.8 C-8 -6.4 -3.2 -10 2 -9.6 C7 -9.2 9.6 -5.2 8.8 -0.8 Z"/><path class="hn-hedgehog-quill" d="M-3.4 -6.4 l-1 -1.6 M-0.4 -7.6 l-0.4 -1.8 M2.8 -7.4 l0.6 -1.8 M5.6 -5.8 l1.4 -1.2 M-1.6 -4.2 l-1 -1.4 M2 -4.8 l0.2 -1.8 M5.2 -3 l1.6 -0.8 M-4.4 -3 l-1.4 -1"/><path class="hn-hedgehog-face" d="M-5.4 -0.8 C-8.4 -1 -11.4 -1.4 -13 -1.8 C-12.2 -4.6 -9.2 -6.4 -5.8 -5.8 C-4.6 -4.2 -4.6 -2.2 -5.4 -0.8 Z"/><ellipse class="hn-hedgehog-face" cx="-6.2" cy="-6" rx="1.3" ry="1.5"/><circle class="hn-coal" cx="-13" cy="-2" r="0.85"/><circle class="hn-coal" cx="-9.2" cy="-3.8" r="0.65"/>{nut}</g>"#
+    )
+}
+
 /// Somebody running along the ground from one x to another (drawn looking left; turned round when running right).
 pub fn runner(inner: &str, from: f64, to: f64, seconds: f64) -> String {
     let facing = if to > from { -1 } else { 1 };
@@ -842,7 +876,7 @@ pub fn side_place(plant: Plant) -> (f64, u8) {
         Plant::Phacelia => (-54.0, 0),
         Plant::Zucchini => (-59.0, 2),
         Plant::Raspberry => (-63.0, 0),
-        Plant::Nasturtium => (-71.0, 0),
+        Plant::Nasturtium => (-78.0, 0),
         Plant::Thyme => (231.0, 1),
         Plant::Dill => (238.0, 0),
         Plant::Chives => (243.0, 1),
@@ -1213,7 +1247,8 @@ pub fn escape(scene: &Scene) -> (String, String) {
 /// A layer for what has left the card (`which`: "vine" or "nasturtium"): a point at one of the card's corners
 /// (nature.css puts it there), one unit of his frame to the unit, and nothing cut off.
 pub fn escape_layer(which: &str, inner: &str) -> String {
-    format!(r#"<svg class="herbert-escape herbert-escape-{which}" viewBox="0 0 0.9132 0.9132" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">{inner}</svg>"#)
+    // (the layers show his 200 by 241.5 units in his 219 by 250 pixels: 1.0352 pixels to the unit)
+    format!(r#"<svg class="herbert-escape herbert-escape-{which}" viewBox="0 0 0.966 0.966" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">{inner}</svg>"#)
 }
 
 /// Where his two piles lie (almanac.rs: `stock`): one at the very left of his card, beyond his frame, at the foot of
@@ -2128,7 +2163,7 @@ pub(super) mod tests {
         for kind in [Butterfly::Brimstone, Butterfly::Tortoiseshell, Butterfly::Peacock, Butterfly::OrangeTip, Butterfly::White, Butterfly::Blue, Butterfly::Swallowtail, Butterfly::PaintedLady, Butterfly::Admiral] {
             sound(&butterfly(kind));
         }
-        for piece in [bee(false), bee(true), firefly(), cranes(), bat(), flake(0), flake(1), flake(2), leaf(0), leaf(1), leaf(2), snow_behind(), snow_in_front(), snowman(), leaves_on_the_ground(), egg(0), egg(1), egg(2), bunny_ears().to_string(), held_things().to_string(), ladybird(), acorn(), seed(), squirrel(true, Some(Windfall::Acorn)), squirrel(false, Some(Windfall::Apple)), squirrel(false, None), runner(&squirrel(false, None), 260.0, 40.0, 3.0), vine(2), vase(&[Plant::Tulip, Plant::Narcissus]), vase(&[]), harvest_crate(&[Plant::Tomato, Plant::Carrot]), harvest_crate(&[]), vine_escape(1), vine_escape(0), nasturtium_escape(), walnut_tree(&WalnutTree { leafing: Leafing::Bare, nuts: 0, ripe: false }), walnut_tree(&WalnutTree { leafing: Leafing::Catkins, nuts: 0, ripe: false }), walnut_tree(&WalnutTree { leafing: Leafing::Green, nuts: 8, ripe: false }), walnut_tree(&WalnutTree { leafing: Leafing::Autumn, nuts: 3, ripe: true }), watering_can().to_string(), pile(&almanac::stock(almanac::Date::new(2027, 11, 20)).0, &LEFT_PLACES), pile(&almanac::stock(almanac::Date::new(2027, 9, 25)).1, &RIGHT_PLACES), shooting_star(100.0, -30.0, 30.0), windfall(Windfall::Apple), windfall(Windfall::Plum), windfall(Windfall::Hazelnut), windfall(Windfall::Walnut), windfall(Windfall::Chestnut), branch(Plant::Apples, false, 8), swallow(), stork(), drop(40.0, 1.0), calavera(), serape().to_string(), visiting_bees()] {
+        for piece in [bee(false), bee(true), firefly(), cranes(), bat(), flake(0), flake(1), flake(2), leaf(0), leaf(1), leaf(2), snow_behind(), snow_in_front(), snowman(), leaves_on_the_ground(), egg(0), egg(1), egg(2), bunny_ears().to_string(), held_things().to_string(), ladybird(), acorn(), seed(), squirrel(true, Some(Windfall::Acorn)), squirrel(false, Some(Windfall::Apple)), squirrel(false, None), runner(&squirrel(false, None), 260.0, 40.0, 3.0), vine(2), vase(&[Plant::Tulip, Plant::Narcissus]), vase(&[]), harvest_crate(&[Plant::Tomato, Plant::Carrot]), harvest_crate(&[]), vine_escape(1), vine_escape(0), nasturtium_escape(), hedgehog(Hedgehog::Trotting), hedgehog(Hedgehog::Rolled), hedgehog(Hedgehog::WithNut), walnut_tree(&WalnutTree { leafing: Leafing::Bare, nuts: 0, ripe: false }), walnut_tree(&WalnutTree { leafing: Leafing::Catkins, nuts: 0, ripe: false }), walnut_tree(&WalnutTree { leafing: Leafing::Green, nuts: 8, ripe: false }), walnut_tree(&WalnutTree { leafing: Leafing::Autumn, nuts: 3, ripe: true }), watering_can().to_string(), pile(&almanac::stock(almanac::Date::new(2027, 11, 20)).0, &LEFT_PLACES), pile(&almanac::stock(almanac::Date::new(2027, 9, 25)).1, &RIGHT_PLACES), shooting_star(100.0, -30.0, 30.0), windfall(Windfall::Apple), windfall(Windfall::Plum), windfall(Windfall::Hazelnut), windfall(Windfall::Walnut), windfall(Windfall::Chestnut), branch(Plant::Apples, false, 8), swallow(), stork(), drop(40.0, 1.0), calavera(), serape().to_string(), visiting_bees()] {
             sound(&piece);
         }
         for one in ALL_SYMBOLS {
@@ -2462,6 +2497,9 @@ mod gallery {
         for (name, inner, scale) in [("bee", bee(false), 5.0), ("queen", bee(true), 5.0), ("bat", bat(), 3.0), ("cranes", cranes(), 2.0), ("firefly", firefly(), 4.0), ("flakes", flake(0) + &at(10.0, 0.0, &flake(1)) + &at(-10.0, 0.0, &flake(2)), 3.0), ("leaves", leaf(0) + &at(14.0, 0.0, &leaf(1)) + &at(-14.0, 0.0, &leaf(2)), 2.4), ("eggs", (0..6).map(|index| at(f64::from(index) * 11.0 - 27.0, 6.0, &egg(index))).collect::<String>(), 1.6), ("snowman", at(0.0, 14.0, &snowman()), 2.2), ("swallow", swallow(), 3.4), ("stork", stork(), 2.6), ("ladybird", ladybird(), 8.0), ("acorn", at(0.0, 3.0, &acorn()), 6.0), ("seed", seed(), 6.0), ("squirrel sits", at(-4.0, 10.0, &squirrel(true, Some(Windfall::Acorn))), 3.0), ("squirrel runs", at(-4.0, 6.0, &squirrel(false, Some(Windfall::Apple))), 3.0),
             ("windfall", [Windfall::Plum, Windfall::Apple, Windfall::Hazelnut, Windfall::Acorn, Windfall::Walnut, Windfall::Chestnut].iter().enumerate().map(|(index, kind)| at(f64::from(index as u32) * 8.0 - 20.0, 4.0, &windfall(*kind))).collect::<String>(), 2.6)] {
             page += &piece(name, inner, 55.0, 50.0, scale);
+        }
+        for (name, how) in [("hedgehog", Hedgehog::Trotting), ("hedgehog, caught", Hedgehog::Rolled), ("hedgehog with its nut", Hedgehog::WithNut)] {
+            page += &piece(name, hedgehog(how), 60.0, 62.0, 3.4);
         }
         page += "</div><h2>The night sky (Germany at 23:00 through the year, then Sydney)</h2><div class=\"row\">";
         for month in [1, 3, 5, 7, 9, 11] {

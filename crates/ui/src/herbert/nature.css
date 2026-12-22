@@ -223,7 +223,7 @@ g:nth-of-type(3n) > .hn-plant { animation-duration: 4.6s; animation-delay: -1.2s
     .herbert-nature-home .herbert > svg.herbert-escape-nasturtium { top: auto; bottom: 0; right: auto; left: calc((100% - 100cqw) / 2); }
 }
 .herbert.is-hidden > svg.herbert-escape { opacity: 0; }
-.herbert.is-compact > svg.herbert-escape { transform: scale(0.567); transform-origin: 100% 0; }
+.herbert.is-compact > svg.herbert-escape { transform: scale(0.6); transform-origin: 100% 0; }
 .herbert.is-compact > svg.herbert-escape-nasturtium { transform-origin: 0 100%; }
 .herbert-escape [data-tell] { pointer-events: auto; cursor: pointer; }
 .herbert.sky-dark .herbert-escape { filter: brightness(0.72) saturate(0.8); }
@@ -248,6 +248,15 @@ g:nth-of-type(3n) > .hn-plant { animation-duration: 4.6s; animation-delay: -1.2s
 .hn-nibble { animation: hn-nibble 380ms ease-in-out infinite alternate; }
 @keyframes hn-nibble { from { transform: translateY(0); } to { transform: translateY(-0.7px) rotate(-6deg); } }
 .hn-squirrel-tail { transform-box: fill-box; transform-origin: 10% 100%; animation: hn-sway 2.6s ease-in-out infinite alternate; }
+.hn-hedgehog-spines { fill: #7a5a3c; stroke: #4e3520; stroke-width: 0.4; stroke-linejoin: round; }
+.hn-hedgehog-spike { fill: none; stroke: #4e3520; stroke-width: 0.9; stroke-linecap: round; }
+.hn-hedgehog-quill { fill: none; stroke: #c9a57a; stroke-width: 0.55; stroke-linecap: round; }
+.hn-hedgehog-face { fill: #ecd3aa; stroke: #b08a5a; stroke-width: 0.3; }
+.hn-hedgehog-leg { fill: none; stroke: #7a3414; stroke-width: 1.3; stroke-linecap: round; }
+/* (caught, it lies still but for a tremble) */
+.hn-hedgehog-rolled { animation: hn-tremble 240ms ease-in-out infinite alternate; }
+@keyframes hn-tremble { from { transform: translateX(-0.35px); } to { transform: translateX(0.35px); } }
+.herbert.sky-dark .hn-hedgehog { filter: brightness(0.8); }
 .hn-run { animation: hn-run var(--dur, 3s) linear forwards; }
 @keyframes hn-run { from { transform: translate(var(--from, 270px), 163px); } to { transform: translate(var(--to, 40px), 163px); } }
 .hn-hop { animation: hn-hop 260ms ease-in-out infinite alternate; }

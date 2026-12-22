@@ -23,7 +23,7 @@ use super::{
     Inner, Interval, ReactOptions,
     almanac::{self, Air, Butterfly, Date, Garden, Head, Occasion, Plant, Stage, Windfall},
     between,
-    nature_art::{self as art, Flight, Scene},
+    nature_art::{self as art, Flight, Hedgehog, Scene},
     sky,
 };
 use super::web::{document, js_get, now, store, stored};
@@ -62,6 +62,8 @@ pub(super) struct Nature {
     heaven: Cell<Option<sky::Heaven>>,
     /// A nut lies on the ground, or the squirrel is on its errand or still chewing: no second nut until then.
     squirrel_busy: Cell<bool>,
+    /// The hedgehog that is on his card just now, if one is.
+    hedgehog: RefCell<Option<Hog>>,
     last_remark: Cell<f64>,
     last_watch: Cell<f64>,
     /// Where the last press on his card was, in the page: he looks there when he tells about what lies there.
@@ -145,6 +147,7 @@ pub(super) fn attach(inner: &Rc<Inner>) {
         dark: Cell::new(false),
         heaven: Cell::new(None),
         squirrel_busy: Cell::new(false),
+        hedgehog: RefCell::new(None),
         last_remark: Cell::new(now() - BETWEEN_REMARKS + 90_000.0), // (the first one a minute and a half after he appears)
         last_watch: Cell::new(0.0),
         pressed: Cell::new((0.0, 0.0)),
@@ -539,6 +542,9 @@ fn breathe(inner: &Rc<Inner>) {
             drop_windfall(inner, &nature, *kind);
         }
     }
+    if chance(air.hedgehogs) && nature.hedgehog.borrow().is_none() {
+        trot_hedgehog(inner, &nature);
+    }
     // A shooting star: very rarely on any dark, dry night (one in three hours or so), and about one a minute in the
     // nights of the Perseids and the Geminids. It crosses the sky above him, and if he has the leisure he makes a wish.
     if nature.dark.get() && air.rain == 0.0 && chance(if air.shooting_stars { 1.0 } else { 1.0 / 200.0 }) {
@@ -633,6 +639,10 @@ pub(super) fn under(inner: &Rc<Inner>, event: &web_sys::Event) -> Option<Under> 
 /// before any comes again. Asked about the sun, he reads the time off it.
 pub(super) fn tell(inner: &Rc<Inner>, thing: &str) {
     let Some(nature) = with(inner) else { return };
+    // (a hedgehog on its way is caught, not told about; once caught, he tells about it like about anything)
+    if thing == "hedgehog" && catch_hedgehog(inner, &nature) {
+        return;
+    }
     let vars = if thing == "sun" { vec![("n".to_string(), clock())] } else { Vec::new() };
     let text = inner.line(&format!("tell.{thing}"), &vars);
     if text.is_empty() {
@@ -653,6 +663,104 @@ fn clock() -> String {
 }
 
 /// Puts something into the front layer and gives it back, to take it away later.
+/// The hedgehog on his card: its drawing, and its way (from where to where, since when, in how many seconds), by
+/// which it is known where it is when somebody catches it.
+struct Hog {
+    piece: Element,
+    way: (f64, f64),
+    since: f64,
+    seconds: f64,
+    caught: bool,
+}
+
+/// How fast the hedgehog trots, in his frame's units a second; and where it is off his card on either side, however
+/// wide the side panel is.
+const HEDGEHOG_PACE: f64 = 20.0;
+const OFF_THE_CARD: (f64, f64) = (-104.0, 304.0);
+
+/// A hedgehog trots across his card, from one side to the other, and is gone, unless somebody catches it.
+fn trot_hedgehog(inner: &Rc<Inner>, nature: &Rc<Nature>) {
+    let way = if js_sys::Math::random() < 0.5 { OFF_THE_CARD } else { (OFF_THE_CARD.1, OFF_THE_CARD.0) };
+    let seconds = (way.1 - way.0).abs() / HEDGEHOG_PACE;
+    let Some(piece) = put(nature, &art::runner(&art::telling("hedgehog", 7.0, &art::hedgehog(Hedgehog::Trotting)), way.0, way.1, seconds)) else { return };
+    let since = now();
+    *nature.hedgehog.borrow_mut() = Some(Hog { piece, way, since, seconds, caught: false });
+    inner.later(seconds * 1000.0 + 300.0, move |herbert| {
+        let Some(nature) = with(herbert) else { return };
+        // (still the same one, and nobody caught it: it has left)
+        let left = nature.hedgehog.borrow().as_ref().is_some_and(|hog| hog.since == since && !hog.caught);
+        if left && let Some(hog) = nature.hedgehog.borrow_mut().take() {
+            hog.piece.remove();
+        }
+    });
+}
+
+/// Somebody caught the hedgehog (a click on it while it trots): it rolls up where it is. He offers it a nut, which
+/// he puts down at his side; it uncurls, fetches the nut, stands a moment with it, and runs off to the right, to the
+/// walnut tree. Says whether there was one to catch.
+fn catch_hedgehog(inner: &Rc<Inner>, nature: &Rc<Nature>) -> bool {
+    let caught = {
+        let mut hedgehog = nature.hedgehog.borrow_mut();
+        let Some(hog) = hedgehog.as_mut().filter(|hog| !hog.caught) else { return false };
+        hog.caught = true;
+        // Where it is: read off the page (its drawing against the layer it runs in, whose 241.5 units are the
+        // card's height), since a window that was hidden for a while has not moved it on as the clock says. Only
+        // where that cannot be read, by the clock.
+        let by_the_clock = hog.way.0 + (hog.way.1 - hog.way.0) * ((now() - hog.since) / (hog.seconds * 1000.0)).clamp(0.0, 1.0);
+        let on_the_page = nature.front_moving.closest("svg").ok().flatten().and_then(|layer| {
+            let (its, all) = (hog.piece.get_bounding_client_rect(), layer.get_bounding_client_rect());
+            let unit = all.height() / (170.0 - art::SKY_TOP);
+            (unit > 0.0 && its.width() > 0.0).then(|| 100.0 + (its.x() + its.width() / 2.0 - all.x() - all.width() / 2.0) / unit)
+        });
+        hog.piece.remove();
+        on_the_page.unwrap_or(by_the_clock)
+    };
+    let ground = art::GROUND + 1.0;
+    let drawn = |how: Hedgehog| art::telling("hedgehog", 7.0, &art::hedgehog(how));
+    let rolled = put(nature, &art::placed(caught, ground, &drawn(Hedgehog::Rolled)));
+    inner.react("hedgehog", ReactOptions::default());
+    inner.look_at_svg(caught.clamp(4.0, 196.0), 156.0, 5000.0);
+    // (the nut lies at the side of him the hedgehog is on; it stops just before it, its nose at the nut)
+    let nut_at = if caught < 100.0 { 58.0 } else { 150.0 };
+    let stop = if caught < nut_at { nut_at - 15.0 } else { nut_at + 15.0 };
+    let to_the_nut = ((stop - caught).abs() / 30.0).max(0.4);
+    inner.later(1500.0, move |herbert| {
+        let Some(nature) = with(herbert) else { return };
+        let nut = put(&nature, &art::placed(nut_at, art::GROUND + 2.0, &art::windfall(Windfall::Walnut)));
+        herbert.later(1300.0, move |herbert| {
+            let Some(nature) = with(herbert) else { return };
+            if let Some(rolled) = &rolled {
+                rolled.remove();
+            }
+            let coming = put(&nature, &art::runner(&drawn(Hedgehog::Trotting), caught, stop, to_the_nut));
+            herbert.look_at_svg(nut_at, 158.0, 3000.0);
+            herbert.later(to_the_nut * 1000.0 + 150.0, move |herbert| {
+                let Some(nature) = with(herbert) else { return };
+                for gone in [&coming, &nut].into_iter().flatten() {
+                    gone.remove();
+                }
+                // (it has the nut, and turns to the right, where the walnut tree is)
+                let happy = put(&nature, &art::placed(stop, ground, &format!(r#"<g class="hn-hop"><g transform="scale(-1 1)">{}</g></g>"#, drawn(Hedgehog::WithNut))));
+                herbert.later(1100.0, move |herbert| {
+                    let Some(nature) = with(herbert) else { return };
+                    if let Some(happy) = &happy {
+                        happy.remove();
+                    }
+                    let home = (OFF_THE_CARD.1 - stop) / (HEDGEHOG_PACE * 1.7);
+                    release(herbert, &nature.front_moving, &art::runner(&drawn(Hedgehog::WithNut), stop, OFF_THE_CARD.1, home), home, false);
+                    herbert.look_at_svg(196.0, 156.0, 2500.0);
+                    herbert.later(home * 1000.0, |herbert| {
+                        if let Some(nature) = with(herbert) {
+                            nature.hedgehog.borrow_mut().take();
+                        }
+                    });
+                });
+            });
+        });
+    });
+    true
+}
+
 fn put(nature: &Nature, markup: &str) -> Option<Element> {
     let _ = nature.front_moving.insert_adjacent_html("beforeend", markup);
     nature.front_moving.last_element_child()

@@ -170,6 +170,8 @@ pub static REACTIONS: &[Reaction] = &[
     Reaction::new("stork", "curious"),
     Reaction::new("ladybird", "curious").gaze(40.0, 150.0),
     Reaction::new("squirrel", "curious").prop("mark"),
+    // (a hedgehog was caught: he offers it a nut; nature.rs runs the rest)
+    Reaction::new("hedgehog", "content").duration(6000.0),
     Reaction::new("windfall", "curious"),
     // (with the watering can at his hoof: nature_art.rs draws it, nature.css shows it for this prop)
     Reaction::new("tend", "content").prop("can").motion("sway").duration(9000.0).gaze(52.0, 150.0),
@@ -210,6 +212,6 @@ mod tests {
         for (name, _) in LIFE {
             assert!(name == "earTwitch" || name == "tailFlick" || reaction(name).is_some(), "{name}");
         }
-        assert_eq!(REACTIONS.len(), 69);
+        assert_eq!(REACTIONS.len(), 70);
     }
 }
