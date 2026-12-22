@@ -431,6 +431,13 @@ pub fn of(shapes: &[Shape], card: (f32, f32, f32, f32), glass_from: f32) -> Vec<
         if !in_eye {
             lens(&mut eye, &eye_moves, &mut things);
         }
+        // (an eyelid that lies over its eye: the eye is closed, and a closed eye has no lens over it)
+        if shape.names.is("lid") && eye.is_some_and(|(x, y, _, _)| {
+            let bounds = shape.path.bounds();
+            (bounds.x() + bounds.width() / 2.0 - x).abs() < 4.0 && (bounds.y() + bounds.height() / 2.0 - y).abs() < 4.0
+        }) {
+            eye = None;
+        }
         let moves: std::sync::Arc<[usize]> = if shape.motions.is_empty() { none.clone() } else { std::sync::Arc::from(shape.motions.clone()) };
         // (what it is cut to while it moves: the first cut that does not move with it)
         let cut = shape.cuts.iter().find(|(_, shared)| *shared < shape.motions.len()).map(|(outline, _)| {

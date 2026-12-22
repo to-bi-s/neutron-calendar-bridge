@@ -92,9 +92,16 @@ pub struct Card {
 /// Here the sheet does it, with a pause between two blinks (`--glass-every` is this module's own word).
 const BLINKING: &str = ".herbert .lid { animation: herbert-blink 180ms ease-in-out infinite; --glass-every: 4.6s; }";
 
+/// Where his glass drawing differs from the simple window's on purpose. His happy face: in the simple window he
+/// shuts his eyes and smiles; in glass, eyes that are shut look blind, so here they stay open and shine, their
+/// highlights larger (Tobi's choice of two, 2026-12-23: "Open, shining eyes").
+const IN_GLASS: &str = ".herbert.is-content .lid { transform: translateY(-21px); } .herbert.is-content .eye-happy { opacity: 0; } .herbert.is-content .glint { transform-box: fill-box; transform-origin: center; transform: scale(1.7); }";
+
 /// One drawing of a card as things to paint, under the words the card's root wears.
 fn part(moment: &Moment, classes: &str, drawing: &str) -> Result<Part, String> {
-    let (shapes, motions) = shapes::of_card(classes, &[drawing], &[HERBERT_CSS, NATURE_CSS, BLINKING])?;
+    // (NEUTRON_GLASS_CSS: more rules, for trying how something could look)
+    let tried = std::env::var("NEUTRON_GLASS_CSS").unwrap_or_default();
+    let (shapes, motions) = shapes::of_card(classes, &[drawing], &[HERBERT_CSS, NATURE_CSS, BLINKING, IN_GLASS, &tried])?;
     let width = moment.width as f32;
     Ok(Part { things: drops::of(&shapes, (100.0 - width / 2.0, TOP, width, HEIGHT), moment.glass_from), motions })
 }
@@ -551,6 +558,29 @@ mod moving {
         let elsewhere: usize = card.parts.iter().map(|part| part.things.iter().filter(|thing| moved(thing, &part.motions, 1.0).0 != moved(thing, &part.motions, 2.0).0).count()).sum();
         assert!(elsewhere > 200, "{elsewhere} things move");
         assert!(card.parts.iter().all(|part| part.things.iter().filter(|thing| thing.moves.is_empty()).all(|thing| moved(thing, &part.motions, 1.7) == (None, 1.0))));
+    }
+
+    /// His eyes: happy, they are open under their lenses and shine (in glass on purpose, see IN_GLASS), and he
+    /// goes on blinking; asleep, they are shut, with no lens over them and no blink to open them.
+    #[test]
+    fn happy_eyes_shine_and_sleeping_eyes_are_shut() {
+        let moment = Moment { date: (2027, 8, 8), hour: 11, place: (50.9, 10.0), ahead: 1.0, width: 223, glass_from: 4.8 };
+        let eyes = |mood: &str| {
+            let him = himself(&moment, mood).expect("him");
+            let lenses = him.things.iter().filter(|thing| matches!(thing.item, Item::Body { glass: Glassy::Clear, .. })).count();
+            let blinks = him.motions.iter().filter(|motion| motion.animation.every.is_some()).count();
+            // (how large his eyes' highlights are: the white dots at his eyes, 84 and 116 across, 68 down)
+            let shine: f32 = him.things.iter().filter_map(|thing| match thing.item {
+                Item::Dot { x, y, w, colour, .. } if colour.iter().all(|part| *part > 250.0) && (y - 68.0).abs() < 9.0 && ((x - 84.0).abs() < 9.0 || (x - 116.0).abs() < 9.0) && w < 8.0 => Some(w),
+                _ => None,
+            }).sum();
+            (lenses, blinks, shine)
+        };
+        let (resting, happy, asleep) = (eyes("is-idle"), eyes("is-reacting react-delivered is-content prop-envelope"), eyes("is-asleep"));
+        assert_eq!((resting.0, resting.1), (2, 2));
+        assert_eq!((happy.0, happy.1), (2, 2));
+        assert!(happy.2 > resting.2 * 1.4, "his highlights: {} resting, {} happy", resting.2, happy.2);
+        assert_eq!((asleep.0, asleep.1), (0, 0));
     }
 
     /// A reaction changes him: what his drawing wears for "poke" gives him another face than his resting one, and

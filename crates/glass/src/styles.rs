@@ -679,6 +679,11 @@ impl Sheet {
             return None;
         }
         let every = resolved.custom.get("--glass-every").and_then(|every| seconds(every));
+        // (a beat of this module's own, his blinking: only from where the animation itself begins. Eyelids that a mood
+        // has closed stay closed; a blink would open them for a moment.)
+        if every.is_some() && steps.first().and_then(|step| step.1).is_some_and(|first| first != rest) {
+            return None;
+        }
         Some(Animation { steps, lasts: lasts.filter(|lasts| *lasts > 0.0)?, delay: delay.unwrap_or(0.0), runs, there_and_back, pace, every, rest })
     }
 }
