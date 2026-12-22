@@ -774,7 +774,7 @@ pub static TEXTS: &[(&str, Entry)] = &[
         ("raspberry", One("Raspberry picking. Most of them make it into the crate.")),
         ("blackberry", One("Picking blackberries. Purple hooves are part of the job.")),
         ("zucchini", One("Zucchini harvest. Again! They go on the pile at the edge.")),
-        ("pumpkin", One("The pumpkins are in. One for each pile. Winter can come.")),
+        ("pumpkin", One("The pumpkins are in. Both on the pile. Winter can come.")),
         ("jerusalemArtichoke", One("Digging up Jerusalem artichokes. Knobbly, muddy, delicious.")),
     ])),
     ("sky", Group(&[

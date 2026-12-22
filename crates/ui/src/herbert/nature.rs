@@ -218,7 +218,7 @@ fn draw(inner: &Rc<Inner>, nature: &Nature, hour: u32, moment: f64) {
         raining: air.rain > 0.0,
         ladybirds: air.ladybirds,
         stock: almanac::winter_stock(today().0),
-        piles: almanac::stock(today().0),
+        pile: almanac::stock(today().0),
     };
     let (back, front) = art::layers(&scene);
     let out = art::escape(&scene);

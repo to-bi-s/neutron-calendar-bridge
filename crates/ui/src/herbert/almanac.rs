@@ -556,7 +556,7 @@ fn stage(plant: Plant, from: (u32, u32), to: (u32, u32), date: Date) -> Option<S
 }
 
 /// It is the time of his winter stock, from the end of the windfall (mid-November) to the end of February: he says
-/// so once, and keeps three nuts and a pine cone beside him. (What lies in his two piles, and from when: `stock`.)
+/// so once, and keeps three nuts and a pine cone beside him. (What lies in his pile, and from when: `stock`.)
 pub fn winter_stock(date: Date) -> bool {
     date.within((11, 16), (2, 29))
 }
@@ -642,17 +642,16 @@ pub enum Stored {
     Tuber,
 }
 
-/// A thing in one of his piles: what it is, the day it is put there, and the last day it lies there (month, day).
+/// A thing in his pile: what it is, the day it is put there, and the last day it lies there (month, day).
 pub type Kept = (Stored, (u32, u32), (u32, u32));
 
-/// His stock lies in two piles: one at the foot of his plum tree, at the far left of his card, and one at the far
-/// right (2.0.0, at Tobi's wish; before, one pile lay by the tree from mid-November to the end of February and did
-/// not change). What he harvests last goes there right after it is picked: each zucchini and each pumpkin on the day
-/// it leaves its plant, the apples when the branch is bare, the nuts when nothing falls any more. Then the piles
-/// shrink, thing by thing, through the autumn and the winter: he eats, and the squirrel has its share. What lies on
-/// top goes first. A thing's number in its list is its place in the pile (nature_art.rs: `LEFT_PLACES`,
-/// `RIGHT_PLACES`).
-pub const LEFT_PILE: [Kept; 14] = [
+/// His stock lies in one pile, at the foot of his plum tree at the far left of his card (2.0.0; for a while there
+/// was a second pile at the far right, until Tobi chose: "one, left side by the plum tree"). What he harvests last
+/// goes there right after it is picked: each zucchini, each tuber and each pumpkin on the day it leaves its plant,
+/// the apples when the branch is bare, the nuts when nothing falls any more. Then the pile shrinks, thing by thing,
+/// through the autumn and the winter: he eats, and the squirrel has its share. What lies on top goes first. A
+/// thing's number in the list is its place in the pile (nature_art.rs: `PLACES`).
+pub const PILE: [Kept; 21] = [
     (Stored::Pumpkin, (10, 25), (2, 26)),
     // (the nuts: four on the ground, three on them, two on those, one on top)
     (Stored::Walnut, (11, 16), (2, 20)),
@@ -669,33 +668,24 @@ pub const LEFT_PILE: [Kept; 14] = [
     (Stored::Hazelnut, (11, 16), (12, 19)),
     (Stored::Apple, (11, 1), (12, 12)),
     (Stored::Acorn, (11, 16), (12, 4)),
-];
-
-pub const RIGHT_PILE: [Kept; 13] = [
+    // (the other pumpkin, which leaves the vine first)
     (Stored::Pumpkin, (10, 21), (2, 10)),
-    // (the zucchini do not keep: they are eaten before the nuts come)
+    // (the zucchini do not keep: they lie where the nuts will lie, and are eaten before the nuts come)
     (Stored::Zucchini, (9, 11), (10, 20)),
     (Stored::Zucchini, (9, 16), (10, 12)),
     (Stored::Zucchini, (9, 20), (10, 4)),
-    (Stored::Walnut, (11, 16), (1, 28)),
-    (Stored::Hazelnut, (11, 16), (1, 18)),
-    (Stored::Chestnut, (11, 16), (1, 11)),
-    (Stored::Acorn, (11, 16), (12, 28)),
-    (Stored::Walnut, (11, 16), (12, 16)),
-    (Stored::Hazelnut, (11, 16), (11, 28)),
     // (the tubers of the Jerusalem artichoke, as they are dug up: two, and one on them)
     (Stored::Tuber, (10, 19), (2, 5)),
     (Stored::Tuber, (10, 22), (1, 21)),
     (Stored::Tuber, (10, 25), (12, 22)),
 ];
 
-/// What lies in a pile on a day: each thing with its place in the pile.
+/// What lies in the pile on a day: each thing with its place in it.
 pub type Pile = Vec<(Stored, usize)>;
 
-/// His two piles on a day: the one by the plum tree, and the one at the far right.
-pub fn stock(date: Date) -> (Pile, Pile) {
-    let lying = |pile: &[Kept]| pile.iter().enumerate().filter(|(_, (_, from, to))| date.within(*from, *to)).map(|(place, (what, _, _))| (*what, place)).collect();
-    (lying(&LEFT_PILE), lying(&RIGHT_PILE))
+/// His pile on a day.
+pub fn stock(date: Date) -> Pile {
+    PILE.iter().enumerate().filter(|(_, (_, from, to))| date.within(*from, *to)).map(|(place, (what, _, _))| (*what, place)).collect()
 }
 
 /// How his walnut tree stands in leaf.
@@ -1608,11 +1598,11 @@ mod tests {
         assert!(matches!(garden(d(2027, 7, 20)).plums, Some(Standing { plant: Plant::Plum, stage: Stage::Growing(_) })) && garden(d(2027, 9, 1)).plums.unwrap().bears() && garden(d(2027, 11, 1)).plums.is_none());
         assert!((0..366).all(|day| garden(d(2027, 1, 1).plus(day)).flowers.iter().all(|one| one.plant != Plant::Plum)));
         assert!(garden(d(2027, 9, 28)).crate_of.contains(&Plant::Plum));
-        // his two piles: empty in summer; the zucchini come to the right one as they are picked, a pumpkin to each
-        // pile as it leaves the vine; full in mid-November; then they shrink, and never grow, to the end of February
-        let lies = |date: Date| (stock(date).0.len(), stock(date).1.len());
-        assert_eq!((lies(d(2027, 7, 1)), lies(d(2027, 9, 10)), lies(d(2027, 9, 11)), lies(d(2027, 9, 20))), ((0, 0), (0, 0), (0, 1), (0, 3)));
-        assert_eq!((lies(d(2027, 10, 18)), lies(d(2027, 10, 20)), lies(d(2027, 10, 21)), lies(d(2027, 10, 25)), lies(d(2027, 11, 16))), ((0, 1), (0, 2), (0, 2), (1, 4), (14, 10)));
+        // his pile: empty in summer; the zucchini come as they are picked, the tubers as they are dug up, each pumpkin
+        // as it leaves the vine; full in mid-November; then it shrinks, and never grows, to the end of February
+        let lies = |date: Date| stock(date).len();
+        assert_eq!((lies(d(2027, 7, 1)), lies(d(2027, 9, 10)), lies(d(2027, 9, 11)), lies(d(2027, 9, 20))), (0, 0, 1, 3));
+        assert_eq!((lies(d(2027, 10, 18)), lies(d(2027, 10, 20)), lies(d(2027, 10, 21)), lies(d(2027, 10, 25)), lies(d(2027, 11, 16))), (1, 2, 2, 5, 18));
         // (and the tubers of the Jerusalem artichoke: three under the plant, then two, one, none)
         let in_the_soil = |date: Date| garden(date).sides.iter().find(|one| one.plant == Plant::JerusalemArtichoke).map(|one| 3 - (one.harvested() * 3.0).floor() as usize);
         assert_eq!((in_the_soil(d(2027, 10, 18)), in_the_soil(d(2027, 10, 19)), in_the_soil(d(2027, 10, 22)), in_the_soil(d(2027, 10, 25))), (Some(3), Some(2), Some(1), Some(0)));
@@ -1622,10 +1612,10 @@ mod tests {
         assert_eq!((walnut(1, 15).leafing, walnut(4, 25).leafing, walnut(7, 15).leafing, walnut(10, 20).leafing, walnut(11, 20).leafing), (Leafing::Bare, Leafing::Catkins, Leafing::Green, Leafing::Autumn, Leafing::Bare));
         assert_eq!((walnut(6, 1).nuts, walnut(7, 15).nuts, walnut(9, 19).nuts, walnut(10, 26).nuts), (0, 8, 8, 0));
         assert!(!walnut(8, 1).ripe && walnut(9, 25).ripe && walnut(10, 5).nuts < 8 && walnut(10, 5).nuts > 0);
-        assert!(stock(d(2027, 10, 21)).1.contains(&(Stored::Pumpkin, 0)) && stock(d(2028, 2, 26)).0 == [(Stored::Pumpkin, 0)] && lies(d(2028, 2, 27)) == (0, 0));
+        assert!(stock(d(2027, 10, 21)).contains(&(Stored::Pumpkin, 14)) && stock(d(2028, 2, 26)) == [(Stored::Pumpkin, 0)] && lies(d(2028, 2, 27)) == 0);
         for day in 0..105 {
             let (today, tomorrow) = (lies(d(2027, 11, 16).plus(day)), lies(d(2027, 11, 16).plus(day + 1)));
-            assert!(tomorrow.0 <= today.0 && tomorrow.1 <= today.1 && today.0 - tomorrow.0 + today.1 - tomorrow.1 <= 1, "one thing at a time: day {day}");
+            assert!(tomorrow <= today && today - tomorrow <= 1, "one thing at a time: day {day}");
         }
         // (a thing goes on the day its plant gives it up: the vine has two pumpkins, then one, then none)
         let on_the_vine = |date: Date| garden(date).sides.iter().find(|one| one.plant == Plant::Pumpkin).map(|one| 2 - (one.harvested() * 2.0).floor() as usize);

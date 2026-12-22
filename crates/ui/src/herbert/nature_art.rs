@@ -383,8 +383,8 @@ pub fn runner(inner: &str, from: f64, to: f64, seconds: f64) -> String {
     format!(r#"<g class="hn-run" style="--from:{from:.0}px;--to:{to:.0}px;--dur:{seconds:.2}s"><g class="hn-hop"><g transform="scale({facing} 1)">{inner}</g></g></g>"#)
 }
 
-/// Where the squirrel sits and chews: beyond his frame, where only a side panel pulled wide shows it, at the outer
-/// end of his right pile.
+/// Where the squirrel sits and chews: beyond his frame, where only a side panel pulled wide shows it, under his
+/// walnut tree.
 pub const SQUIRREL_SEAT: f64 = 262.0;
 
 fn forget_me_not() -> String {
@@ -469,7 +469,7 @@ pub fn popped(one: &Popped) -> String {
 }
 
 /// Where mushrooms come up (`almanac::MUSHROOM_PLACES` of them): to both sides of him and out into the beds, but not
-/// where his vase, his crate, his keepsakes or his piles are.
+/// where his vase, his crate, his keepsakes or his pile are.
 pub const MUSHROOM_SPOTS: [f64; 12] = [-48.0, -20.0, -5.0, 9.0, 25.0, 41.0, 170.0, 185.0, 200.0, 214.0, 262.0, 272.0];
 
 /// A cherry petal, around (0, 0).
@@ -1253,34 +1253,36 @@ pub fn escape_layer(which: &str, inner: &str) -> String {
     format!(r#"<svg class="herbert-escape herbert-escape-{which}" viewBox="0 0 0.966 0.966" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">{inner}</svg>"#)
 }
 
-/// Where his two piles lie (almanac.rs: `stock`): one at the very left of his card, beyond his frame, at the foot of
-/// his plum tree, and one at the far right. A narrow side panel shows neither; not everything has to be in view at
-/// once.
+/// Where his pile lies (almanac.rs: `stock`): at the very left of his card, beyond his frame, at the foot of his
+/// plum tree. A narrow side panel shows only its inner end; not everything has to be in view at once.
 pub const STOCK: f64 = -56.0;
-pub const STOCK_RIGHT: f64 = 236.0;
 
-/// The places in the pile by the tree, for `almanac::LEFT_PILE`: the pumpkin at its outer end, the nuts in a heap
-/// (four, three on them, two, one), and the apples at the foot of the tree, the third on the other two.
-pub const LEFT_PLACES: [(f64, f64); 14] = [
+/// The places in the pile, for `almanac::PILE`: the two pumpkins at its outer end, the nuts in a heap in front of
+/// the tree (four, three on them, two, one), the apples at the tree's other side, the third on the other two, and
+/// the tubers beyond them. The zucchini, which are gone before the nuts come, lie where the nuts will lie.
+pub const PLACES: [(f64, f64); 21] = [
     (-13.4, 0.4),
-    (-8.4, 0.0),
-    (-2.6, 0.0),
-    (3.0, 0.0),
-    (8.6, 0.0),
-    (-5.6, -4.4),
-    (0.2, -4.6),
-    (5.8, -4.4),
-    (15.6, 0.4),
-    (23.4, 0.4),
-    (-2.6, -9.2),
-    (3.0, -9.0),
-    (19.4, -6.6),
-    (0.2, -13.4),
+    (4.0, 0.0),
+    (9.8, 0.0),
+    (15.4, 0.0),
+    (21.0, 0.0),
+    (6.8, -4.4),
+    (12.6, -4.6),
+    (18.2, -4.4),
+    (28.0, 0.4),
+    (35.8, 0.4),
+    (9.8, -9.2),
+    (15.4, -9.0),
+    (31.8, -6.6),
+    (12.6, -13.4),
+    (-0.9, 0.4),
+    (8.0, 0.4),
+    (16.0, 0.4),
+    (12.0, -3.0),
+    (41.6, 0.4),
+    (47.2, 0.4),
+    (44.4, -3.0),
 ];
-
-/// The places in the right pile, for `almanac::RIGHT_PILE`: the pumpkin at its inner end, the zucchini where later
-/// the nuts lie (two, and one across them), then the nuts in a heap (three, two, one).
-pub const RIGHT_PLACES: [(f64, f64); 13] = [(-13.6, 0.4), (-1.0, 0.4), (7.0, 0.4), (3.0, -3.0), (-3.0, 0.0), (2.6, 0.0), (8.2, 0.0), (-0.2, -4.4), (5.4, -4.4), (2.6, -8.8), (14.6, 0.4), (21.0, 0.4), (17.8, -3.2)];
 
 /// A thing of his stock, lying on (0, 0).
 pub fn stored(what: Stored) -> String {
@@ -1296,8 +1298,8 @@ pub fn stored(what: Stored) -> String {
     }
 }
 
-/// One of his piles, lying around (0, 0): what is there on the day, each thing in its place. He tells about the pile
-/// when it is clicked, and about a pumpkin or a zucchini in it by itself.
+/// His pile, lying around (0, 0): what is there on the day, each thing in its place. He tells about the pile when it
+/// is clicked, and about a pumpkin, a zucchini or a tuber in it by itself.
 pub fn pile(things: &[(Stored, usize)], places: &[(f64, f64)]) -> String {
     let lying = things.iter().fold(String::new(), |all, (what, place)| {
         let (x, y) = places.get(*place).copied().unwrap_or_default();
@@ -1968,8 +1970,8 @@ pub struct Scene {
     pub ladybirds: bool,
     /// It is the time of his winter stock: he keeps three nuts and a pine cone beside him.
     pub stock: bool,
-    /// What lies in his two piles (almanac.rs: `stock`).
-    pub piles: (Pile, Pile),
+    /// What lies in his pile (almanac.rs: `stock`).
+    pub pile: Pile,
 }
 
 /// The two layers: what is behind him, and what is in front.
@@ -2054,10 +2056,8 @@ pub fn layers(scene: &Scene) -> (String, String) {
     for one in &scene.garden.mushrooms {
         front += &telling(one.kind.name(), 0.0, &at(MUSHROOM_SPOTS[one.place % MUSHROOM_SPOTS.len()], GROUND + 3.0, &popped(one)));
     }
-    for (things, x, places) in [(&scene.piles.0, STOCK, &LEFT_PLACES[..]), (&scene.piles.1, STOCK_RIGHT, &RIGHT_PLACES[..])] {
-        if !things.is_empty() {
-            front += &at(x, GROUND + 3.0, &pile(things, places));
-        }
+    if !scene.pile.is_empty() {
+        front += &at(STOCK, GROUND + 3.0, &pile(&scene.pile, &PLACES));
     }
     if scene.stock {
         // (for decoration he keeps three nuts and a pine cone beside him: the cone lies there from autumn, the
@@ -2185,7 +2185,7 @@ pub(super) mod tests {
         for kind in [Butterfly::Brimstone, Butterfly::Tortoiseshell, Butterfly::Peacock, Butterfly::OrangeTip, Butterfly::White, Butterfly::Blue, Butterfly::Swallowtail, Butterfly::PaintedLady, Butterfly::Admiral] {
             sound(&butterfly(kind));
         }
-        for piece in [bee(false), bee(true), firefly(), cranes(), bat(), flake(0), flake(1), flake(2), leaf(0), leaf(1), leaf(2), snow_behind(), snow_in_front(), snowman(), leaves_on_the_ground(), egg(0), egg(1), egg(2), bunny_ears().to_string(), held_things().to_string(), ladybird(), acorn(), seed(), squirrel(true, Some(Windfall::Acorn)), squirrel(false, Some(Windfall::Apple)), squirrel(false, None), runner(&squirrel(false, None), 260.0, 40.0, 3.0), vine(2), vase(&[Plant::Tulip, Plant::Narcissus]), vase(&[]), harvest_crate(&[Plant::Tomato, Plant::Carrot]), harvest_crate(&[]), vine_escape(1), vine_escape(0), nasturtium_escape(), hedgehog(Hedgehog::Trotting), hedgehog(Hedgehog::Rolled), hedgehog(Hedgehog::WithNut), walnut_tree(&WalnutTree { leafing: Leafing::Bare, nuts: 0, ripe: false }), walnut_tree(&WalnutTree { leafing: Leafing::Catkins, nuts: 0, ripe: false }), walnut_tree(&WalnutTree { leafing: Leafing::Green, nuts: 8, ripe: false }), walnut_tree(&WalnutTree { leafing: Leafing::Autumn, nuts: 3, ripe: true }), watering_can().to_string(), pile(&almanac::stock(almanac::Date::new(2027, 11, 20)).0, &LEFT_PLACES), pile(&almanac::stock(almanac::Date::new(2027, 9, 25)).1, &RIGHT_PLACES), shooting_star(100.0, -30.0, 30.0), windfall(Windfall::Apple), windfall(Windfall::Plum), windfall(Windfall::Hazelnut), windfall(Windfall::Walnut), windfall(Windfall::Chestnut), branch(Plant::Apples, false, 8), swallow(), stork(), drop(40.0, 1.0), calavera(), serape().to_string(), visiting_bees()] {
+        for piece in [bee(false), bee(true), firefly(), cranes(), bat(), flake(0), flake(1), flake(2), leaf(0), leaf(1), leaf(2), snow_behind(), snow_in_front(), snowman(), leaves_on_the_ground(), egg(0), egg(1), egg(2), bunny_ears().to_string(), held_things().to_string(), ladybird(), acorn(), seed(), squirrel(true, Some(Windfall::Acorn)), squirrel(false, Some(Windfall::Apple)), squirrel(false, None), runner(&squirrel(false, None), 260.0, 40.0, 3.0), vine(2), vase(&[Plant::Tulip, Plant::Narcissus]), vase(&[]), harvest_crate(&[Plant::Tomato, Plant::Carrot]), harvest_crate(&[]), vine_escape(1), vine_escape(0), nasturtium_escape(), hedgehog(Hedgehog::Trotting), hedgehog(Hedgehog::Rolled), hedgehog(Hedgehog::WithNut), walnut_tree(&WalnutTree { leafing: Leafing::Bare, nuts: 0, ripe: false }), walnut_tree(&WalnutTree { leafing: Leafing::Catkins, nuts: 0, ripe: false }), walnut_tree(&WalnutTree { leafing: Leafing::Green, nuts: 8, ripe: false }), walnut_tree(&WalnutTree { leafing: Leafing::Autumn, nuts: 3, ripe: true }), watering_can().to_string(), pile(&almanac::stock(almanac::Date::new(2027, 11, 20)), &PLACES), pile(&almanac::stock(almanac::Date::new(2027, 9, 25)), &PLACES), shooting_star(100.0, -30.0, 30.0), windfall(Windfall::Apple), windfall(Windfall::Plum), windfall(Windfall::Hazelnut), windfall(Windfall::Walnut), windfall(Windfall::Chestnut), branch(Plant::Apples, false, 8), swallow(), stork(), drop(40.0, 1.0), calavera(), serape().to_string(), visiting_bees()] {
             sound(&piece);
         }
         for one in ALL_SYMBOLS {
@@ -2259,7 +2259,7 @@ mod gallery {
             raining: air.rain > 0.0,
             ladybirds: air.ladybirds,
             stock: almanac::winter_stock(date),
-            piles: almanac::stock(date),
+            pile: almanac::stock(date),
         };
         let (back, mut front) = layers(&scene);
         front += fliers;
@@ -2275,8 +2275,8 @@ mod gallery {
         what.push(format!("walnut tree: {:?}{}", garden.walnut.leafing, if garden.walnut.nuts > 0 { format!(", {} nuts", garden.walnut.nuts) } else { String::new() }));
         if !garden.vase.is_empty() { what.push("a vase".into()) }
         if !garden.crate_of.is_empty() { what.push("a crate".into()) }
-        let piles = almanac::stock(date);
-        if !(piles.0.is_empty() && piles.1.is_empty()) { what.push(format!("his piles: {} by the tree, {} at the right", piles.0.len(), piles.1.len())) }
+        let pile = almanac::stock(date);
+        if !pile.is_empty() { what.push(format!("his pile: {} things", pile.len())) }
         what.extend(occasions.iter().map(|occasion| format!("★ {}", occasion.name)));
         if night { what.extend(crate::herbert::sky::names(days, place.0, place.1).iter().map(|name| format!("☆ {name}"))) }
         for (planet, stand) in crate::herbert::sky::PLANETS.iter().zip(heaven.planets) {
@@ -2460,7 +2460,7 @@ mod gallery {
                 [(3, 20), (4, 12), (5, 5), (5, 24), (6, 12), (7, 1), (7, 20), (8, 8), (8, 28), (9, 20), (10, 12), (11, 5)].iter().map(|(month, on)| wide(&day(d(2027, *month, *on), 12, "", ""))).collect(),
             ),
             (
-                "His two piles (side panel pulled to its widest): the zucchini come to the right one as they are picked, a pumpkin to each as it leaves the vine, apples and nuts in November; then both shrink, thing by thing, to the end of February",
+                "His pile by the plum tree (side panel pulled to its widest): the zucchini come as they are picked, the tubers and the two pumpkins in late October, apples and nuts in November; then it shrinks, thing by thing, to the end of February",
                 [(9, 8), (9, 12), (9, 21), (10, 10), (10, 22), (10, 27), (11, 3), (11, 17), (12, 10), (12, 30), (1, 20), (2, 5), (2, 22), (2, 27)].iter().map(|(month, on)| wide(&day(d(if *month < 3 { 2028 } else { 2027 }, *month, *on), 12, "", ""))).collect(),
             ),
             (
@@ -2492,7 +2492,7 @@ mod gallery {
                 // (a page of its own, twilight.html: sixty wide cards)
                 std::fs::create_dir_all(format!("{}/../../target/herbert-year", env!("CARGO_MANIFEST_DIR"))).unwrap();
                 std::fs::write(format!("{}/../../target/herbert-year/twilight.html", env!("CARGO_MANIFEST_DIR")), format!("{}{row}</body></html>", page_head)).unwrap();
-            } else if ["The beds at the sides", "His two piles", "Cherry blossom", "Mushrooms come up"].iter().any(|start| title.starts_with(start)) {
+            } else if ["The beds at the sides", "His pile by the plum tree", "Cherry blossom", "Mushrooms come up"].iter().any(|start| title.starts_with(start)) {
                 // (in the first page, and the two by themselves in sides.html)
                 sides += &row;
                 std::fs::write(format!("{}/../../target/herbert-year/sides.html", env!("CARGO_MANIFEST_DIR")), format!("{sides}</body></html>")).unwrap();
