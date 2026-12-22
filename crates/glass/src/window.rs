@@ -12,9 +12,10 @@ use serde_json::{Value as Json, json};
 use crate::link::{Heard, Link};
 use crate::texts::Texts;
 
-/// The side panel's width in points: as it comes, and how narrow and wide it can be dragged (the simple window's
-/// numbers: styles.css, --sidebar-default, --sidebar-min, --sidebar-max).
-const SIDE: f32 = 283.0;
+/// The side panel's width in points: as it comes, and how narrow and wide it can be dragged (the limits are the
+/// simple window's: styles.css, --sidebar-min, --sidebar-max). As it comes it is wider than the simple window's
+/// 283: the width Tobi dragged it to (2026-12-24), with the list of pages written a little larger to fill it.
+const SIDE: f32 = 292.0;
 const SIDE_LIMITS: (f32, f32) = (235.0, 420.0);
 /// The app's violet (styles.css: --primary), a little lighter where the window is dark.
 const VIOLET: u32 = 0x6d4aff;
@@ -238,7 +239,7 @@ impl Window {
         rows.push(row(Icon::Gear, self.t("Settings"), None, Some(Page::Settings), "settings", None));
         rows.push(row(Icon::Info, self.t("Info"), None, None, "info", None));
         for (index, one) in rows.iter().enumerate() {
-            let place = Rect::from_min_size(vec2(panel.min.x + 10.0, y), vec2(panel.width() - 20.0, if one.below.is_some() { 50.0 } else { 36.0 }));
+            let place = Rect::from_min_size(vec2(panel.min.x + 10.0, y), vec2(panel.width() - 20.0, if one.below.is_some() { 54.0 } else { 38.0 }));
             let here = one.page == Some(self.page);
             let touched = ui.interact(Id::new(("page", index)), place, Sense::Press);
             if touched.hovered {
@@ -248,12 +249,12 @@ impl Window {
                 ui.painter().fill(place, 10.0, Color::WHITE.alpha(if here { 0.15 } else { 0.08 }));
             }
             let ink = if here { Color::WHITE } else { white.alpha(if touched.hovered { 0.9 } else { 0.65 }) };
-            ui.painter().icon(vec2(place.min.x + 23.0, place.center().y), 17.0, one.icon, ink);
-            let (from, room) = (place.min.x + 42.0, place.width() - 42.0 - 12.0);
-            let label = fitted(ui, &one.label, &TextStyle::new(14.0).weight(if here { Weight::Semibold } else { Weight::Medium }), room);
+            ui.painter().icon(vec2(place.min.x + 23.0, place.center().y), 18.0, one.icon, ink);
+            let (from, room) = (place.min.x + 43.0, place.width() - 43.0 - 12.0);
+            let label = fitted(ui, &one.label, &TextStyle::new(15.0).weight(if here { Weight::Semibold } else { Weight::Medium }), room);
             match &one.below {
                 Some(below) => {
-                    let below = fitted(ui, below, &TextStyle::new(11.5), room);
+                    let below = fitted(ui, below, &TextStyle::new(12.5), room);
                     let top = place.center().y - (label.size.y + 1.0 + below.size.y) / 2.0;
                     ui.painter().text(vec2(from, top), &label, ink);
                     ui.painter().text(vec2(from, top + label.size.y + 1.0), &below, white.alpha(if here { 0.7 } else { 0.5 }));

@@ -93,6 +93,9 @@ pub struct Card {
 /// The ground of a dark sky, top and bottom: a night blue of its own.
 const NIGHT: (u32, u32) = (0x0b0a24, 0x191340);
 
+/// How strong the light is that he has round himself under a dark sky.
+const SHINE: f32 = 0.28;
+
 /// His blinking: in the simple window his code gives his eyelids the animation for a moment, every few seconds.
 /// Here the sheet does it, with a pause between two blinks (`--glass-every` is this module's own word).
 const BLINKING: &str = ".herbert .lid { animation: herbert-blink 180ms ease-in-out infinite; --glass-every: 4.6s; }";
@@ -118,7 +121,41 @@ fn still_of(moment: &Moment) -> nature_art::Still {
 /// What is behind and in front of him at a moment.
 fn garden(moment: &Moment) -> Result<(Part, Part), String> {
     let still = still_of(moment);
-    Ok((part(moment, &still.classes, &still.back)?, part(moment, &still.classes, &still.front)?))
+    let (mut back, mut front) = (part(moment, &still.classes, &still.back)?, part(moment, &still.classes, &still.front)?);
+    if back.night {
+        by_night(&mut back, &mut front);
+    }
+    Ok((back, front))
+}
+
+/// Under a dark sky he shines a little: he is a unicorn. In the simple window the night's dark tint lies over the
+/// whole card, him too, and his glass turns grey under it. Here the tint lies behind him: what stands in front of
+/// him takes it into its own colours, and behind him is a soft light of his own. (Tobi, 2026-12-24: "he should
+/// also shine a bit at night".)
+fn by_night(back: &mut Part, front: &mut Part) {
+    let mut tints: Vec<Thing> = Vec::new();
+    let mut rest: Vec<Thing> = Vec::new();
+    for thing in std::mem::take(&mut front.things) {
+        if matches!(thing.item, Item::Wash { .. }) { tints.push(thing) } else { rest.push(thing) }
+    }
+    for tint in &tints {
+        let Item::Wash { top, bottom, .. } = &tint.item else { continue };
+        let (dark, part) = ([0, 1, 2].map(|index| (top.0[index] + bottom.0[index]) / 2.0), (top.1 + bottom.1) / 2.0);
+        let tinted = |colour: &mut [f32; 3]| *colour = [0, 1, 2].map(|index| colour[index] + (dark[index] - colour[index]) * part);
+        for thing in &mut rest {
+            match &mut thing.item {
+                Item::Body { pieces, .. } => pieces.iter_mut().for_each(|piece| tinted(&mut piece.colour)),
+                Item::Halo { colour, .. } | Item::Line { colour, .. } | Item::Dot { colour, .. } => tinted(colour),
+                Item::Wash { .. } => {}
+            }
+        }
+    }
+    front.things = rest;
+    back.things.extend(tints);
+    let none: Arc<[usize]> = Arc::from(Vec::new());
+    for (y, w, h, alpha) in [(84.0, 96.0, 112.0, SHINE), (128.0, 84.0, 60.0, SHINE * 0.6)] {
+        back.things.push(Thing { item: Item::Halo { x: 100.0, y, w, h, colour: [226.0, 214.0, 255.0], alpha, soft: 20.0 }, moves: none.clone(), cut: None });
+    }
 }
 
 /// He himself at a moment. `mood`: the words his mind gives his drawing (his mood, a reaction's face, prop and
@@ -596,6 +633,38 @@ mod moving {
 
     /// A reaction changes him: what his drawing wears for "poke" gives him another face than his resting one, and
     /// his garden is not built anew for it.
+    #[test]
+    fn the_cards_words_do_not_make_all_of_him_a_light() {
+        // (after a sync the card wears "prop-sparkles": his sparkles are lights, his coat is not)
+        let moment = Moment { date: (2026, 12, 24), hour: 22, place: (50.9, 10.0), ahead: 1.0, width: 223, glass_from: 4.8 };
+        let synced = neutron_ui::herbert::reactions::reaction("synced").expect("a sync").classes().join(" ");
+        assert!(synced.contains("sparkles"), "{synced}");
+        let lit = |part: &Part| part.things.iter().filter(|thing| matches!(&thing.item, Item::Body { glass: Glassy::Lit, .. })).count();
+        let coat = |part: &Part| part.things.iter().filter(|thing| matches!(&thing.item, Item::Body { glass: Glassy::Milk, .. })).count();
+        let (resting, happy) = (himself(&moment, "is-idle").expect("him"), himself(&moment, &synced).expect("him, after a sync"));
+        assert!(coat(&resting) >= 3 && coat(&happy) >= 3, "his white coat stays porcelain: {} resting, {} after a sync", coat(&resting), coat(&happy));
+        assert!(lit(&happy) <= lit(&resting) + 6, "only his sparkles are new lights: {} resting, {} after a sync", lit(&resting), lit(&happy));
+    }
+
+    #[test]
+    fn under_a_dark_sky_the_tint_lies_behind_him_and_he_has_a_light() {
+        let washes = |part: &Part| part.things.iter().filter(|thing| matches!(thing.item, Item::Wash { .. })).count();
+        let night = Moment { date: (2026, 12, 24), hour: 22, place: (50.9, 10.0), ahead: 1.0, width: 223, glass_from: 4.8 };
+        let (back, front) = garden(&night).expect("a garden at night");
+        assert!(back.night);
+        assert_eq!(washes(&front), 0, "nothing dark is washed over him");
+        let tints: Vec<f32> = back.things.iter().filter_map(|thing| match &thing.item {
+            Item::Wash { top, .. } => Some(top.1),
+            _ => None,
+        }).collect();
+        assert!(tints.iter().any(|part| (0.02..0.5).contains(part)), "the night's tint is behind him: {tints:?}");
+        assert!(matches!(back.things.last().map(|thing| &thing.item), Some(Item::Halo { .. })), "and his own light is the last thing behind him");
+        // (by day nothing of this)
+        let day = Moment { hour: 12, ..night };
+        let (back, _) = garden(&day).expect("a garden by day");
+        assert!(!back.night && !matches!(back.things.last().map(|thing| &thing.item), Some(Item::Halo { alpha, .. }) if *alpha == SHINE * 0.6));
+    }
+
     #[test]
     fn a_reaction_shows_on_him() {
         let moment = Moment { date: (2027, 8, 8), hour: 11, place: (50.9, 10.0), ahead: 1.0, width: 223, glass_from: 4.8 };

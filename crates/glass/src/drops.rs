@@ -350,7 +350,9 @@ fn one_shape(mask: &[bool], width: usize, height: usize) -> Option<(Form, f32, f
 
 /// Which glass a shape is of.
 fn glass_of(names: &Names, colour: [f32; 3]) -> Glassy {
-    let all = names.chain.join(" ").to_lowercase();
+    // (its own names and those of what it stands in, but not the words the whole card wears: "prop-sparkles" on
+    // the card does not make all of him a light)
+    let all = names.chain.iter().filter(|one| one.split('.').next() != Some("herbert")).map(String::as_str).collect::<Vec<_>>().join(" ").to_lowercase();
     if LIT.iter().any(|word| all.contains(word)) {
         return Glassy::Lit;
     }
