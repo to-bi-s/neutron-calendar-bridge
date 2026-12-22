@@ -28,8 +28,9 @@ tiny-skia = "0.11"
 # (usvg reads the drawings' shapes; their styles are resolved before, in styles.rs)
 usvg = { version = "0.45", default-features = false }
 
-# (the app's icon in the Dock for the glass window, which is a program of its own)
+# (the app's icon in the Dock for the glass window, which is a program of its own; and its window without a title
+# bar of its own, the window's buttons standing in the side panel as in the simple window)
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
-objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSImage", "NSResponder"] }
-objc2-foundation = { version = "0.3", features = ["NSData"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSImage", "NSResponder", "NSView", "NSWindow", "NSButton", "NSControl"] }
+objc2-foundation = { version = "0.3", features = ["NSData", "NSGeometry"] }

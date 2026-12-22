@@ -81,11 +81,14 @@ pub struct Window {
     pub keep: Option<std::path::PathBuf>,
     /// The width the panel had when its edge was taken hold of, and where the pointer was.
     dragging: Option<(f32, f32)>,
+    /// The window has no title bar of its own (the Mac): its three buttons stand in the side panel's top, and
+    /// everything begins a little lower.
+    pub seamless: bool,
 }
 
 impl Window {
     pub fn new(link: Link) -> Window {
-        Window { link, state: Json::Null, texts: Texts::default(), page: Page::Overview, asked: HashMap::new(), started: false, system_dark: false, forced_dark: None, problem: None, herbert: crate::herbert::Herbert::default(), mind: crate::mind::Mind::default(), side: SIDE, keep: None, dragging: None }
+        Window { link, state: Json::Null, texts: Texts::default(), page: Page::Overview, asked: HashMap::new(), started: false, system_dark: false, forced_dark: None, problem: None, herbert: crate::herbert::Herbert::default(), mind: crate::mind::Mind::default(), side: SIDE, keep: None, dragging: None, seamless: false }
     }
 
     /// The window's own things are kept in this file: so far the side panel's width.
@@ -204,7 +207,8 @@ impl Window {
         let accounts: Vec<Json> = self.state["accounts"].as_array().cloned().unwrap_or_default();
         let white = Color::hex(0xf5f3ff);
         let (left, right) = (panel.min.x + 18.0, panel.max.x - 18.0);
-        let mut y = panel.min.y + 22.0;
+        // (in a window without a title bar the window's three buttons stand above the name, as in the simple window)
+        let mut y = panel.min.y + if self.seamless { 54.0 } else { 22.0 };
 
         // The app's name with its version, and the Pro Version's mark: beside the name where there is room.
         let name = ui.layout_text("NEUTRON CALENDAR BRIDGE", &TextStyle::new(11.0).weight(Weight::Bold));
@@ -711,14 +715,92 @@ fn dock_icon() {
     }
 }
 
+/// The window without a title bar of its own, as the simple window is on the Mac (crates/app/src/window.rs: the
+/// title bar lies over the page, the title is hidden, the three buttons stand at 19, 28 in the side panel). What is
+/// drawn reaches to the window's top edge; the strip the buttons stand in still moves the window.
+#[cfg(target_os = "macos")]
+mod seamless {
+    use objc2::rc::Retained;
+    use objc2_app_kit::{NSView, NSWindow, NSWindowButton, NSWindowStyleMask, NSWindowTitleVisibility};
+    use rust_glass::winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
+
+    /// Where the first button stands, from the window's left and top edge (the simple window's numbers).
+    const BUTTONS: (f64, f64) = (19.0, 28.0);
+
+    thread_local! {
+        /// The window, for placing its buttons again: the system puts them back whenever it lays the window out.
+        static WINDOW: std::cell::RefCell<Option<Retained<NSWindow>>> = const { std::cell::RefCell::new(None) };
+    }
+
+    /// True if the window is seamless now: then the side panel leaves room for the buttons.
+    pub fn made(window: &rust_glass::winit::window::Window) -> bool {
+        let Ok(handle) = window.window_handle() else { return false };
+        let RawWindowHandle::AppKit(handle) = handle.as_raw() else { return false };
+        #[allow(unsafe_code)]
+        // SAFETY: winit hands out the pointer to its own view, which lives as long as the window; this runs on the
+        // main thread, where the window was just made.
+        let view: &NSView = unsafe { handle.ns_view.cast::<NSView>().as_ref() };
+        let Some(native) = view.window() else { return false };
+        native.setStyleMask(native.styleMask() | NSWindowStyleMask::FullSizeContentView);
+        native.setTitlebarAppearsTransparent(true);
+        native.setTitleVisibility(NSWindowTitleVisibility::Hidden);
+        WINDOW.with(|window| *window.borrow_mut() = Some(native));
+        place_buttons();
+        true
+    }
+
+    /// Puts the three buttons where they belong, if they are not there. (Once a frame: cheap, and the system moves
+    /// them back to its own places on every resize.)
+    pub fn place_buttons() {
+        WINDOW.with(|window| {
+            let window = window.borrow();
+            let Some(window) = window.as_ref() else { return };
+            // (a window that fills the screen has its buttons in the system's own bar)
+            if window.styleMask().contains(NSWindowStyleMask::FullScreen) {
+                return;
+            }
+            let buttons = [NSWindowButton::CloseButton, NSWindowButton::MiniaturizeButton, NSWindowButton::ZoomButton].map(|which| window.standardWindowButton(which));
+            let [Some(close), Some(miniaturize), Some(zoom)] = buttons else { return };
+            #[allow(unsafe_code)]
+            // SAFETY: the buttons' view and the view it stands in belong to the window, which is alive.
+            let Some(bar) = (unsafe { close.superview().and_then(|inner| inner.superview()) }) else { return };
+            // The bar the buttons stand in is made as high as they need to stand lower.
+            let high = close.frame().size.height + BUTTONS.1;
+            let mut frame = bar.frame();
+            if (frame.size.height - high).abs() > 0.5 {
+                frame.size.height = high;
+                frame.origin.y = window.frame().size.height - high;
+                bar.setFrame(frame);
+            }
+            let step = miniaturize.frame().origin.x - close.frame().origin.x;
+            let step = if step > 4.0 { step } else { 20.0 };
+            for (index, button) in [close, miniaturize, zoom].iter().enumerate() {
+                let mut origin = button.frame().origin;
+                let x = BUTTONS.0 + index as f64 * step;
+                if (origin.x - x).abs() > 0.5 {
+                    origin.x = x;
+                    button.setFrameOrigin(origin);
+                }
+            }
+        });
+    }
+}
+
 impl App for Window {
     fn window_created(&mut self, window: &rust_glass::winit::window::Window) {
         self.system_dark = window.theme() == Some(rust_glass::winit::window::Theme::Dark);
         #[cfg(target_os = "macos")]
-        dock_icon();
+        {
+            dock_icon();
+            self.seamless = seamless::made(window);
+        }
     }
 
     fn update(&mut self, ctx: &mut Context, _: &FrameInfo) {
+        #[cfg(target_os = "macos")]
+        if self.seamless {
+            seamless::place_buttons();
+        }
         self.listen(ctx);
         let dark = self.dark();
         ctx.theme.dark = dark;
@@ -741,7 +823,7 @@ impl App for Window {
         let main = Rect { min: vec2(side.max.x + 24.0, 0.0), max: vec2(screen.max.x - 24.0, screen.max.y) };
         let page = self.page;
         region(ctx, "page", main, |ui| {
-            ScrollArea::new().insets(18.0, 24.0).content_width(main.width().min(720.0)).show(ui, |ui| match page {
+            ScrollArea::new().insets(if self.seamless { 44.0 } else { 18.0 }, 24.0).content_width(main.width().min(720.0)).show(ui, |ui| match page {
                 Page::Overview => self.overview(ui),
                 Page::Settings => self.settings(ui),
             });
