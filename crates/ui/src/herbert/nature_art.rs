@@ -1176,16 +1176,18 @@ fn grape_bunch(x: f64, y: f64) -> String {
 /// It has gone a little wild (2.0.0, at Tobi's wish): a shoot climbs from the cane towards the top corner of his
 /// card, one hangs down, one reaches on past the cane's tip, and there are tendrils wherever one could take hold.
 /// What climbs out of the card altogether is `vine_escape`.
+///
+/// Its tip stays clear of his ear (2.0.0, at Tobi's wish: it had grown right into it): the cane ends at x 152 and
+/// its last shoot at 141, his ear reaching to about 135.
 pub fn vine(bunches: usize) -> String {
     let (leaf, bunch) = (vine_leaf, grape_bunch);
     format!(
-        r#"<g class="hn-vine"><path class="hn-vine-shoot" d="M252 -6.6 C257 -18 250 -28 258 -40 C263 -48 260 -58 268 -68 M222 -1 C218 8 224 16 219 26 C217 30 219 33 217 36 M146 24 C142 28 139 26 136 30 C134 33 131 31 130 34"/><path class="hn-wood hn-vine-wood hn-bough" d="M290 -12 C266 -9 236 -3 204 2"/><path class="hn-wood hn-vine-wood" d="M204 2 C190 4 178 6 166 12 C158 16 152 18 146 24"/><path class="hn-tendril" d="M172 9 c-2 4 2 6 0 9 c-1.6 2.4 1.6 3.6 0.4 6 M156 17 c-3 2 -1 5 -4 6 M232 -2 c-2 4 2 6 0 9 M254 -6 c-3 2 -1 5 -4 6 M274 -9 c2 3 -2 5 0 8 M198 3 c-3 4 2 7 -1 11 c-2 3 1 5 -1 8 M240 -4.4 c2 5 -3 7 0 11 M130 34 c-2 1.6 -3.6 -0.4 -2.6 -2 c0.8 -1.2 2.4 -0.4 1.8 0.8 M268 -68 c2 -3 5 -1 4 2 c-0.6 1.6 -2.6 1 -2.2 -0.6 M217 36 c-2 2 0.6 4 -1 6 M258 -40 c-4 0 -5 -4 -8 -3"/>{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}</g>"#,
+        r#"<g class="hn-vine"><path class="hn-vine-shoot" d="M252 -6.6 C257 -18 250 -28 258 -40 C263 -48 260 -58 268 -68 M222 -1 C218 8 224 16 219 26 C217 30 219 33 217 36 M152 20 C149 22.5 147 21.5 145 24.5 C143.6 26.5 142 25.5 141 28"/><path class="hn-wood hn-vine-wood hn-bough" d="M290 -12 C266 -9 236 -3 204 2"/><path class="hn-wood hn-vine-wood" d="M204 2 C190 4 178 6 166 12 C160 15 156 17 152 20"/><path class="hn-tendril" d="M172 9 c-2 4 2 6 0 9 c-1.6 2.4 1.6 3.6 0.4 6 M158 16 c-3 2 -1 5 -4 6 M232 -2 c-2 4 2 6 0 9 M254 -6 c-3 2 -1 5 -4 6 M274 -9 c2 3 -2 5 0 8 M198 3 c-3 4 2 7 -1 11 c-2 3 1 5 -1 8 M240 -4.4 c2 5 -3 7 0 11 M141 28 c-2 1.6 -3.6 -0.4 -2.6 -2 c0.8 -1.2 2.4 -0.4 1.8 0.8 M268 -68 c2 -3 5 -1 4 2 c-0.6 1.6 -2.6 1 -2.2 -0.6 M217 36 c-2 2 0.6 4 -1 6 M258 -40 c-4 0 -5 -4 -8 -3"/>{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}</g>"#,
         leaf(255.0, -20.0, -30.0, 0.6),
         leaf(257.0, -39.0, 25.0, 0.6),
         leaf(264.0, -57.0, -20.0, 0.55),
         leaf(221.0, 11.0, 30.0, 0.6),
         leaf(219.0, 26.0, -24.0, 0.5),
-        leaf(138.0, 28.0, 30.0, 0.45),
         leaf(212.0, 1.0, -8.0, 0.95),
         leaf(228.0, -2.0, 16.0, 1.0),
         leaf(246.0, -5.5, -12.0, 0.9),
@@ -1196,7 +1198,7 @@ pub fn vine(bunches: usize) -> String {
         leaf(190.0, 4.0, 10.0, 0.9),
         leaf(174.0, 8.0, -14.0, 1.0),
         leaf(158.0, 15.0, 24.0, 0.85),
-        leaf(148.0, 22.0, -30.0, 0.7),
+        leaf(148.0, 22.5, -30.0, 0.6),
         if bunches > 0 { bunch(182.0, 14.0) } else { String::new() },
         if bunches > 1 { bunch(164.0, 20.0) } else { String::new() }
     )
