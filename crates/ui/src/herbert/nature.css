@@ -99,7 +99,7 @@ g:nth-of-type(3n) > .hn-plant { animation-duration: 4.6s; animation-delay: -1.2s
 .hn-cherry-pair { transform-box: fill-box; transform-origin: 50% 0; animation: hn-sway 3.6s ease-in-out infinite alternate; }
 /* (it sways about where it comes from, 90 units beyond his frame; so far out the swing is smaller, and the tip
    moves as much as it did) */
-.hn-branch { animation: hn-bough 6s ease-in-out infinite alternate; transform-origin: -90px -13px; }
+.hn-branch { animation: hn-bough 6s ease-in-out infinite alternate; transform-origin: -90px -16px; }
 @keyframes hn-bough { from { transform: rotate(-0.4deg); } to { transform: rotate(0.6deg); } }
 
 .herbert.sky-dark .hn-plant, .herbert.sky-dark .hn-branch, .herbert.sky-dark .hn-lying { filter: brightness(0.72) saturate(0.8); }
@@ -118,7 +118,31 @@ g:nth-of-type(3n) > .hn-plant { animation-duration: 4.6s; animation-delay: -1.2s
 .hn-crawl { animation: hn-crawl 16s ease-in-out infinite alternate; }
 @keyframes hn-crawl { 0% { transform: translate(0, 0) rotate(8deg); } 45% { transform: translate(1.6px, -5px) rotate(18deg); } 55% { transform: translate(1.6px, -5px) rotate(-150deg); } 100% { transform: translate(-1px, 2px) rotate(-170deg); } }
 .hn-forget { fill: #7fc4ff; }
-.hn-forget-bud { fill: #ff9ec4; }
+/* (the beds at the sides: dill's rays and thread leaves, the nettle's strings, the canes and their berries, the
+   nasturtium's shields, the zucchini and the pumpkin) */
+.hn-ray { fill: none; stroke: #b7cf6a; stroke-width: 0.6; stroke-linecap: round; }
+.hn-thread { fill: none; stroke: #7fc070; stroke-width: 0.7; stroke-linecap: round; }
+.hn-catkin { fill: none; stroke: #cfe39a; stroke-width: 0.8; stroke-linecap: round; }
+.hn-berry-cane { fill: none; stroke: #8fae5a; stroke-width: 1.4; stroke-linecap: round; }
+.hn-berry-cane.hn-bramble { stroke: #9a6f84; }
+.hn-raspberry { fill: #f0457a; stroke: #b81f55; stroke-width: 0.35; }
+.hn-blackberry { fill: #3d2a6b; stroke: #9d88e6; stroke-width: 0.45; }
+.hn-berry-dots { fill: none; stroke: rgba(255, 255, 255, 0.6); stroke-width: 0.55; stroke-linecap: round; }
+.hn-shield { fill: #6fbf5f; }
+.hn-shield-vein, .hn-leaf-vein { fill: none; stroke: rgba(222, 244, 196, 0.6); stroke-width: 0.45; stroke-linecap: round; }
+.hn-climber { fill: none; stroke: #63b35c; stroke-width: 1.1; stroke-linecap: round; }
+.hn-climber.hn-runner { stroke-width: 1.7; }
+.hn-zucchini { fill: #3f9150; stroke: #26693a; stroke-width: 0.4; }
+.hn-zucchini-line { fill: none; stroke: #9fd08a; stroke-width: 0.45; stroke-linecap: round; }
+.hn-squash { fill: #ff9a3d; stroke: #c9601a; stroke-width: 0.5; }
+.hn-squash-rib { fill: none; stroke: #c9601a; stroke-width: 0.5; stroke-linecap: round; opacity: 0.75; }
+.hn-squash-stalk { fill: none; stroke: #6f8f3f; stroke-width: 1.4; stroke-linecap: round; }
+.hn-growing :is(.hn-ray, .hn-catkin, .hn-zucchini, .hn-zucchini-line), .hn-cut :is(.hn-ray, .hn-catkin, .hn-zucchini, .hn-zucchini-line, .hn-squash, .hn-squash-rib, .hn-squash-stalk) { display: none; }
+.hn-unripe :is(.hn-raspberry, .hn-blackberry) { fill: #a9d46c; stroke: #6fa33f; transform-box: fill-box; transform-origin: 50% 0; transform: scale(0.62); }
+.hn-unripe .hn-berry-dots { display: none; }
+/* (on the growing vine the pumpkins are green; the plant itself is drawn smaller then) */
+.hn-growing .hn-squash { fill: #9fcf6a; stroke: #5e8a3a; }
+.hn-growing .hn-squash-rib { stroke: #5e8a3a; }
 .hn-plum { fill: #6a3fa0; stroke: #44236e; stroke-width: 0.4; }
 .hn-plum-seam { fill: none; stroke: #44236e; stroke-width: 0.5; stroke-linecap: round; }
 /* (the plum tree's crown; "hn-crown" is the queen bee's) */

@@ -282,6 +282,28 @@ pub enum Plant {
     /// Small things on the ground.
     Pinecone,
     Mushroom,
+    /// The beds at the sides of his card (`at_the_side`): herbs and meadow flowers, for the bees and for the kitchen.
+    Daisy,
+    Hyacinth,
+    Chives,
+    Thyme,
+    /// Trifolium campestre: small yellow heads, low in the grass.
+    FieldClover,
+    /// The bees' pasture: lavender-blue flowers in curled rows.
+    Phacelia,
+    LemonBalm,
+    Mint,
+    Dill,
+    /// The stinging nettle, left standing in its corner for the butterflies' caterpillars.
+    Nettle,
+    /// At the very edges: raspberry canes on the left, a bramble with blackberries on the right.
+    Raspberry,
+    Blackberry,
+    /// A climber on a rod at the very left edge: round leaves, flowers in orange, yellow and red until the frost.
+    Nasturtium,
+    /// What he harvests last goes to his stock (`stock`): the zucchini from mid-September, the pumpkins in October.
+    Zucchini,
+    Pumpkin,
 }
 
 impl Plant {
@@ -310,14 +332,53 @@ impl Plant {
             Plant::Grapes => "grapes",
             Plant::Pinecone => "pinecone",
             Plant::Mushroom => "mushroom",
+            Plant::Daisy => "daisy",
+            Plant::Hyacinth => "hyacinth",
+            Plant::Chives => "chives",
+            Plant::Thyme => "thyme",
+            Plant::FieldClover => "fieldClover",
+            Plant::Phacelia => "phacelia",
+            Plant::LemonBalm => "lemonBalm",
+            Plant::Mint => "mint",
+            Plant::Dill => "dill",
+            Plant::Nettle => "nettle",
+            Plant::Raspberry => "raspberry",
+            Plant::Blackberry => "blackberry",
+            Plant::Nasturtium => "nasturtium",
+            Plant::Zucchini => "zucchini",
+            Plant::Pumpkin => "pumpkin",
         }
+    }
+
+    /// It grows at the side of his card, beyond his frame and beyond what is planted on outwards from him, in a place
+    /// of its own (nature_art.rs: `side_place`). Only a side panel pulled wide shows these, so he does not announce
+    /// them; he tells about them when they are clicked. (2.0.0, at Tobi's wish: the sides were all but empty.)
+    pub fn at_the_side(self) -> bool {
+        matches!(
+            self,
+            Plant::Daisy
+                | Plant::Hyacinth
+                | Plant::Chives
+                | Plant::Thyme
+                | Plant::FieldClover
+                | Plant::Phacelia
+                | Plant::LemonBalm
+                | Plant::Mint
+                | Plant::Dill
+                | Plant::Nettle
+                | Plant::Raspberry
+                | Plant::Blackberry
+                | Plant::Nasturtium
+                | Plant::Zucchini
+                | Plant::Pumpkin
+        )
     }
 }
 
 /// A plant, and from when to when it is out (month, day), both days included.
 pub type Time = (Plant, (u32, u32), (u32, u32));
 
-pub const TIMES: [Time; 23] = [
+pub const TIMES: [Time; 38] = [
     (Plant::Snowdrop, (1, 20), (3, 10)),
     (Plant::Crocus, (2, 20), (3, 31)),
     (Plant::Narcissus, (3, 10), (4, 25)),
@@ -341,6 +402,22 @@ pub const TIMES: [Time; 23] = [
     (Plant::Grapes, (9, 1), (10, 15)),
     (Plant::Mushroom, (9, 15), (11, 10)),
     (Plant::Pinecone, (9, 15), (2, 28)),
+    // at the sides
+    (Plant::Daisy, (3, 15), (10, 31)),
+    (Plant::Hyacinth, (3, 25), (4, 30)),
+    (Plant::Chives, (5, 10), (6, 30)),
+    (Plant::Thyme, (5, 20), (8, 31)),
+    (Plant::FieldClover, (6, 1), (9, 15)),
+    (Plant::Phacelia, (6, 1), (9, 30)),
+    (Plant::Nettle, (6, 1), (10, 10)),
+    (Plant::Dill, (6, 20), (8, 31)),
+    (Plant::LemonBalm, (6, 20), (8, 31)),
+    (Plant::Raspberry, (6, 20), (8, 10)),
+    (Plant::Mint, (7, 1), (9, 15)),
+    (Plant::Blackberry, (8, 1), (9, 30)),
+    (Plant::Nasturtium, (6, 15), (10, 20)),
+    (Plant::Zucchini, (7, 1), (9, 20)),
+    (Plant::Pumpkin, (9, 10), (10, 25)),
 ];
 
 /// How a plant stands on a day of its year.
@@ -376,8 +453,11 @@ pub enum Yield {
 impl Plant {
     pub fn gives(self) -> Yield {
         match self {
-            Plant::Carrot | Plant::Tomato | Plant::Plum | Plant::Cherries | Plant::Apples | Plant::Grapes => Yield::Fruit,
+            Plant::Carrot | Plant::Tomato | Plant::Plum | Plant::Cherries | Plant::Apples | Plant::Grapes | Plant::Raspberry | Plant::Blackberry | Plant::Zucchini | Plant::Pumpkin => Yield::Fruit,
             Plant::Sunflower | Plant::Dandelion | Plant::TomatoGreen | Plant::CherryBlossom => Yield::Seeds,
+            // (the herbs and meadow flowers at the sides stand in flower to the end of their time; the vase is for
+            // what grows beside him)
+            Plant::Daisy | Plant::Hyacinth | Plant::Chives | Plant::Thyme | Plant::FieldClover | Plant::Phacelia | Plant::LemonBalm | Plant::Mint | Plant::Dill | Plant::Nettle | Plant::Nasturtium => Yield::Seeds,
             Plant::Pinecone | Plant::Mushroom => Yield::Nothing,
             _ => Yield::Flowers,
         }
@@ -403,7 +483,25 @@ impl Plant {
             Plant::Grapes => (60, 0),
             Plant::CherryBlossom => (8, 0),
             Plant::Pinecone | Plant::Mushroom => (0, 0),
+            Plant::Daisy => (14, 8),
+            Plant::Hyacinth => (20, 8),
+            Plant::Thyme | Plant::FieldClover => (30, 10),
+            Plant::Phacelia | Plant::Dill | Plant::Mint => (35, 10),
+            Plant::Chives | Plant::LemonBalm => (40, 10),
+            Plant::Nettle => (45, 10),
+            // (the canes stand before the berries are ripe, with them small and green)
+            Plant::Raspberry => (30, 10),
+            Plant::Blackberry => (40, 10),
+            Plant::Nasturtium => (40, 8),
+            Plant::Zucchini => (35, 10),
+            // (the vine runs for two months, its pumpkins green, before they are orange)
+            Plant::Pumpkin => (60, 8),
         }
+    }
+
+    /// It does not come up from the soil each year: it stands there, and what it bears is small and green first.
+    pub fn stands_on_wood(self) -> bool {
+        matches!(self, Plant::Plum | Plant::Raspberry | Plant::Blackberry)
     }
 }
 
@@ -451,10 +549,74 @@ fn stage(plant: Plant, from: (u32, u32), to: (u32, u32), date: Date) -> Option<S
     (over <= after).then(|| Stage::Fading(over as f64 / after as f64))
 }
 
-/// He has his winter stock out: a small pile of nuts and three apples, from the end of the windfall (mid-November) to
-/// the end of February.
+/// It is the time of his winter stock, from the end of the windfall (mid-November) to the end of February: he says
+/// so once, and keeps three nuts and a pine cone beside him. (What lies in his two piles, and from when: `stock`.)
 pub fn winter_stock(date: Date) -> bool {
     date.within((11, 16), (2, 29))
+}
+
+/// What lies in his stock.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stored {
+    Pumpkin,
+    Zucchini,
+    Apple,
+    Walnut,
+    Hazelnut,
+    Chestnut,
+    Acorn,
+}
+
+/// A thing in one of his piles: what it is, the day it is put there, and the last day it lies there (month, day).
+pub type Kept = (Stored, (u32, u32), (u32, u32));
+
+/// His stock lies in two piles: one at the foot of his plum tree, at the far left of his card, and one at the far
+/// right (2.0.0, at Tobi's wish; before, one pile lay by the tree from mid-November to the end of February and did
+/// not change). What he harvests last goes there right after it is picked: each zucchini and each pumpkin on the day
+/// it leaves its plant, the apples when the branch is bare, the nuts when nothing falls any more. Then the piles
+/// shrink, thing by thing, through the autumn and the winter: he eats, and the squirrel has its share. What lies on
+/// top goes first. A thing's number in its list is its place in the pile (nature_art.rs: `LEFT_PLACES`,
+/// `RIGHT_PLACES`).
+pub const LEFT_PILE: [Kept; 14] = [
+    (Stored::Pumpkin, (10, 25), (2, 26)),
+    // (the nuts: four on the ground, three on them, two on those, one on top)
+    (Stored::Walnut, (11, 16), (2, 20)),
+    (Stored::Hazelnut, (11, 16), (2, 14)),
+    (Stored::Acorn, (11, 16), (2, 8)),
+    (Stored::Walnut, (11, 16), (2, 2)),
+    (Stored::Hazelnut, (11, 16), (1, 24)),
+    (Stored::Chestnut, (11, 16), (1, 16)),
+    (Stored::Acorn, (11, 16), (1, 8)),
+    // (the apples, beside the nuts: two, and one on them)
+    (Stored::Apple, (11, 1), (1, 30)),
+    (Stored::Apple, (11, 1), (1, 2)),
+    (Stored::Walnut, (11, 16), (12, 26)),
+    (Stored::Hazelnut, (11, 16), (12, 19)),
+    (Stored::Apple, (11, 1), (12, 12)),
+    (Stored::Acorn, (11, 16), (12, 4)),
+];
+
+pub const RIGHT_PILE: [Kept; 10] = [
+    (Stored::Pumpkin, (10, 21), (2, 10)),
+    // (the zucchini do not keep: they are eaten before the nuts come)
+    (Stored::Zucchini, (9, 11), (10, 20)),
+    (Stored::Zucchini, (9, 16), (10, 12)),
+    (Stored::Zucchini, (9, 20), (10, 4)),
+    (Stored::Walnut, (11, 16), (1, 28)),
+    (Stored::Hazelnut, (11, 16), (1, 18)),
+    (Stored::Chestnut, (11, 16), (1, 11)),
+    (Stored::Acorn, (11, 16), (12, 28)),
+    (Stored::Walnut, (11, 16), (12, 16)),
+    (Stored::Hazelnut, (11, 16), (11, 28)),
+];
+
+/// What lies in a pile on a day: each thing with its place in the pile.
+pub type Pile = Vec<(Stored, usize)>;
+
+/// His two piles on a day: the one by the plum tree, and the one at the far right.
+pub fn stock(date: Date) -> (Pile, Pile) {
+    let lying = |pile: &[Kept]| pile.iter().enumerate().filter(|(_, (_, from, to))| date.within(*from, *to)).map(|(place, (what, _, _))| (*what, place)).collect();
+    (lying(&LEFT_PILE), lying(&RIGHT_PILE))
 }
 
 /// How his plum tree stands in leaf.
@@ -524,6 +686,9 @@ pub struct Garden {
     /// green from late June, purple from 10 August, picked in the last days of September).
     pub foliage: Foliage,
     pub plums: Option<Standing>,
+    /// The beds at the sides of his card, beyond his frame: herbs and meadow flowers, each in its own place, and at
+    /// the very edges the raspberries and the blackberries. In the order of their times.
+    pub sides: Vec<Standing>,
     /// Pinecones, mushrooms.
     pub small: Vec<Plant>,
     /// The flowers he has cut: they stand in a vase beside him, from the harvest until a few days after.
@@ -544,6 +709,7 @@ pub fn garden(date: Date) -> Garden {
             Plant::Grapes => garden.vine = Some(standing),
             Plant::Plum => garden.plums = Some(standing),
             Plant::Pinecone | Plant::Mushroom => garden.small.push(*plant),
+            _ if plant.at_the_side() => garden.sides.push(standing),
             _ => out.push((standing, date.days_since(*from), thrown(date.number() * 32 + index as i64))),
         }
         match (plant.gives(), stage) {
@@ -1172,7 +1338,7 @@ mod tests {
         for (plant, from, to) in TIMES {
             let there = |date: Date| {
                 let found = garden(date);
-                found.flowers.iter().chain(&found.branch).chain(&found.vine).chain(&found.plums).find(|one| one.plant == plant).map(|one| one.stage)
+                found.flowers.iter().chain(&found.sides).chain(&found.branch).chain(&found.vine).chain(&found.plums).find(|one| one.plant == plant).map(|one| one.stage)
             };
             if plant.gives() == Yield::Nothing {
                 // (what merely lies about is there or not)
@@ -1276,6 +1442,19 @@ mod tests {
         assert!(matches!(garden(d(2027, 7, 20)).plums, Some(Standing { plant: Plant::Plum, stage: Stage::Growing(_) })) && garden(d(2027, 9, 1)).plums.unwrap().bears() && garden(d(2027, 11, 1)).plums.is_none());
         assert!((0..366).all(|day| garden(d(2027, 1, 1).plus(day)).flowers.iter().all(|one| one.plant != Plant::Plum)));
         assert!(garden(d(2027, 9, 28)).crate_of.contains(&Plant::Plum));
+        // his two piles: empty in summer; the zucchini come to the right one as they are picked, a pumpkin to each
+        // pile as it leaves the vine; full in mid-November; then they shrink, and never grow, to the end of February
+        let lies = |date: Date| (stock(date).0.len(), stock(date).1.len());
+        assert_eq!((lies(d(2027, 7, 1)), lies(d(2027, 9, 10)), lies(d(2027, 9, 11)), lies(d(2027, 9, 20))), ((0, 0), (0, 0), (0, 1), (0, 3)));
+        assert_eq!((lies(d(2027, 10, 20)), lies(d(2027, 10, 21)), lies(d(2027, 10, 25)), lies(d(2027, 11, 16))), ((0, 1), (0, 1), (1, 1), (14, 7)));
+        assert!(stock(d(2027, 10, 21)).1.contains(&(Stored::Pumpkin, 0)) && stock(d(2028, 2, 26)).0 == [(Stored::Pumpkin, 0)] && lies(d(2028, 2, 27)) == (0, 0));
+        for day in 0..105 {
+            let (today, tomorrow) = (lies(d(2027, 11, 16).plus(day)), lies(d(2027, 11, 16).plus(day + 1)));
+            assert!(tomorrow.0 <= today.0 && tomorrow.1 <= today.1 && today.0 - tomorrow.0 + today.1 - tomorrow.1 <= 1, "one thing at a time: day {day}");
+        }
+        // (a thing goes on the day its plant gives it up: the vine has two pumpkins, then one, then none)
+        let on_the_vine = |date: Date| garden(date).sides.iter().find(|one| one.plant == Plant::Pumpkin).map(|one| 2 - (one.harvested() * 2.0).floor() as usize);
+        assert_eq!((on_the_vine(d(2027, 10, 20)), on_the_vine(d(2027, 10, 21)), on_the_vine(d(2027, 10, 24)), on_the_vine(d(2027, 10, 25))), (Some(2), Some(1), Some(1), Some(0)));
         // his winter stock: from mid-November, when nothing falls any more, to the end of February
         assert!(winter_stock(d(2027, 11, 16)) && winter_stock(d(2027, 12, 24)) && winter_stock(d(2028, 2, 29)) && !winter_stock(d(2027, 11, 15)) && !winter_stock(d(2027, 3, 1)) && !winter_stock(d(2027, 7, 1)));
         // the dandelion, head by head: one flower and two buds at first, all yellow by early May, then clocks, then

@@ -206,6 +206,7 @@ fn draw(inner: &Rc<Inner>, nature: &Nature, hour: u32, moment: f64) {
         raining: air.rain > 0.0,
         ladybirds: air.ladybirds,
         stock: almanac::winter_stock(today().0),
+        piles: almanac::stock(today().0),
     };
     let (back, front) = art::layers(&scene);
     let both = format!("{back}\u{0}{front}");
@@ -641,7 +642,7 @@ fn put(nature: &Nature, markup: &str) -> Option<Element> {
 fn drop_windfall(inner: &Rc<Inner>, nature: &Rc<Nature>, kind: Windfall) {
     nature.squirrel_busy.set(true);
     // (an apple under the branch it hung on; a plum or a nut wherever there is ground to see)
-    let x = if kind == Windfall::Apple { between(14.0, 52.0) } else if js_sys::Math::random() < 0.5 { between(24.0, 54.0) } else { between(172.0, 194.0) };
+    let x = if kind == Windfall::Apple { between(2.0, 34.0) } else if js_sys::Math::random() < 0.5 { between(24.0, 54.0) } else { between(172.0, 194.0) };
     let ground = art::GROUND + 2.0;
     let falling = if kind == Windfall::Apple { 1.5 } else { 2.4 };
     let dropped = art::faller(&art::telling(art::windfall_thing(kind), 4.0, &art::windfall(kind)), x, 0.0, falling, 1.2, 1.0, ground, if kind == Windfall::Apple { "hn-from-branch" } else { "" });

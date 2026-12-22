@@ -766,6 +766,10 @@ pub static TEXTS: &[(&str, Entry)] = &[
         ("cherries", One("Cherry picking! The high ones are for the birds.")),
         ("apples", One("Apple harvest. The crate smells like autumn.")),
         ("grapes", One("The grapes are coming down. Sweet work.")),
+        ("raspberry", One("Raspberry picking. Most of them make it into the crate.")),
+        ("blackberry", One("Picking blackberries. Purple hooves are part of the job.")),
+        ("zucchini", One("Zucchini harvest. Again! They go on the pile at the edge.")),
+        ("pumpkin", One("The pumpkins are in. One for each pile. Winter can come.")),
     ])),
     ("sky", Group(&[
         ("orion", One("That’s Orion. Three stars in a row: his belt.")),
@@ -1015,6 +1019,82 @@ pub static TEXTS: &[(&str, Entry)] = &[
             "Mushrooms pop up overnight. Some things just need the right weather.",
             "Under the ground, fungi link the trees together. A forest internet!",
             "Pretty mushroom. We look, we don’t nibble.",
+        ])),
+        // (the beds at the sides of his card)
+        ("daisy", Many(&[
+            "Daisies close at night and open with the sun. Day’s eye: that’s where the name is from.",
+            "A daisy is hundreds of tiny flowers pretending to be one. Teamwork.",
+            "Mow the lawn and the daisies come right back. Small and unstoppable.",
+        ])),
+        ("hyacinth", Many(&[
+            "Hyacinths. You smell them before you see them.",
+            "A hyacinth bulb sleeps all winter and wakes up like this. Worth the wait.",
+            "A hyacinth is a whole bouquet on a single stem. Efficient.",
+        ])),
+        ("chives", Many(&[
+            "Chives. Snip them and they grow back, again and again.",
+            "Chive flowers are edible. They taste like a polite onion.",
+            "The bees love chive blossom. I love chives on buttered bread.",
+        ])),
+        ("thyme", Many(&[
+            "Thyme is tiny, tough and smells of summer. Size isn’t everything.",
+            "Thyme likes poor soil and full sun. It thrives on very little.",
+            "Brush past the thyme and the whole corner smells good.",
+        ])),
+        ("fieldClover", Many(&[
+            "Field clover: small yellow heads, low in the grass. Easy to miss, worth a look.",
+            "Clover feeds the soil it grows in. It leaves the place better than it found it.",
+            "Three leaves are plenty. Luck is mostly showing up anyway.",
+        ])),
+        ("phacelia", Many(&[
+            "Phacelia. Gardeners call it the bee’s friend, and the bees agree.",
+            "Phacelia uncurls its flowers one by one, like a tiny fern frond.",
+            "Sow phacelia on bare soil, and a few weeks later it hums.",
+        ])),
+        ("lemonBalm", Many(&[
+            "Lemon balm. Rub a leaf and your fingers smell of lemon all day.",
+            "Lemon balm tea calms the nerves. I drink it before big deliveries.",
+            "Bees love lemon balm. Its name, Melissa, even means honey bee.",
+        ])),
+        ("mint", Many(&[
+            "Mint. Give it a corner and it takes the garden. Ambition!",
+            "Fresh mint in cold water: summer in a glass.",
+            "Mint spreads underground, where nobody sees it. Quiet progress still counts.",
+        ])),
+        ("dill", Many(&[
+            "Dill grows tall and feathery, then opens little yellow umbrellas.",
+            "Swallowtail caterpillars love dill. I always sow a bit extra for them.",
+            "Dill and cucumbers. Some friendships just work.",
+        ])),
+        ("nettle", Many(&[
+            "Nettles sting, yes. But peacock butterflies couldn’t grow up without them.",
+            "Nettle soup, nettle tea, nettle cloth. The most useful weed there is.",
+            "I leave the nettles in their corner. The caterpillars need a nursery.",
+        ])),
+        ("raspberry", Many(&[
+            "Raspberries! Each one is about a hundred tiny fruits holding together.",
+            "A ripe raspberry slips right off. If you have to pull, it isn’t ready.",
+            "Raspberries fruit on last year’s canes. Good things take a second summer.",
+        ])),
+        ("blackberry", Many(&[
+            "Blackberries. The best ones are always just out of reach.",
+            "Brambles guard their berries with thorns. I pick politely.",
+            "Red means wait, black means now. Blackberries are honest about it.",
+        ])),
+        ("nasturtium", Many(&[
+            "Nasturtium climbs anything you give it. Leaves, flowers, seeds: all edible.",
+            "Water rolls off a nasturtium leaf in pearls. Staying dry is an art.",
+            "A handful of nasturtium seeds in May, and by August the corner is orange.",
+        ])),
+        ("zucchini", Many(&[
+            "Zucchini. Look away for two days and it’s the size of my leg.",
+            "One zucchini plant feeds a family. Two feed the neighbours as well.",
+            "Zucchini flowers are edible too. This plant just keeps on giving.",
+        ])),
+        ("pumpkin", Many(&[
+            "A pumpkin starts as one flat little seed. Give things time.",
+            "Pumpkins keep all winter in a cool spot. Soup for months!",
+            "A pumpkin vine wanders off wherever it likes, and still gets there.",
         ])),
         ("bee", Many(&[
             "A bee visits a thousand flowers for one drop of honey. Small steps count.",
@@ -1543,7 +1623,8 @@ mod tests {
         }
         let Some(Group(greetings)) = entry("occasions") else { panic!("no occasions") };
         assert_eq!(greetings.len(), almanac::OCCASIONS.len() + almanac::MORE_OCCASIONS.len() - 2);
-        for (plant, _, _) in almanac::TIMES {
+        // (what grows at the sides, beyond his frame, he does not announce)
+        for (plant, _, _) in almanac::TIMES.iter().filter(|(plant, _, _)| !plant.at_the_side()) {
             assert!(matches!(lookup(&format!("blooms.{}", plant.name())), Some(One(text)) if !text.is_empty()), "nothing to say about {plant:?}");
         }
         // what he picks into his crate, and the five things he says about his garden work
