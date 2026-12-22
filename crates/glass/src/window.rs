@@ -344,6 +344,12 @@ impl Window {
             if ui.interact(Id::new("herbert"), card, Sense::Click).clicked {
                 self.mind.poke();
             }
+            // A double click anywhere in the window but on him calms him down: whatever reaction he is in the
+            // middle of (wiggling for joy after a sync, say) is over, and he is his quiet self again. (Tobi,
+            // 2026-12-25: "I want it so".)
+            if ui.ctx.input.double_clicked && ui.ctx.input.pointer.is_some_and(|at| !card.contains(at)) && self.mind.calm() {
+                ui.ctx.request_repaint();
+            }
             if let Some(said) = &self.mind.bubble {
                 crate::herbert::bubble(ui, card.shrink2(vec2(0.0, 8.0)), &said.typed(now), &said.text, self.dark());
                 // (it is typed, and it goes when its time is over)
@@ -979,6 +985,44 @@ mod tests {
         }
         let (x, y) = app.herbert.looking();
         assert!(x < -0.3 && y > 0.5, "{x} {y}");
+    }
+
+    #[test]
+    fn a_double_click_beside_him_calms_him_down() {
+        let Ok(mut host) = Headless::new(1060, 820, 1.0) else { return };
+        let mut app = window(None);
+        app.state["accounts"][0]["proUnlocked"] = json!(true);
+        app.herbert.pinned = Some(((2027, 8, 8), 11));
+        app.texts = Texts::from(&json!({ "language": "en", "catalog": {} }));
+        app.setup(&mut host.ctx);
+        host.step(&mut app, 0.1, &[]);
+        let mut click = |app: &mut Window, at: Vec2, times: usize| {
+            host.step(app, 0.02, &[Event::PointerMoved(at)]);
+            for _ in 0..times {
+                host.step(app, 0.02, &[Event::PointerDown]);
+                host.step(app, 0.02, &[Event::PointerUp]);
+            }
+            for _ in 0..4 {
+                host.step(app, 0.033, &[]);
+            }
+        };
+        let (page, him) = (vec2(800.0, 700.0), vec2(170.0, 560.0));
+        // He wiggles after a sync, and says something. One click beside him: he goes on.
+        app.mind.play("synced");
+        click(&mut app, page, 0);
+        assert!(app.mind.classes().contains("motion-wiggle") && app.mind.bubble.is_some(), "{}", app.mind.classes());
+        click(&mut app, page, 1);
+        assert!(app.mind.classes().contains("motion-wiggle"), "one click is not enough");
+        // A double click beside him: he is calm, and quiet.
+        click(&mut app, page, 2);
+        assert!(!app.mind.classes().contains("is-reacting") && app.mind.bubble.is_none(), "{}", app.mind.classes());
+        // A double click on him is not that: it pokes him.
+        click(&mut app, him, 2);
+        assert!(app.mind.classes().contains("react-poke"), "{}", app.mind.classes());
+        // With nothing going on, a double click beside him does nothing.
+        click(&mut app, page, 2);
+        click(&mut app, page, 2);
+        assert!(!app.mind.classes().contains("is-reacting"));
     }
 
     #[test]

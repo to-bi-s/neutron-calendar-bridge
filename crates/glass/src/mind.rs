@@ -173,6 +173,16 @@ impl Mind {
         self.events.update(facts_from_bridge_state(state));
     }
 
+    /// He is calmed: the reaction that plays is over at once, and so is what he was saying with it. True if one
+    /// was playing.
+    pub fn calm(&mut self) -> bool {
+        let was = self.reaction.take().is_some();
+        if was {
+            self.bubble = None;
+        }
+        was
+    }
+
     /// He was clicked.
     pub fn poke(&mut self) {
         self.play("poke");
