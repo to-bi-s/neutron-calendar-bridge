@@ -171,12 +171,14 @@ pub static REACTIONS: &[Reaction] = &[
     Reaction::new("ladybird", "curious").gaze(40.0, 150.0),
     Reaction::new("squirrel", "curious").prop("mark"),
     // (a hedgehog was caught: he offers it a nut; nature.rs runs the rest)
-    Reaction::new("hedgehog", "content").duration(6000.0),
+    Reaction::new("hedgehog", "idle").duration(6000.0),
     Reaction::new("windfall", "curious"),
     // (with the watering can at his hoof: nature_art.rs draws it, nature.css shows it for this prop)
     Reaction::new("tend", "content").prop("can").motion("sway").duration(9000.0).gaze(52.0, 150.0),
     // (asked about something around him, by a click on it; the line is passed: nature.rs `tell`)
-    Reaction::new("tell", "content").quiet(),
+    // (his eyes are open while he explains, and on what he explains: with the closed, laughing eyes of "content" he
+    // told a whole line about the Plough without once looking at it. 2.0.0, at Tobi's wish.)
+    Reaction::new("tell", "idle").quiet(),
 ];
 
 /// The reaction of this name, if he knows it.
@@ -213,5 +215,7 @@ mod tests {
             assert!(name == "earTwitch" || name == "tailFlick" || reaction(name).is_some(), "{name}");
         }
         assert_eq!(REACTIONS.len(), 70);
+        // (he looks at what he explains, and at the hedgehog he speaks to)
+        assert!(reaction("tell").is_some_and(|told| told.face == "idle") && reaction("hedgehog").is_some_and(|caught| caught.face == "idle"));
     }
 }
