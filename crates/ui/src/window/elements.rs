@@ -120,7 +120,7 @@ elements! {
     setting_poll_interval: HtmlSelectElement = "setting-poll-interval",
     setting_lookback: HtmlSelectElement = "setting-lookback",
     setting_lookahead: HtmlSelectElement = "setting-lookahead",
-    setting_theme: HtmlSelectElement = "setting-theme",
+    setting_theme: HtmlElement = "setting-theme",
     // Invitations
     invitation_support_note: HtmlElement = "invitation-support-note",
     setting_language: HtmlSelectElement = "setting-language",

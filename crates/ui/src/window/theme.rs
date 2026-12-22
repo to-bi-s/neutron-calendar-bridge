@@ -44,6 +44,16 @@ pub fn apply_theme(preference: &str) {
 }
 
 /// The system changes between light and dark: the window follows, if that is what is chosen.
+/// The Appearance tabs (2.0.0: tabs instead of a list to open): the one that is chosen, and the only one the Tab
+/// key stops at (the arrow keys go from one to the next, as in any group of choices).
+pub fn show_theme_choice(preference: &str) {
+    for tab in crate::dom::all_in(&super::elements::els().setting_theme, "[data-value]") {
+        let chosen = tab.dataset().get("value").as_deref() == Some(preference);
+        let _ = tab.set_attribute("aria-checked", if chosen { "true" } else { "false" });
+        tab.set_tab_index(if chosen { 0 } else { -1 });
+    }
+}
+
 pub fn listen() {
     SYSTEM_DARK.with(|system| {
         if let Some(system) = system {

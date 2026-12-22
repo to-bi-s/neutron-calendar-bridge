@@ -521,14 +521,14 @@
                             </div>
                         </div>
                         <div class="settings-grid">
-                            <label class="setting-field">
-                                <span>Appearance</span>
-                                <select id="setting-theme">
-                                    <option value="system">Follow system</option>
-                                    <option value="light">Light</option>
-                                    <option value="dark">Dark</option>
-                                </select>
-                            </label>
+                            <div class="setting-field setting-field-span2">
+                                <span id="setting-theme-label">Appearance</span>
+                                <div class="setting-tabs" id="setting-theme" role="radiogroup" aria-labelledby="setting-theme-label">
+                                    <button type="button" role="radio" aria-checked="true" data-value="system">Follow system</button>
+                                    <button type="button" role="radio" aria-checked="false" tabindex="-1" data-value="light">Light</button>
+                                    <button type="button" role="radio" aria-checked="false" tabindex="-1" data-value="dark">Dark</button>
+                                </div>
+                            </div>
                             <label class="setting-field">
                                 <span>Language</span>
                                 <select id="setting-language">

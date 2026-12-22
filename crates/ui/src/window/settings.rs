@@ -16,12 +16,12 @@ use super::{
     markdown::{render_markdown, without_title},
     render::render_state,
     state,
-    theme::apply_theme,
+    theme::{apply_theme, show_theme_choice, theme_preference},
     util::{Form, confirm, content, field, label, local, locale_compare, number, number_of, or_text, round, run, set_dashboard_error, text, trim},
 };
 use crate::{
     call,
-    dom::{Short, after, document, escape_html, on, query_all},
+    dom::{Short, after, all_in, document, escape_html, on, query_all, target},
     i18n::translate,
     json::{Read, is_truthy},
     t, tn,
@@ -497,6 +497,20 @@ async fn save_for_account(patch: Json) -> Result<(), String> {
 }
 
 /// The settings above the updates (in renderer.js: from "open at login" to the folder for emails about meetings).
+/// The Appearance the user picked: shown at once, then saved.
+fn choose_theme(theme: String) {
+    if theme == theme_preference() {
+        return;
+    }
+    apply_theme(&theme);
+    show_theme_choice(&theme);
+    run(async move {
+        if let Err(error) = call!("updateConfig", json!({ "theme": theme })).await {
+            set_dashboard_error(&error);
+        }
+    });
+}
+
 pub fn listen_to_settings() {
     let elements = els();
 
@@ -509,11 +523,27 @@ pub fn listen_to_settings() {
 
     listen(&elements.setting_lookback, "change", || save(json!({ "eventLookbackDays": number_of(&els().setting_lookback.value()) })));
 
-    listen(&elements.setting_theme, "change", || async {
-        let theme = els().setting_theme.value();
-        apply_theme(&theme);
-        call!("updateConfig", json!({ "theme": theme })).await?;
-        Ok(())
+    // Appearance: a click on a tab, or an arrow key while one of them has the keyboard.
+    on(&elements.setting_theme, "click", |event| {
+        if let Some(theme) = target(&event).and_then(|clicked| clicked.up("[data-value]")).and_then(|tab| tab.data("value")) {
+            choose_theme(theme);
+        }
+    });
+    on(&elements.setting_theme, "keydown", |event| {
+        let Some(key) = event.dyn_ref::<web_sys::KeyboardEvent>().map(web_sys::KeyboardEvent::key) else { return };
+        let step = match key.as_str() {
+            "ArrowRight" | "ArrowDown" => 1,
+            "ArrowLeft" | "ArrowUp" => -1,
+            _ => return,
+        };
+        event.prevent_default();
+        let tabs = all_in(&els().setting_theme, "[data-value]");
+        let Some(at) = tabs.iter().position(|tab| tab.get_attribute("aria-checked").as_deref() == Some("true")) else { return };
+        let next = &tabs[(at as i32 + step).rem_euclid(tabs.len() as i32) as usize];
+        if let Some(theme) = next.data("value") {
+            let _ = next.focus();
+            choose_theme(theme);
+        }
     });
 
     listen(&elements.setting_lookahead, "change", || save(json!({ "eventLookaheadDays": number_of(&els().setting_lookahead.value()) })));

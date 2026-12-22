@@ -1472,7 +1472,7 @@ const renderState = async () => {
 
     // Settings
     applyTheme(bridgeState.theme);
-    elements.settingTheme.value = themePreference;
+    showThemeChoice(themePreference);
     elements.openAtLogin.checked = Boolean(bridgeState.openAtLogin);
     elements.openAtLoginNote.textContent = bridgeState.openAtLoginNote || '';
     elements.openAtLoginNote.hidden = !bridgeState.openAtLoginNote;
@@ -1826,13 +1826,42 @@ elements.settingLookback.addEventListener('change', async () => {
     }
 });
 
-elements.settingTheme.addEventListener('change', async () => {
-    applyTheme(elements.settingTheme.value);
+/** The Appearance tabs (2.0.0: tabs instead of a list to open): the one that is chosen, and the only one the Tab key stops at. */
+function showThemeChoice(preference) {
+    for (const tab of elements.settingTheme.querySelectorAll('[data-value]')) {
+        const chosen = tab.dataset.value === preference;
+        tab.setAttribute('aria-checked', chosen ? 'true' : 'false');
+        tab.tabIndex = chosen ? 0 : -1;
+    }
+}
+
+/** The Appearance the user picked: shown at once, then saved. */
+async function chooseTheme(theme) {
+    if (theme === themePreference) return;
+    applyTheme(theme);
+    showThemeChoice(theme);
     try {
-        await window.bridgeApi.updateConfig({ theme: elements.settingTheme.value });
+        await window.bridgeApi.updateConfig({ theme });
     } catch (error) {
         setDashboardError(error instanceof Error ? error.message : String(error));
     }
+}
+
+elements.settingTheme.addEventListener('click', (event) => {
+    const tab = event.target instanceof Element ? event.target.closest('[data-value]') : null;
+    if (tab) void chooseTheme(tab.dataset.value);
+});
+
+elements.settingTheme.addEventListener('keydown', (event) => {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
+    if (!step) return;
+    event.preventDefault();
+    const tabs = [...elements.settingTheme.querySelectorAll('[data-value]')];
+    const at = tabs.findIndex((tab) => tab.getAttribute('aria-checked') === 'true');
+    if (at < 0) return;
+    const next = tabs[(at + step + tabs.length) % tabs.length];
+    next.focus();
+    void chooseTheme(next.dataset.value);
 });
 
 elements.settingLookahead.addEventListener('change', async () => {

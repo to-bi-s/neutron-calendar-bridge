@@ -19,7 +19,7 @@ use super::{
     setup::{render_caldav_login, render_calendar_app, render_clients},
     sign_in::{auth_target, render_human_verification, render_sign_in_prompt, render_view},
     state::{self, account_by_id, accounts_of, selected_account},
-    theme::{apply_theme, theme_preference},
+    theme::{apply_theme, show_theme_choice, theme_preference},
     util::{content, field, or_text, relative_time, run},
 };
 use crate::{
@@ -156,7 +156,7 @@ pub async fn render_state() -> Result<(), String> {
 
     // Settings
     apply_theme(bridge_state.s("theme"));
-    elements.setting_theme.set_value(theme_preference());
+    show_theme_choice(theme_preference());
     elements.open_at_login.set_checked(bridge_state.truthy("openAtLogin"));
     elements.open_at_login_note.text(&or_text(&bridge_state["openAtLoginNote"], ""));
     elements.open_at_login_note.hide(!bridge_state.truthy("openAtLoginNote"));

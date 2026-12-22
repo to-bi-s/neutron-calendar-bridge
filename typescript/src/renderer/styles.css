@@ -1174,6 +1174,52 @@ button.sync-control:focus-visible {
     box-shadow: 0 0 0 4px var(--focus-ring);
 }
 
+/* A setting with a few choices, all in sight: tabs in one row, the chosen one raised (2.0.0: Appearance). */
+
+.setting-tabs {
+    display: flex;
+    gap: 3px;
+    min-width: 0;
+    min-height: 42px;
+    padding: 3px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--panel-tint);
+}
+
+.setting-tabs button {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 9px;
+    background: transparent;
+    color: var(--text-weak);
+    font: inherit;
+    font-size: 0.86rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    cursor: pointer;
+    transition: background 140ms ease, color 140ms ease, box-shadow 140ms ease;
+}
+
+.setting-tabs button:hover {
+    color: var(--text);
+}
+
+.setting-tabs button[aria-checked='true'] {
+    background: var(--page);
+    color: var(--text);
+    font-weight: 600;
+    box-shadow: 0 1px 3px rgba(20, 12, 50, 0.18), 0 0 0 1px var(--line);
+}
+
+.setting-tabs button:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 3px var(--focus-ring), 0 0 0 1px var(--focus-line);
+}
+
 /* Invitation settings */
 
 .setting-copy {
