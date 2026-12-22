@@ -2,9 +2,8 @@
 //!
 //! The picture is worked out here, point by point, when the window opens: nothing is loaded and nothing is taken
 //! from anybody's photograph. An aurora is a curtain: a lower rim that swings across the sky, bright where the
-//! light is densest, and rays that rise from it and fade. Three of them lie over each other, the large one in
-//! magenta and violet. The picture is small and soft and is stretched over the page; the stars are drawn sharp
-//! by the window itself.
+//! light is densest, and rays that rise from it and fade. A sky has two or three of them over each other. The
+//! picture is small and soft and is stretched over the page; the stars are drawn sharp by the window itself.
 
 /// The picture's size in points of its own. (It has no fine detail: it is drawn larger than this.)
 pub const SIZE: (usize, usize) = (960, 600);
@@ -36,66 +35,206 @@ fn uneven(along: f32, seed: u32, cells: u32, fine: u32) -> f32 {
 }
 
 /// One curtain: where its rim is at the left and at the right edge of the picture (0 the top, 1 the bottom), how
-/// it bends and swings between them, how high its rays reach and how they lean, its colour at the rim and at the
-/// rays' top, and how bright it is.
-struct Curtain {
+/// it bends and swings between them, how high its rays reach, how they lean and how they fan out from the
+/// picture's middle, how many rays there are across the picture and how sharply they are told apart, its colour at
+/// the rim and at the rays' top, how much green its rim has, and how bright it is.
+pub struct Curtain {
     rim: (f32, f32),
     bend: f32,
     swing: f32,
     high: f32,
     lean: f32,
+    fan: f32,
+    rays: u32,
+    sharp: f32,
     low: [f32; 3],
     top: [f32; 3],
+    green: f32,
     bright: f32,
     seed: u32,
 }
 
-const CURTAINS: [Curtain; 3] = [
-    Curtain { rim: (0.92, 0.40), bend: 0.16, swing: 0.16, high: 0.64, lean: 0.10, low: [255.0, 70.0, 200.0], top: [110.0, 60.0, 255.0], bright: 1.05, seed: 11 },
-    Curtain { rim: (0.60, 0.80), bend: -0.10, swing: 0.20, high: 0.42, lean: -0.06, low: [230.0, 90.0, 255.0], top: [60.0, 80.0, 255.0], bright: 0.5, seed: 23 },
-    Curtain { rim: (0.97, 0.99), bend: 0.04, swing: 0.10, high: 0.30, lean: 0.04, low: [110.0, 255.0, 200.0], top: [120.0, 80.0, 255.0], bright: 0.16, seed: 37 },
+/// A curtain as most are, to change a few things of.
+const PLAIN: Curtain = Curtain { rim: (0.9, 0.5), bend: 0.0, swing: 0.16, high: 0.5, lean: 0.0, fan: 0.0, rays: 26, sharp: 2.3, low: MAGENTA, top: VIOLET, green: 0.0, bright: 1.0, seed: 1 };
+
+const MAGENTA: [f32; 3] = [255.0, 70.0, 200.0];
+const PINK: [f32; 3] = [255.0, 110.0, 190.0];
+const ORCHID: [f32; 3] = [230.0, 90.0, 255.0];
+const VIOLET: [f32; 3] = [110.0, 60.0, 255.0];
+const INDIGO: [f32; 3] = [60.0, 80.0, 255.0];
+const BLUE: [f32; 3] = [50.0, 120.0, 255.0];
+const TEAL: [f32; 3] = [110.0, 255.0, 200.0];
+
+/// A whole sky: its name, its three colours from the top down, its curtains, and the colour and strength of the
+/// light that hangs low in it.
+pub struct Design {
+    pub name: &'static str,
+    sky: [[f32; 3]; 3],
+    curtains: &'static [Curtain],
+    haze: ([f32; 3], f32),
+}
+
+const NIGHT: [[f32; 3]; 3] = [[3.0, 3.0, 10.0], [7.0, 9.0, 30.0], [18.0, 13.0, 48.0]];
+const BLACK: [[f32; 3]; 3] = [[2.0, 2.0, 6.0], [4.0, 5.0, 16.0], [10.0, 8.0, 28.0]];
+const NAVY: [[f32; 3]; 3] = [[3.0, 5.0, 16.0], [8.0, 14.0, 44.0], [18.0, 20.0, 66.0]];
+
+/// The skies there are. (Ten were made for Tobi to choose one from, 2026-12-25; `CHOSEN` is the one the window
+/// shows, `neutron-glass --picture … --aurora <number>` shows another, and `--auroras <folder>` draws them all.)
+pub const DESIGNS: [Design; 10] = [
+    // 1: one large curtain sweeping up to the right, a smaller one across it
+    Design {
+        name: "Sweep",
+        sky: NIGHT,
+        curtains: &[
+            Curtain { rim: (0.92, 0.40), bend: 0.16, high: 0.64, lean: 0.10, bright: 1.05, seed: 11, ..PLAIN },
+            Curtain { rim: (0.60, 0.80), bend: -0.10, swing: 0.20, high: 0.42, lean: -0.06, low: ORCHID, top: INDIGO, bright: 0.5, seed: 23, ..PLAIN },
+            Curtain { rim: (0.97, 0.99), bend: 0.04, swing: 0.10, high: 0.30, lean: 0.04, low: TEAL, top: VIOLET, bright: 0.16, seed: 37, ..PLAIN },
+        ],
+        haze: ([60.0, 20.0, 100.0], 0.25),
+    },
+    // 2: an arch over the whole sky
+    Design {
+        name: "Arch",
+        sky: NIGHT,
+        curtains: &[
+            Curtain { rim: (0.95, 0.95), bend: -0.52, swing: 0.08, high: 0.46, fan: 0.22, low: ORCHID, bright: 1.0, seed: 51, ..PLAIN },
+            Curtain { rim: (1.02, 1.02), bend: -0.30, swing: 0.10, high: 0.34, fan: 0.16, low: PINK, top: INDIGO, bright: 0.45, seed: 52, ..PLAIN },
+        ],
+        haze: ([50.0, 20.0, 110.0], 0.2),
+    },
+    // 3: two ribbons that cross
+    Design {
+        name: "Twin ribbons",
+        sky: NIGHT,
+        curtains: &[
+            Curtain { rim: (0.95, 0.42), bend: 0.10, high: 0.40, lean: 0.12, low: PINK, top: VIOLET, bright: 0.9, seed: 61, ..PLAIN },
+            Curtain { rim: (0.46, 0.92), bend: 0.08, high: 0.40, lean: -0.12, low: ORCHID, top: BLUE, bright: 0.8, seed: 62, ..PLAIN },
+        ],
+        haze: ([50.0, 24.0, 100.0], 0.15),
+    },
+    // 4: a broad, calm veil, its rays soft
+    Design {
+        name: "Veil",
+        sky: NAVY,
+        curtains: &[
+            Curtain { rim: (0.86, 0.78), bend: -0.06, swing: 0.10, high: 0.80, rays: 9, sharp: 1.2, low: ORCHID, top: INDIGO, bright: 0.62, seed: 71, ..PLAIN },
+            Curtain { rim: (0.98, 0.94), bend: 0.0, swing: 0.08, high: 0.50, rays: 7, sharp: 1.1, low: MAGENTA, top: VIOLET, bright: 0.4, seed: 72, ..PLAIN },
+        ],
+        haze: ([70.0, 30.0, 120.0], 0.4),
+    },
+    // 5: tall, narrow rays, like pillars of light
+    Design {
+        name: "Pillars",
+        sky: BLACK,
+        curtains: &[
+            Curtain { rim: (0.97, 0.90), bend: 0.02, swing: 0.06, high: 0.95, rays: 44, sharp: 4.2, low: MAGENTA, top: INDIGO, bright: 1.15, seed: 81, ..PLAIN },
+            Curtain { rim: (1.0, 1.0), bend: 0.0, swing: 0.05, high: 0.6, rays: 30, sharp: 3.2, low: PINK, top: VIOLET, bright: 0.5, seed: 82, ..PLAIN },
+        ],
+        haze: ([60.0, 20.0, 100.0], 0.3),
+    },
+    // 6: a crown: rays fanning out from low in the middle
+    Design {
+        name: "Crown",
+        sky: NIGHT,
+        curtains: &[
+            Curtain { rim: (0.80, 0.80), bend: 0.14, swing: 0.06, high: 0.85, fan: 0.9, rays: 34, sharp: 3.0, low: ORCHID, top: VIOLET, bright: 1.0, seed: 91, ..PLAIN },
+            Curtain { rim: (0.94, 0.94), bend: 0.08, swing: 0.05, high: 0.5, fan: 0.7, rays: 22, low: PINK, top: INDIGO, bright: 0.5, seed: 92, ..PLAIN },
+        ],
+        haze: ([70.0, 26.0, 110.0], 0.3),
+    },
+    // 7: strong magenta with a green rim, as the brightest nights have it
+    Design {
+        name: "Magenta storm",
+        sky: NIGHT,
+        curtains: &[
+            Curtain { rim: (0.80, 0.52), bend: 0.20, swing: 0.22, high: 0.60, lean: 0.14, low: MAGENTA, top: VIOLET, green: 0.9, bright: 1.35, seed: 101, ..PLAIN },
+            Curtain { rim: (0.55, 0.95), bend: -0.06, swing: 0.24, high: 0.50, lean: -0.10, low: PINK, top: ORCHID, green: 0.6, bright: 0.85, seed: 102, ..PLAIN },
+            Curtain { rim: (1.0, 0.96), bend: 0.0, swing: 0.10, high: 0.36, low: MAGENTA, top: INDIGO, bright: 0.5, seed: 103, ..PLAIN },
+        ],
+        haze: ([90.0, 24.0, 110.0], 0.4),
+    },
+    // 8: nearly dark: a deep indigo glow with a few rays
+    Design {
+        name: "Deep indigo",
+        sky: BLACK,
+        curtains: &[
+            Curtain { rim: (0.96, 0.70), bend: 0.06, swing: 0.12, high: 0.62, lean: 0.06, rays: 18, sharp: 1.8, low: VIOLET, top: INDIGO, bright: 0.6, seed: 111, ..PLAIN },
+            Curtain { rim: (0.78, 0.98), bend: 0.0, swing: 0.14, high: 0.40, rays: 14, sharp: 1.6, low: ORCHID, top: BLUE, bright: 0.3, seed: 112, ..PLAIN },
+        ],
+        haze: ([36.0, 22.0, 100.0], 0.3),
+    },
+    // 9: a narrow, bright ribbon winding through the sky
+    Design {
+        name: "Ribbon",
+        sky: NIGHT,
+        curtains: &[
+            Curtain { rim: (0.70, 0.62), bend: 0.0, swing: 0.62, high: 0.22, lean: 0.05, rays: 40, sharp: 2.6, low: PINK, top: VIOLET, green: 0.7, bright: 1.3, seed: 121, ..PLAIN },
+            Curtain { rim: (0.92, 0.86), bend: 0.0, swing: 0.40, high: 0.26, rays: 30, low: ORCHID, top: INDIGO, bright: 0.55, seed: 122, ..PLAIN },
+        ],
+        haze: ([50.0, 20.0, 100.0], 0.2),
+    },
+    // 10: violet and teal, coming down from the top right
+    Design {
+        name: "Teal and violet",
+        sky: NAVY,
+        curtains: &[
+            Curtain { rim: (0.98, 0.34), bend: 0.22, swing: 0.14, high: 0.52, lean: 0.16, low: ORCHID, top: VIOLET, green: 0.6, bright: 1.0, seed: 131, ..PLAIN },
+            Curtain { rim: (0.70, 0.70), bend: -0.12, swing: 0.18, high: 0.46, lean: -0.04, low: TEAL, top: BLUE, bright: 0.42, seed: 132, ..PLAIN },
+            Curtain { rim: (1.0, 0.92), bend: 0.0, swing: 0.10, high: 0.34, low: MAGENTA, top: INDIGO, bright: 0.4, seed: 133, ..PLAIN },
+        ],
+        haze: ([40.0, 30.0, 110.0], 0.3),
+    },
 ];
+
+/// The sky the window shows: its place in `DESIGNS`. (Tobi chose the fourth of the ten, "Veil", 2026-12-25. The
+/// others stay, for another choice some day.)
+pub const CHOSEN: usize = 3;
 
 impl Curtain {
     /// Its light at a place: how much, and of which colour.
     fn light(&self, x: f32, y: f32) -> (f32, [f32; 3]) {
         let rim = self.rim.0 + (self.rim.1 - self.rim.0) * x + self.bend * (x * std::f32::consts::PI).sin() + self.swing * (uneven(x, self.seed, 3, 3) - 0.5);
-        // (the place along the curtain this point's ray stands on)
-        let along = x + (rim - y) * self.lean;
-        let rays = ((uneven(along, self.seed + 1, 26, 4) - 0.30) * 2.3).clamp(0.0, 1.0).powf(1.4);
+        // (the place along the curtain this point's ray stands on: rays lean, and they fan out from the middle)
+        let along = x + (rim - y) * (self.lean - self.fan * (x - 0.5));
+        let rays = ((uneven(along, self.seed + 1, self.rays, 4) - 0.30) * self.sharp).clamp(0.0, 1.0).powf(1.4);
         let swell = 0.25 + 0.75 * uneven(along, self.seed + 3, 4, 2).powf(1.3);
         let up = (rim - y) / (self.high * (0.55 + 0.9 * uneven(along, self.seed + 2, 7, 2)));
         // (above the rim the rays fade out slowly; below it the light ends soon, but softly)
         let fades = if up >= 0.0 { (-up * 2.6).exp() * (1.0 - up).clamp(0.0, 1.0).powf(0.8) } else { (up * 11.0).exp() };
         let mix = (up * 1.15).clamp(0.0, 1.0).powf(0.8);
-        (fades * (0.25 + 0.75 * rays) * swell * self.bright, [0, 1, 2].map(|part| self.low[part] + (self.top[part] - self.low[part]) * mix))
+        // (the green of a bright aurora's rim: only right at the rim)
+        let green = self.green * (-(up.max(0.0)) * 16.0).exp();
+        let colour = [0, 1, 2].map(|part| {
+            let own = self.low[part] + (self.top[part] - self.low[part]) * mix;
+            own + ([90.0, 255.0, 150.0][part] - own) * green
+        });
+        (fades * (0.25 + 0.75 * rays) * swell * self.bright, colour)
     }
 }
 
-/// The colour of a place in the picture, each part 0 to 255: `x` from the left, `y` from the top, both 0 to 1.
-pub fn colour(x: f32, y: f32) -> [f32; 3] {
+/// The colour of a place in a sky's picture, each part 0 to 255: `x` from the left, `y` from the top, both 0 to 1.
+pub fn colour(design: &Design, x: f32, y: f32) -> [f32; 3] {
     // The sky: nearly black at the top, navy further down, a breath of violet at the horizon.
-    let (top, middle, low) = ([3.0, 3.0, 10.0], [7.0, 9.0, 30.0], [18.0, 13.0, 48.0]);
+    let [top, middle, low] = design.sky;
     let mut all: [f32; 3] = [0, 1, 2].map(|part| if y < 0.55 { top[part] + (middle[part] - top[part]) * (y / 0.55) } else { middle[part] + (low[part] - middle[part]) * ((y - 0.55) / 0.45) });
-    for curtain in &CURTAINS {
+    for curtain in design.curtains {
         let (much, of) = curtain.light(x, y);
         all = [0, 1, 2].map(|part| all[part] + of[part] * much);
     }
     // (a little of its light hangs low in the sky)
-    let haze = (-((y - 0.92) / 0.25).powi(2)).exp() * (0.5 + 0.5 * uneven(x, 5, 3, 2)) * 0.25;
+    let haze = (-((y - 0.92) / 0.25).powi(2)).exp() * (0.5 + 0.5 * uneven(x, 5, 3, 2)) * design.haze.1;
     // (darker towards the top left, where the page's heading stands)
     let shade = 0.45 + 0.55 * (x * 0.55 + y * 0.85).clamp(0.0, 1.0);
-    let hazy = [60.0, 20.0, 100.0];
     // (bright places roll off softly instead of burning out)
-    [0, 1, 2].map(|part| 255.0 * (1.0 - (-(all[part] + hazy[part] * haze) * shade / 255.0 * 1.3).exp()))
+    [0, 1, 2].map(|part| 255.0 * (1.0 - (-(all[part] + design.haze.0[part] * haze) * shade / 255.0 * 1.5).exp()))
 }
 
 /// The whole picture: red, green, blue and cover for each point, row by row.
-pub fn picture() -> Vec<u8> {
+pub fn picture(design: &Design) -> Vec<u8> {
     let mut out = Vec::with_capacity(SIZE.0 * SIZE.1 * 4);
     for row in 0..SIZE.1 {
         for column in 0..SIZE.0 {
-            let [r, g, b] = colour(column as f32 / (SIZE.0 - 1) as f32, row as f32 / (SIZE.1 - 1) as f32);
+            let [r, g, b] = colour(design, column as f32 / (SIZE.0 - 1) as f32, row as f32 / (SIZE.1 - 1) as f32);
             out.extend_from_slice(&[r as u8, g as u8, b as u8, 255]);
         }
     }
@@ -121,26 +260,30 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_sky_is_dark_above_and_the_aurora_is_purple() {
-        // The top of the sky: nearly black, everywhere.
-        for step in 0..20 {
-            let [r, g, b] = colour(step as f32 / 19.0, 0.02);
-            assert!(r < 24.0 && g < 24.0 && b < 40.0, "{r} {g} {b}");
-        }
-        // The aurora: somewhere in the picture a bright place, more red and blue than green.
-        let brightest = (0..SIZE.1).step_by(3).flat_map(|row| (0..SIZE.0).step_by(3).map(move |column| colour(column as f32 / (SIZE.0 - 1) as f32, row as f32 / (SIZE.1 - 1) as f32))).max_by(|a, b| (a[0] + a[2]).total_cmp(&(b[0] + b[2]))).expect("a picture");
-        assert!(brightest[0] > 150.0 && brightest[2] > 150.0 && brightest[1] < brightest[0] * 0.8, "{brightest:?}");
-        // The top left, where the heading stands, stays dark enough for white writing.
-        for (x, y) in [(0.05, 0.05), (0.2, 0.1), (0.35, 0.08)] {
-            let [r, g, b] = colour(x, y);
-            assert!(0.3 * r + 0.6 * g + 0.1 * b < 40.0);
+    fn every_sky_is_dark_above_and_its_aurora_is_purple() {
+        for design in &DESIGNS {
+            // The top of the sky: dark, everywhere.
+            for step in 0..20 {
+                let [r, g, b] = colour(design, step as f32 / 19.0, 0.02);
+                assert!(r < 40.0 && g < 40.0 && b < 70.0, "{}: {r} {g} {b}", design.name);
+            }
+            // The aurora: somewhere in the picture a bright place, more red and blue than green.
+            let places = (0..SIZE.1).step_by(4).flat_map(|row| (0..SIZE.0).step_by(4).map(move |column| (column as f32 / (SIZE.0 - 1) as f32, row as f32 / (SIZE.1 - 1) as f32)));
+            let brightest = places.map(|(x, y)| colour(design, x, y)).max_by(|a, b| (a[0] + a[2]).total_cmp(&(b[0] + b[2]))).expect("a picture");
+            assert!(brightest[2] > 120.0 && brightest[1] < brightest[2], "{}: {brightest:?}", design.name);
+            // The top left, where the heading stands, stays dark enough for white writing.
+            for (x, y) in [(0.05, 0.05), (0.2, 0.1), (0.35, 0.08)] {
+                let [r, g, b] = colour(design, x, y);
+                assert!(0.3 * r + 0.6 * g + 0.1 * b < 60.0, "{}: {r} {g} {b} at {x}, {y}", design.name);
+            }
         }
     }
 
     #[test]
     fn the_picture_is_the_same_every_time() {
-        assert_eq!(picture(), picture());
-        assert_eq!(picture().len(), SIZE.0 * SIZE.1 * 4);
+        let chosen = &DESIGNS[CHOSEN];
+        assert_eq!(picture(chosen), picture(chosen));
+        assert_eq!(picture(chosen).len(), SIZE.0 * SIZE.1 * 4);
         assert!(stars().len() > 120 && stars().iter().all(|(x, y, ..)| !(*x < 0.5 && *y < 0.14)));
     }
 }

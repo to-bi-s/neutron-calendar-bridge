@@ -85,8 +85,10 @@ pub struct Window {
     /// The window has no title bar of its own (the Mac): its three buttons stand in the side panel's top, and
     /// everything begins a little lower.
     pub seamless: bool,
-    /// The night sky with its aurora, the dark window's ground (aurora.rs): made when the window opens.
+    /// The night sky with its aurora, the dark window's ground (aurora.rs): made when the window opens. And
+    /// which of the skies there are it is.
     sky: Option<rust_glass::paint::ImageId>,
+    pub aurora: usize,
     /// Frames that come faster than any screen shows them.
     hurry: Hurry,
     /// The second that is being counted, and its frames so far (NEUTRON_GLASS_FRAMES).
@@ -122,7 +124,7 @@ impl Hurry {
 
 impl Window {
     pub fn new(link: Link) -> Window {
-        Window { link, state: Json::Null, texts: Texts::default(), page: Page::Overview, asked: HashMap::new(), started: false, system_dark: false, forced_dark: None, problem: None, herbert: crate::herbert::Herbert::default(), mind: crate::mind::Mind::default(), side: SIDE, keep: None, dragging: None, seamless: false, sky: None, hurry: Hurry::default(), counted: (0, 0) }
+        Window { link, state: Json::Null, texts: Texts::default(), page: Page::Overview, asked: HashMap::new(), started: false, system_dark: false, forced_dark: None, problem: None, herbert: crate::herbert::Herbert::default(), mind: crate::mind::Mind::default(), side: SIDE, keep: None, dragging: None, seamless: false, sky: None, aurora: crate::aurora::CHOSEN, hurry: Hurry::default(), counted: (0, 0) }
     }
 
     /// The window's own things are kept in this file: so far the side panel's width.
@@ -672,15 +674,16 @@ fn foot_icon(ui: &mut Ui, which: usize, middle: Vec2, ink: Color) {
 /// all round, so a tile lifts off the page without the deep, round edge a button has. (Tobi, 2026-12-24: glass
 /// tiles, "the 3D effect less extreme" than the buttons and than the side panel's first tile.)
 fn tile_glass(dark: bool) -> Material {
-    let tint = if dark { Color::hex(0x9a8ad6).alpha(0.13) } else { Color::WHITE.alpha(0.6) };
+    // (in the dark window: dark glass that lets little through, not milky; Tobi, 2026-12-25)
+    let tint = if dark { Color::hex(0x100e1c).alpha(0.6) } else { Color::WHITE.alpha(0.6) };
     Material {
         refraction: 5.0,
         depth: 5.0,
         outer_refraction: 0.0,
         dispersion: 0.0,
-        blur: 9.0,
+        blur: if dark { 16.0 } else { 9.0 },
         light_range: (0.9, 1.0),
-        dark_range: (0.075, 0.5),
+        dark_range: (0.02, 0.4),
         rim: 0.42,
         rim_base: 0.6,
         dark_edge: 0.0,
@@ -828,7 +831,8 @@ mod seamless {
 
 impl App for Window {
     fn setup(&mut self, ctx: &mut Context) {
-        self.sky = Some(ctx.add_image(crate::aurora::SIZE.0 as u32, crate::aurora::SIZE.1 as u32, crate::aurora::picture()));
+        let design = &crate::aurora::DESIGNS[self.aurora.min(crate::aurora::DESIGNS.len() - 1)];
+        self.sky = Some(ctx.add_image(crate::aurora::SIZE.0 as u32, crate::aurora::SIZE.1 as u32, crate::aurora::picture(design)));
     }
 
     fn window_created(&mut self, window: &rust_glass::winit::window::Window) {
