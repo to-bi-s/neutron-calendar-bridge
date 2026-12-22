@@ -60,6 +60,25 @@ pub enum Item {
     Wash { x: f32, y: f32, w: f32, h: f32, top: ([f32; 3], f32), bottom: ([f32; 3], f32) },
 }
 
+/// The outline something is cut to while it is painted (what moves behind a cut that stands still: an eyelid
+/// behind the eye's round opening). Upright, like everything here.
+#[derive(Clone, Copy, Debug)]
+pub struct Cut {
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+    pub oval: bool,
+}
+
+/// One thing of the card to paint, with the motions it takes part in.
+pub struct Thing {
+    pub item: Item,
+    /// Their numbers in the card's list of motions, the outermost first.
+    pub moves: std::sync::Arc<[usize]>,
+    pub cut: Option<Cut>,
+}
+
 /// Points of the picture a shape is measured in, to one unit of the card.
 const FINE: f32 = 4.0;
 /// Fruit, by the class of its shape; and what marks its plant as not ripe.
@@ -113,7 +132,8 @@ fn painted(shape: &Shape, line: bool, card: (f32, f32, f32, f32)) -> Option<Pict
     }
     // What it is cut to: only where every cut's outline covers it.
     let mut inside: Option<Vec<f32>> = None;
-    for cut in &shape.cuts {
+    // (a cut that the shape moves behind is made when it is painted, not here)
+    for (cut, _) in shape.cuts.iter().filter(|(_, shared)| *shared >= shape.motions.len()) {
         let mut mask = tiny_skia::Pixmap::new(w as u32, h as u32)?;
         let mut white = tiny_skia::Paint { anti_alias: true, ..tiny_skia::Paint::default() };
         white.set_color_rgba8(255, 255, 255, 255);
@@ -393,34 +413,50 @@ fn strokes(shape: &Shape, width: f32, colour: [f32; 3], alpha: f32, items: &mut 
 
 /// The card's shapes as things to paint. `glass_from`: how thick (in the card's units) a thing in his surroundings
 /// has to be to be glass at the size the card is shown; Herbert's own shapes are glass from 2 units.
-pub fn of(shapes: &[Shape], card: (f32, f32, f32, f32), glass_from: f32) -> Vec<Item> {
-    let mut items = Vec::new();
+pub fn of(shapes: &[Shape], card: (f32, f32, f32, f32), glass_from: f32) -> Vec<Thing> {
+    let mut things: Vec<Thing> = Vec::new();
+    let none: std::sync::Arc<[usize]> = std::sync::Arc::from(Vec::new());
     // The oval of the eye we are in, for the clear lens over it once its pupil and glints are drawn.
     let mut eye: Option<(f32, f32, f32, f32)> = None;
-    let lens = |eye: &mut Option<(f32, f32, f32, f32)>, items: &mut Vec<Item>| {
+    // (the motions of the eye's white: its lens goes with it)
+    let mut eye_moves = none.clone();
+    let lens = |eye: &mut Option<(f32, f32, f32, f32)>, moves: &std::sync::Arc<[usize]>, things: &mut Vec<Thing>| {
         if let Some((x, y, w, h)) = eye.take() {
-            items.push(Item::Body { pieces: vec![Piece { x, y, w, h, form: Form::Oval, colour: [255.0; 3], strength: 0.0 }], glass: Glassy::Clear, fuse: 0.0 });
+            let item = Item::Body { pieces: vec![Piece { x, y, w, h, form: Form::Oval, colour: [255.0; 3], strength: 0.0 }], glass: Glassy::Clear, fuse: 0.0 };
+            things.push(Thing { item, moves: moves.clone(), cut: None });
         }
     };
     for shape in shapes {
         let in_eye = ["eye", "eye-left", "eye-right", "pupil", "pupil-core", "iris", "glint", "lid"].iter().any(|class| shape.names.within(class));
         if !in_eye {
-            lens(&mut eye, &mut items);
+            lens(&mut eye, &eye_moves, &mut things);
         }
+        let moves: std::sync::Arc<[usize]> = if shape.motions.is_empty() { none.clone() } else { std::sync::Arc::from(shape.motions.clone()) };
+        // (what it is cut to while it moves: the first cut that does not move with it)
+        let cut = shape.cuts.iter().find(|(_, shared)| *shared < shape.motions.len()).map(|(outline, _)| {
+            let bounds = outline.bounds();
+            Cut { x: bounds.x() + bounds.width() / 2.0, y: bounds.y() + bounds.height() / 2.0, w: bounds.width(), h: bounds.height(), oval: outline.segments().any(|segment| matches!(segment, tiny_skia::PathSegment::QuadTo(..) | tiny_skia::PathSegment::CubicTo(..))) }
+        });
+        // What this shape becomes, in the order it is painted.
+        let mut items: Vec<Item> = Vec::new();
         let mut became_glass = false;
-        let before = items.len();
+        let before = 0;
+        if shape.names.is("eye-white") {
+            eye_moves = moves.clone();
+        }
         if let Some(picture) = painted(shape, false, card) {
             became_glass = filling(shape, &picture, card, glass_from, in_eye, &mut eye, &mut items);
         }
-        if let Some((_, width, strength)) = &shape.line {
+        'line: {
+            let Some((_, width, strength)) = &shape.line else { break 'line };
             let ink = shape.opacity * strength;
             if ink < 0.04 || *width <= 0.0 {
-                continue;
+                break 'line;
             }
-            let Some(picture) = painted(shape, true, card) else { continue };
+            let Some(picture) = painted(shape, true, card) else { break 'line };
             let covered: Vec<usize> = (0..picture.cover.len()).filter(|index| picture.cover[*index] > 0.5).collect();
             if covered.is_empty() {
-                continue;
+                break 'line;
             }
             let colour = covered.iter().fold([0.0; 3], |sum, index| [sum[0] + picture.colour[*index][0], sum[1] + picture.colour[*index][1], sum[2] + picture.colour[*index][2]]).map(|sum| sum / covered.len() as f32);
             if became_glass && !in_eye {
@@ -455,9 +491,10 @@ pub fn of(shapes: &[Shape], card: (f32, f32, f32, f32), glass_from: f32) -> Vec<
                 strokes(shape, *width, colour, ink, &mut items);
             }
         }
+        things.extend(items.into_iter().map(|item| Thing { item, moves: moves.clone(), cut }));
     }
-    lens(&mut eye, &mut items);
-    items
+    lens(&mut eye, &eye_moves, &mut things);
+    things
 }
 
 fn strength_of(glass: Glassy) -> f32 {
@@ -581,8 +618,8 @@ fn filling(shape: &Shape, picture: &Picture, card: (f32, f32, f32, f32), glass_f
 }
 
 /// How many bodies and pieces of glass a list holds.
-pub fn count(items: &[Item]) -> (usize, usize) {
-    items.iter().fold((0, 0), |(bodies, pieces), item| match item {
+pub fn count(things: &[Thing]) -> (usize, usize) {
+    things.iter().fold((0, 0), |(bodies, pieces), thing| match &thing.item {
         Item::Body { pieces: its, .. } => (bodies + 1, pieces + its.len()),
         _ => (bodies, pieces),
     })

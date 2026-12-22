@@ -9,7 +9,7 @@ use std::fmt::Write as _;
 
 use usvg::roxmltree::{Document, Node};
 
-use crate::styles::{Origin, Resolved, Sheet, origin, svg_transform};
+use crate::styles::{Animation, Origin, Pose, Resolved, Sheet, origin, svg_transform};
 
 /// What a shape's element was called: its own classes first, then those of each thing it stands in.
 #[derive(Clone, Default, Debug)]
@@ -34,6 +34,28 @@ impl Names {
     }
 }
 
+/// Something that moves: an element with an animation, and how its poses (which are in its own numbers, round its
+/// own turning point) become movements on the card.
+pub struct Motion {
+    pub animation: Animation,
+    /// From the turning point's numbers to the card's.
+    before: tiny_skia::Transform,
+    /// From the card, as the still drawing has the element, back to the turning point's numbers.
+    after: tiny_skia::Transform,
+}
+
+impl Motion {
+    /// What a pose does to a point of the still card.
+    pub fn moved(&self, pose: Pose) -> tiny_skia::Transform {
+        self.before.pre_concat(posed(pose)).pre_concat(self.after)
+    }
+}
+
+/// A pose as a transform: grown, then turned, then moved.
+fn posed(pose: Pose) -> tiny_skia::Transform {
+    tiny_skia::Transform::from_translate(pose.x, pose.y).pre_concat(tiny_skia::Transform::from_rotate(pose.turn)).pre_scale(pose.wide, pose.high)
+}
+
 pub enum Paint {
     Colour([f32; 3]),
     Shaded(tiny_skia::Shader<'static>),
@@ -49,7 +71,11 @@ pub struct Shape {
     /// How much of it shows (its own opacity and that of everything it stands in).
     pub opacity: f32,
     /// Outlines it is cut to (a `clip-path` on something it stands in): only what lies inside all of them shows.
-    pub cuts: Vec<std::sync::Arc<tiny_skia::Path>>,
+    /// With each, how many of the shape's motions it shares (a cut that stands still while the shape moves behind
+    /// it has fewer than the shape).
+    pub cuts: Vec<(std::sync::Arc<tiny_skia::Path>, usize)>,
+    /// The motions it takes part in (their numbers in the card's list), the outermost first.
+    pub motions: Vec<usize>,
 }
 
 const SHAPES: [&str; 7] = ["path", "rect", "circle", "ellipse", "line", "polyline", "polygon"];
@@ -70,6 +96,8 @@ struct Writer<'a> {
     pending: Vec<(String, String, f64, f64)>,
     /// Their transforms, once the boxes are known.
     settled: &'a HashMap<String, String>,
+    /// The elements that have an animation: their id, the animation, and where they turn round.
+    animated: Vec<(String, Animation, Origin)>,
 }
 
 impl Writer<'_> {
@@ -122,6 +150,9 @@ impl Writer<'_> {
         );
         self.names.insert(id.clone(), Names { chain: chain_here.clone(), layer, blurred, shape: SHAPES.contains(&tag) });
 
+        if let Some(animation) = self.sheet.animation(&resolved) {
+            self.animated.push((id.clone(), animation, origin(&resolved)));
+        }
         let _ = write!(self.out, r#"<{tag} id="{}""#, escaped(&id));
         let css_transform = resolved.values.contains_key("css-transform");
         for attribute in node.attributes() {
@@ -170,6 +201,10 @@ impl Writer<'_> {
     }
 }
 
+/// The drawing's own numbers begin at (LEFT, UP); usvg counts from the corner of its picture.
+const LEFT: f32 = -100.0;
+const UP: f32 = -72.0;
+
 fn paint_of(paint: &usvg::Paint, over: tiny_skia::Transform, opacity: f32) -> Option<Paint> {
     let stops = |stops: &[usvg::Stop]| stops.iter().map(|stop| tiny_skia::GradientStop::new(stop.offset().get(), tiny_skia::Color::from_rgba8(stop.color().red, stop.color().green, stop.color().blue, (stop.opacity().get() * opacity * 255.0) as u8))).collect::<Vec<_>>();
     match paint {
@@ -184,14 +219,22 @@ fn paint_of(paint: &usvg::Paint, over: tiny_skia::Transform, opacity: f32) -> Op
     }
 }
 
-/// The drawing's own numbers begin at (LEFT, UP); usvg counts from the corner of its picture.
-const LEFT: f32 = -100.0;
-const UP: f32 = -72.0;
+/// What `gather` carries down the drawing.
+struct Down<'a> {
+    named: &'a HashMap<String, Names>,
+    /// Which motion an element (by its id) has.
+    moving: &'a HashMap<String, usize>,
+}
 
-fn gather(group: &usvg::Group, opacity: f32, named: &HashMap<String, Names>, within: Option<&Names>, cuts: &[std::sync::Arc<tiny_skia::Path>], shapes: &mut Vec<Shape>) {
+fn gather(group: &usvg::Group, opacity: f32, down: &Down, within: Option<&Names>, cuts: &[(std::sync::Arc<tiny_skia::Path>, usize)], motions: &[usize], shapes: &mut Vec<Shape>) {
+    let named = down.named;
     let here = named.get(group.id()).or(within);
     let opacity = opacity * group.opacity().get();
     let to_card = tiny_skia::Transform::from_translate(LEFT, UP);
+    let mut motions = motions.to_vec();
+    if let Some(motion) = down.moving.get(group.id()) {
+        motions.push(*motion);
+    }
     // What this group is cut to: the shapes of its clip path, as one outline, in the card's units.
     let mut cuts = cuts.to_vec();
     if let Some(clip) = group.clip_path() {
@@ -211,12 +254,12 @@ fn gather(group: &usvg::Group, opacity: f32, named: &HashMap<String, Names>, wit
         }
         add(clip.root(), group.abs_transform().pre_concat(clip.transform()).post_concat(to_card), &mut outline);
         if let Some(outline) = outline.finish() {
-            cuts.push(std::sync::Arc::new(outline));
+            cuts.push((std::sync::Arc::new(outline), motions.len()));
         }
     }
     for child in group.children() {
         match child {
-            usvg::Node::Group(inner) => gather(inner, opacity, named, here, &cuts, shapes),
+            usvg::Node::Group(inner) => gather(inner, opacity, down, here, &cuts, &motions, shapes),
             usvg::Node::Path(path) if path.is_visible() => {
                 // (its own name; where usvg has moved that to a group around it, the group's)
                 let names = named.get(path.id()).or_else(|| named.get(group.id()).filter(|names| names.shape)).or(here).cloned().unwrap_or_default();
@@ -231,6 +274,7 @@ fn gather(group: &usvg::Group, opacity: f32, named: &HashMap<String, Names>, wit
                     line: path.stroke().and_then(|stroke| Some((paint_of(stroke.paint(), over, 1.0)?, stroke.width().get() * grown, stroke.opacity().get()))),
                     opacity,
                     cuts: cuts.clone(),
+                    motions: motions.iter().copied().chain(down.moving.get(path.id()).copied()).collect(),
                 });
             }
             _ => {}
@@ -240,7 +284,7 @@ fn gather(group: &usvg::Group, opacity: f32, named: &HashMap<String, Names>, wit
 
 /// The shapes of a card: `classes` are the words its root carries (the hour, the season, the feasts), `layers` the
 /// drawings from back to front, `sheets` the style sheets that dress them.
-pub fn of_card(classes: &str, layers: &[&str], sheets: &[&str]) -> Result<Vec<Shape>, String> {
+pub fn of_card(classes: &str, layers: &[&str], sheets: &[&str]) -> Result<(Vec<Shape>, Vec<Motion>), String> {
     let sheet = Sheet::parse(&sheets.join("\n"));
     let source = format!(r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="-100 -72 400 243" width="400" height="243"><g class="herbert has-nature is-enabled {classes}">{}</g></svg>"#, layers.concat());
     let document = Document::parse(&source).map_err(|error| format!("the drawing cannot be read: {error}"))?;
@@ -249,13 +293,14 @@ pub fn of_card(classes: &str, layers: &[&str], sheets: &[&str]) -> Result<Vec<Sh
     let mut last = None;
     // Twice where a shape grows or turns round a part of its own box: its box has to be known first.
     for _ in 0..2 {
-        let mut writer = Writer { sheet: &sheet, out: String::with_capacity(source.len() * 2), names: HashMap::new(), next: 0, pending: Vec::new(), settled: &settled };
+        let mut writer = Writer { sheet: &sheet, out: String::with_capacity(source.len() * 2), names: HashMap::new(), next: 0, pending: Vec::new(), settled: &settled, animated: Vec::new() };
         writer.element(document.root_element(), &Resolved::default(), &[], "back", false, 0);
         let tree = usvg::Tree::from_str(&writer.out, &options).map_err(|error| format!("the drawing's shapes cannot be read: {error}"))?;
         let pending = std::mem::take(&mut writer.pending);
         let names = std::mem::take(&mut writer.names);
+        let animated = std::mem::take(&mut writer.animated);
         if pending.is_empty() {
-            last = Some((tree, names));
+            last = Some((tree, names, animated));
             break;
         }
         let mut found = settled.clone();
@@ -267,10 +312,30 @@ pub fn of_card(classes: &str, layers: &[&str], sheets: &[&str]) -> Result<Vec<Sh
             found.insert(id, transform);
         }
         settled = found;
-        last = Some((tree, names));
+        last = Some((tree, names, animated));
     }
-    let (tree, names) = last.ok_or("no drawing")?;
+    let (tree, names, animated) = last.ok_or("no drawing")?;
+    // What moves: each animated element's place on the card, and its turning point.
+    let to_card = tiny_skia::Transform::from_translate(LEFT, UP);
+    let (mut motions, mut moving) = (Vec::new(), HashMap::new());
+    for (id, animation, origin) in animated {
+        let (on_card, bounds) = match tree.node_by_id(&id) {
+            Some(usvg::Node::Group(group)) => (group.abs_transform(), group.bounding_box()),
+            Some(usvg::Node::Path(path)) => (path.abs_transform(), path.bounding_box()),
+            _ => continue,
+        };
+        let (x, y) = match origin {
+            Origin::Place(x, y) => (x as f32, y as f32),
+            Origin::OfBox(x, y) => (bounds.x() + x as f32 * bounds.width(), bounds.y() + y as f32 * bounds.height()),
+        };
+        let on_card = on_card.post_concat(to_card);
+        // (the element's own transform while it rests, round its turning point: the still drawing has it in)
+        let own = tiny_skia::Transform::from_translate(x, y).pre_concat(posed(animation.rest)).pre_translate(-x, -y);
+        let (Some(without_own), Some(back)) = (own.invert(), on_card.invert()) else { continue };
+        moving.insert(id, motions.len());
+        motions.push(Motion { animation, before: on_card.pre_concat(without_own).pre_translate(x, y), after: tiny_skia::Transform::from_translate(-x, -y).pre_concat(back) });
+    }
     let mut shapes = Vec::new();
-    gather(tree.root(), 1.0, &names, None, &[], &mut shapes);
-    Ok(shapes)
+    gather(tree.root(), 1.0, &Down { named: &names, moving: &moving }, None, &[], &[], &mut shapes);
+    Ok((shapes, motions))
 }

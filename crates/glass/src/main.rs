@@ -51,20 +51,24 @@ fn main() {
     }
 }
 
-/// Herbert's card alone: `--card <year-month-day> <hour> <out.png> [points per unit] [width in his units]`.
+/// Herbert's card alone: `--card <year-month-day> <hour> <out.png> [points per unit] [width in his units] [--at <seconds>]`
+/// (the last: the moment of its movements).
 fn card(words: &[String]) -> Result<(), String> {
     let (day, hour, out) = (words.first().ok_or("which day?")?, words.get(1).and_then(|hour| hour.parse::<u32>().ok()).ok_or("which hour?")?, words.get(2).ok_or("where to?")?);
     let numbers: Vec<u32> = day.split('-').filter_map(|part| part.parse().ok()).collect();
     let [year, month, on] = numbers[..] else { return Err("the day as year-month-day".into()) };
     let scale = words.get(3).and_then(|scale| scale.parse::<f32>().ok()).unwrap_or(2.6);
     let width = words.get(4).and_then(|width| width.parse::<f32>().ok()).unwrap_or(374.8);
-    let moment = herbert::Moment { date: (year as i32, month, on), hour, place: (50.9, 10.0), ahead: 1.0, width: width.round() as u32, glass_from: 3.2 / scale };
+    let moment = herbert::Moment { date: (year as i32, month, on), hour, place: (50.9, 10.0), ahead: 1.0, width: width.round() as u32, glass_from: 3.2 / scale }; // (a large picture: glass from 3.2 points)
+    // (the moment of its movements: `--at 1.5`, seconds)
+    let time = words.iter().position(|word| word == "--at").and_then(|at| words.get(at + 1)).and_then(|time| time.parse::<f32>().ok()).unwrap_or(0.0);
     let started = std::time::Instant::now();
-    let items = herbert::build(&moment)?;
+    let built = herbert::build(&moment)?;
     let took = started.elapsed();
-    let (bodies, pieces) = drops::count(&items);
+    let (bodies, pieces) = drops::count(&built.things);
+    let (things, motions) = (built.things.len(), built.motions.len());
     let (w, h) = ((width * scale * 2.0) as u32, (241.5 * scale * 2.0) as u32);
-    let mut app = herbert::Alone { items };
+    let mut app = herbert::Alone { card: built, time };
     let mut host = Headless::new(w, h, 2.0)?;
     app.setup(&mut host.ctx);
     host.settle(&mut app, 2.0);
@@ -73,7 +77,7 @@ fn card(words: &[String]) -> Result<(), String> {
     encoder.set_color(png::ColorType::Rgba);
     encoder.set_depth(png::BitDepth::Eight);
     encoder.write_header().and_then(|mut writer| writer.write_image_data(&host.pixels())).map_err(|error| error.to_string())?;
-    println!("{out}: {} things, {bodies} bodies of glass, {pieces} drops, built in {:.0} ms", app.items.len(), took.as_secs_f64() * 1000.0);
+    println!("{out}: {things} things, {bodies} bodies of glass, {pieces} drops, {motions} things that move, built in {:.0} ms", took.as_secs_f64() * 1000.0);
     Ok(())
 }
 
@@ -95,6 +99,7 @@ fn picture(words: &[String]) -> Result<(), String> {
         let numbers: Vec<u32> = words.get(at + 1).map(String::as_str).unwrap_or("").split('-').filter_map(|part| part.parse().ok()).collect();
         let ([year, month, on], Some(hour)) = (numbers[..].try_into().unwrap_or([2027, 8, 8]), words.get(at + 2).and_then(|hour| hour.parse::<u32>().ok())) else { return Err("--herbert <year-month-day> <hour>".into()) };
         app.herbert.pinned = Some(((year as i32, month, on), hour));
+        app.herbert.frozen = Some(0.0);
     }
     app.forced_dark = if words.iter().any(|word| word == "--dark") { Some(true) } else if words.iter().any(|word| word == "--light") { Some(false) } else { None };
     let (width, height) = after("--size").and_then(|size| size.split_once('x')).and_then(|(w, h)| Some((w.parse::<f32>().ok()?, h.parse::<f32>().ok()?))).unwrap_or((1060.0, 720.0));
@@ -111,6 +116,16 @@ fn picture(words: &[String]) -> Result<(), String> {
         }
         println!("the whole window drawn anew: {:.1} ms a frame, {} passes", started.elapsed().as_secs_f64() * 1000.0 / 60.0, host.info.gpu.passes);
         host.set_full_redraw(false);
+        // (and how long a frame takes in which only his card has moved)
+        let frozen = app.herbert.frozen.take();
+        host.settle(&mut app, 0.3);
+        let started = std::time::Instant::now();
+        for _ in 0..60 {
+            host.step(&mut app, 1.0 / 40.0, &[]);
+            let _ = host.pixels();
+        }
+        println!("a frame in which his card moves: {:.1} ms, {} passes, {} glasses", started.elapsed().as_secs_f64() * 1000.0 / 60.0, host.info.gpu.passes, host.info.gpu.glasses);
+        app.herbert.frozen = frozen;
         host.settle(&mut app, 0.5);
     }
     let file = std::fs::File::create(out).map_err(|error| format!("{out}: {error}"))?;

@@ -2,8 +2,13 @@
 //!
 //! The drawing is the one his card in the simple window shows (crates/ui/src/herbert: `nature_art::still`, his own
 //! frame, and the two style sheets). It is read into shapes (shapes.rs) and the shapes are turned into drops
-//! (drops.rs), away from the window's thread, once for each hour. He stands still so far: nothing of his card moves
-//! in glass yet.
+//! (drops.rs), away from the window's thread, once for each hour.
+//!
+//! What moves by itself in the simple window moves here: his breathing, his tail, the plants in the wind, the sun's
+//! rays, a bee's wings, the stars. Those are animations of his style sheets, which are read with the styles; when
+//! the card is painted, each drop is put where its shape's animations have it at that moment. His blinking, which
+//! his own code starts in the simple window, is given a beat here. What his code does beyond that (things flying
+//! across, his reactions, his speech) is not here yet.
 
 use std::sync::{Arc, Mutex};
 
@@ -11,8 +16,8 @@ use neutron_ui::herbert::{almanac, frame, nature_art, sky};
 use rust_glass::Waker;
 use rust_glass::prelude::*;
 
-use crate::drops::{self, Form, Glassy, Item, Piece};
-use crate::shapes;
+use crate::drops::{self, Form, Glassy, Item, Piece, Thing};
+use crate::shapes::{self, Motion};
 
 const HERBERT_CSS: &str = include_str!("../../ui/page/herbert/herbert.css");
 const NATURE_CSS: &str = include_str!("../../ui/src/herbert/nature.css");
@@ -31,6 +36,16 @@ const VIBRANCE: f32 = 0.31;
 /// What the correction gets on top where it is made on the colours instead of on a finished picture: the glass
 /// adds light of its own (more colour, less light).
 const EXTRA: (f32, f32) = (1.13, 0.93);
+
+/// How thick, in points on the screen, a thing of his surroundings has to be to be glass. Thinner glass is not
+/// seen as glass, and every body of glass costs drawing time in every frame in which his card moves: measured on a
+/// September card in the side panel (M4 Max), a moving frame takes 19 ms with glass from 3.2 points, 8 ms from 5,
+/// 7 ms from 7, and the card looks the same. (NEUTRON_GLASS_FROM tries another number.)
+fn thinnest_glass() -> f32 {
+    std::env::var("NEUTRON_GLASS_FROM").ok().and_then(|points| points.parse().ok()).unwrap_or(THINNEST_GLASS)
+}
+
+const THINNEST_GLASS: f32 = 5.0;
 
 /// The moment a card is for, and how wide it is (in his units, rounded).
 #[derive(Clone, PartialEq, Debug)]
@@ -56,27 +71,36 @@ impl Moment {
             place: sky::place_of(&zone),
             ahead: f64::from(now.offset().fix().local_minus_utc()) / 3600.0,
             width: width.round() as u32,
-            // (glass thinner than about three points on the screen is not seen as glass)
-            glass_from: 3.2 / points_per_unit,
+            glass_from: thinnest_glass() / points_per_unit,
         }
     }
 }
 
+/// A card: its things in the order they are painted, and what moves.
+pub struct Card {
+    pub things: Vec<Thing>,
+    pub motions: Vec<Motion>,
+}
+
+/// His blinking: in the simple window his code gives his eyelids the animation for a moment, every few seconds.
+/// Here the sheet does it, with a pause between two blinks (`--glass-every` is this module's own word).
+const BLINKING: &str = ".herbert .lid { animation: herbert-blink 180ms ease-in-out infinite; --glass-every: 4.6s; }";
+
 /// The card of a moment as things to paint.
-pub fn build(moment: &Moment) -> Result<Vec<Item>, String> {
+pub fn build(moment: &Moment) -> Result<Card, String> {
     let date = almanac::Date::new(moment.date.0, moment.date.1, moment.date.2);
     let still = nature_art::still(date, moment.hour, moment.place, moment.ahead);
     let stage = format!(r#"<g class="herbert-stage">{}</g>"#, frame::SVG);
-    let shapes = shapes::of_card(&still.classes, &[&still.back, &stage, &still.front], &[HERBERT_CSS, NATURE_CSS])?;
+    let (shapes, motions) = shapes::of_card(&still.classes, &[&still.back, &stage, &still.front], &[HERBERT_CSS, NATURE_CSS, BLINKING])?;
     let width = moment.width as f32;
-    Ok(drops::of(&shapes, (100.0 - width / 2.0, TOP, width, HEIGHT), moment.glass_from))
+    Ok(Card { things: drops::of(&shapes, (100.0 - width / 2.0, TOP, width, HEIGHT), moment.glass_from), motions })
 }
 
 #[derive(Default)]
 struct Made {
     /// The moment that is being built or was built last.
     wanted: Option<Moment>,
-    card: Option<(Moment, Arc<Vec<Item>>)>,
+    card: Option<(Moment, Arc<Card>)>,
 }
 
 /// His card, kept between frames: what was built, and what is being built.
@@ -85,6 +109,8 @@ pub struct Herbert {
     made: Arc<Mutex<Made>>,
     /// A day and an hour to show instead of now (for a picture): then the card is built at once, not in the background.
     pub pinned: Option<((i32, u32, u32), u32)>,
+    /// The moment of its movements to show, in seconds (for a picture); else the window's own time.
+    pub frozen: Option<f32>,
 }
 
 impl Herbert {
@@ -96,23 +122,23 @@ impl Herbert {
         let width = card.width() / scale;
         let mut made = self.made.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let moment = match self.pinned {
-            Some((date, hour)) => Moment { date, hour, place: (50.9, 10.0), ahead: 1.0, width: width.round() as u32, glass_from: 3.2 / scale },
+            Some((date, hour)) => Moment { date, hour, place: (50.9, 10.0), ahead: 1.0, width: width.round() as u32, glass_from: thinnest_glass() / scale },
             None => Moment::now(width, scale),
         };
         if made.wanted.as_ref() != Some(&moment) {
             made.wanted = Some(moment.clone());
             if self.pinned.is_some() {
-                if let Ok(items) = build(&moment) {
-                    made.card = Some((moment, Arc::new(items)));
+                if let Ok(card) = build(&moment) {
+                    made.card = Some((moment, Arc::new(card)));
                 }
             } else {
                 let (shared, waker): (Arc<Mutex<Made>>, Option<Waker>) = (self.made.clone(), ui.ctx.waker());
                 std::thread::spawn(move || {
-                    if let Ok(items) = build(&moment) {
+                    if let Ok(built) = build(&moment) {
                         if let Ok(mut made) = shared.lock() {
                             // (only if nobody has asked for another one meanwhile)
                             if made.wanted.as_ref() == Some(&moment) {
-                                made.card = Some((moment, Arc::new(items)));
+                                made.card = Some((moment, Arc::new(built)));
                             }
                         }
                         if let Some(waker) = waker {
@@ -122,12 +148,16 @@ impl Herbert {
                 });
             }
         }
-        let items = made.card.as_ref().map(|(_, items)| items.clone());
+        let built = made.card.as_ref().map(|(_, card)| card.clone());
         drop(made);
         // The card's ground: the purple of his card in the simple window. His sky's own colour is washed over it.
         ui.painter().gradient(card, 16.0, colour([0x34 as f32, 0x24 as f32, 0x6f as f32], 1.0), colour([0x24 as f32, 0x16 as f32, 0x50 as f32], 1.0), vec2(0.0, 1.0));
-        let Some(items) = items else { return };
-        paint(ui, card, &items, scale);
+        let Some(built) = built else { return };
+        paint(ui, card, &built, scale, self.frozen.unwrap_or(ui.ctx.time as f32));
+        // (what moves is painted again: thirty times a second is enough for wind and breath)
+        if self.frozen.is_none() && !built.motions.is_empty() {
+            ui.ctx.request_repaint_after(std::time::Duration::from_millis(33));
+        }
     }
 }
 
@@ -204,16 +234,40 @@ fn material(glass: Glassy, size: f32) -> Material {
     }
 }
 
-/// Paints the card's things into its place: `scale` points to one of his units, his middle in the card's middle.
-pub fn paint(ui: &mut Ui, card: Rect, items: &[Item], scale: f32) {
+/// A thing as it stands at a moment: moved by the motions it takes part in, and how much of it shows.
+fn moved(thing: &Thing, motions: &[Motion], time: f32) -> (Option<tiny_skia::Transform>, f32) {
+    if thing.moves.is_empty() {
+        return (None, 1.0);
+    }
+    let (mut all, mut shows, mut still) = (tiny_skia::Transform::identity(), 1.0, true);
+    for index in thing.moves.iter() {
+        let Some(motion) = motions.get(*index) else { continue };
+        let (pose, part) = motion.animation.at(time);
+        shows *= part;
+        if pose != motion.animation.rest {
+            // (the outermost first: what stands inside has moved before its surroundings move it along)
+            all = all.pre_concat(motion.moved(pose));
+            still = false;
+        }
+    }
+    (if still { None } else { Some(all) }, shows)
+}
+
+/// Paints the card into its place: `scale` points to one of his units, his middle in the card's middle; `time`
+/// seconds into its movements.
+pub fn paint(ui: &mut Ui, card: Rect, built: &Card, scale: f32, time: f32) {
     let origin = vec2(card.center().x - 100.0 * scale, card.min.y - TOP * scale);
     let place = |x: f32, y: f32, w: f32, h: f32| Rect::from_center_size(vec2(origin.x + x * scale, origin.y + y * scale), vec2(w * scale, h * scale));
     let oval = |rect: Rect| {
         let small = rect.width().min(rect.height());
         Corner::Stretched { base: vec2(small, small), power: 2.0 }
     };
-    let shape = |piece: &Piece, glass: Glassy| {
-        let rect = place(piece.x, piece.y, piece.w, piece.h);
+    // A point, and a size, after a thing's movement (sizes grow with it, each way by itself: a wing that folds).
+    let point = |over: &Option<tiny_skia::Transform>, x: f32, y: f32| over.map_or((x, y), |over| (over.sx * x + over.kx * y + over.tx, over.ky * x + over.sy * y + over.ty));
+    let size = |over: &Option<tiny_skia::Transform>, w: f32, h: f32| over.map_or((w, h), |over| (w * over.sx.hypot(over.ky), h * over.kx.hypot(over.sy)));
+    let shape = |piece: &Piece, glass: Glassy, over: &Option<tiny_skia::Transform>| {
+        let ((x, y), (w, h)) = (point(over, piece.x, piece.y), size(over, piece.w, piece.h));
+        let rect = place(x, y, w, h);
         let corner = match piece.form {
             Form::Oval => oval(rect),
             Form::Bar(radius) => Corner::Radius(radius * scale),
@@ -221,50 +275,69 @@ pub fn paint(ui: &mut Ui, card: Rect, items: &[Item], scale: f32) {
         let (more, brighter) = tuning(glass);
         GlassShape::new(rect, corner).tint((piece.strength > 0.0).then(|| colour(tuned(piece.colour, more, brighter), piece.strength.min(1.0))))
     };
-    // The bodies of glass are made ready first (each is told what lies behind it), then everything is painted, cut
-    // to the card's rounded shape.
-    let mut bodies: Vec<Option<Glass>> = Vec::with_capacity(items.len());
-    for (index, item) in items.iter().enumerate() {
-        bodies.push(match item {
+    // Where each thing is at this moment; then the bodies of glass are made ready (each is told what lies behind
+    // it); then everything is painted, cut to the card's rounded shape.
+    let stands: Vec<(Option<tiny_skia::Transform>, f32)> = built.things.iter().map(|thing| moved(thing, &built.motions, time)).collect();
+    let mut bodies: Vec<Option<Glass>> = Vec::with_capacity(built.things.len());
+    for (index, (thing, (over, _))) in built.things.iter().zip(&stands).enumerate() {
+        bodies.push(match &thing.item {
             Item::Body { pieces, glass, fuse } if !pieces.is_empty() => {
                 let size = pieces.iter().map(|piece| piece.w.min(piece.h)).fold(0.0, f32::max) * scale;
-                let mut made = Glass::group(pieces.iter().map(|piece| shape(piece, *glass)).collect(), material(*glass, size)).fuse(fuse * scale);
+                let mut made = Glass::group(pieces.iter().map(|piece| shape(piece, *glass, over)).collect(), material(*glass, size)).fuse(fuse * scale);
                 ui.ctx.prepare_glass(Id::new(("herbert", index)), &mut made, false);
                 Some(made)
             }
             _ => None,
         });
     }
+    let no_fade = rust_glass::paint::Feather { left: 0.0, top: 0.0, right: 0.0, bottom: 0.0 };
     let mut painter = ui.painter();
-    let mask = painter.add_mask(card, 16.0, false, rust_glass::paint::Feather { left: 0.0, top: 0.0, right: 0.0, bottom: 0.0 });
+    let mask = painter.add_mask(card, 16.0, false, no_fade);
     painter.with_mask(mask, |painter| {
-        for (item, body) in items.iter().zip(&bodies) {
-            match item {
+        for ((thing, body), (over, shows)) in built.things.iter().zip(&bodies).zip(&stands) {
+            let one = |painter: &mut rust_glass::paint::Painter| match &thing.item {
                 Item::Body { pieces, glass, .. } => {
-                    let Some(body) = body else { continue };
+                    let Some(body) = body else { return };
                     if matches!(glass, Glassy::Lit | Glassy::Ripe) {
                         // (what is lit throws a little of its light around itself; ripe fruit more, and further)
                         let (reach, bright, more) = if *glass == Glassy::Ripe { (0.55, 0.4, 1.05) } else { (0.45, 0.5, 1.1) };
                         let (mut left, mut top, mut right, mut bottom) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
                         let (mut sum, mut weight) = ([0.0f32; 3], 0.0f32);
                         for piece in pieces {
-                            (left, top) = (left.min(piece.x - piece.w / 2.0), top.min(piece.y - piece.h / 2.0));
-                            (right, bottom) = (right.max(piece.x + piece.w / 2.0), bottom.max(piece.y + piece.h / 2.0));
+                            let ((x, y), (w, h)) = (point(over, piece.x, piece.y), size(over, piece.w, piece.h));
+                            (left, top) = (left.min(x - w / 2.0), top.min(y - h / 2.0));
+                            (right, bottom) = (right.max(x + w / 2.0), bottom.max(y + h / 2.0));
                             let (area, rgb) = (piece.w * piece.h, tuned(piece.colour, 1.5, more));
                             (sum, weight) = ([sum[0] + rgb[0] * area, sum[1] + rgb[1] * area, sum[2] + rgb[2] * area], weight + area);
                         }
                         let small = (right - left).min(bottom - top);
-                        painter.shadow(place((left + right) / 2.0, (top + bottom) / 2.0, right - left, bottom - top), Corner::Capsule, (small * reach).clamp(1.2, 9.0) * scale, colour(sum.map(|sum| sum / weight.max(1e-6)), bright));
+                        painter.shadow(place((left + right) / 2.0, (top + bottom) / 2.0, right - left, bottom - top), Corner::Capsule, (small * reach).clamp(1.2, 9.0) * scale, colour(sum.map(|sum| sum / weight.max(1e-6)), bright * shows));
                     }
                     painter.glass(body);
                 }
-                Item::Halo { x, y, w, h, colour: rgb, alpha, soft } => painter.shadow(place(*x, *y, *w, *h), Corner::Capsule, soft * scale, colour(*rgb, *alpha)),
-                Item::Line { from, to, width, colour: rgb, alpha } => painter.line(vec2(origin.x + from.0 * scale, origin.y + from.1 * scale), vec2(origin.x + to.0 * scale, origin.y + to.1 * scale), width * scale, colour(*rgb, *alpha)),
+                Item::Halo { x, y, w, h, colour: rgb, alpha, soft } => {
+                    let ((x, y), (w, h)) = (point(over, *x, *y), size(over, *w, *h));
+                    painter.shadow(place(x, y, w, h), Corner::Capsule, soft * scale, colour(*rgb, alpha * shows));
+                }
+                Item::Line { from, to, width, colour: rgb, alpha } => {
+                    let (from, to, (width, _)) = (point(over, from.0, from.1), point(over, to.0, to.1), size(over, *width, *width));
+                    painter.line(vec2(origin.x + from.0 * scale, origin.y + from.1 * scale), vec2(origin.x + to.0 * scale, origin.y + to.1 * scale), width * scale, colour(*rgb, alpha * shows));
+                }
                 Item::Dot { x, y, w, h, colour: rgb, alpha } => {
-                    let rect = place(*x, *y, *w, *h);
-                    painter.fill(rect, oval(rect), colour(*rgb, *alpha));
+                    let ((x, y), (w, h)) = (point(over, *x, *y), size(over, *w, *h));
+                    let rect = place(x, y, w, h);
+                    painter.fill(rect, oval(rect), colour(*rgb, alpha * shows));
                 }
                 Item::Wash { x, y, w, h, top, bottom } => painter.gradient(place(x + w / 2.0, y + h / 2.0, *w, *h), 0.0, colour(top.0, top.1), colour(bottom.0, bottom.1), vec2(0.0, 1.0)),
+            };
+            match thing.cut {
+                // (what moves behind a cut that stands still: his eyelid behind the eye's opening)
+                Some(cut) => {
+                    let rect = place(cut.x, cut.y, cut.w, cut.h);
+                    let behind = painter.add_mask(rect, if cut.oval { oval(rect) } else { Corner::Radius(0.0) }, false, no_fade);
+                    painter.with_mask(behind, one);
+                }
+                None => one(painter),
             }
         }
     });
@@ -272,14 +345,16 @@ pub fn paint(ui: &mut Ui, card: Rect, items: &[Item], scale: f32) {
 
 /// A card alone, as wide as given, for a picture of it (main.rs).
 pub struct Alone {
-    pub items: Vec<Item>,
+    pub card: Card,
+    /// The moment of its movements, in seconds.
+    pub time: f32,
 }
 
 impl App for Alone {
     fn update(&mut self, ctx: &mut Context, _: &FrameInfo) {
         let screen = ctx.screen;
         ctx.background().gradient(screen.expand(64.0), 0.0, Color::hex(0x34246f), Color::hex(0x241650), vec2(0.0, 1.0));
-        region(ctx, "card", screen, |ui| paint(ui, screen, &self.items, screen.height() / HEIGHT));
+        region(ctx, "card", screen, |ui| paint(ui, screen, &self.card, screen.height() / HEIGHT, self.time));
     }
 }
 
@@ -290,7 +365,7 @@ mod tests {
     fn moment(date: (i32, u32, u32), hour: u32) -> Moment {
         // (the side panel's card: 231 points wide and 250 high)
         let scale = CARD_HEIGHT / HEIGHT;
-        Moment { date, hour, place: (50.9, 10.0), ahead: 1.0, width: (231.0 / scale).round() as u32, glass_from: 3.2 / scale }
+        Moment { date, hour, place: (50.9, 10.0), ahead: 1.0, width: (231.0 / scale).round() as u32, glass_from: THINNEST_GLASS / scale }
     }
 
     /// His card can be built for every season, by day and by night, and he is on it: his white coat (several bodies
@@ -298,12 +373,13 @@ mod tests {
     #[test]
     fn his_card_is_built_for_every_season() {
         for (date, hour) in [((2027, 1, 15), 9), ((2027, 4, 28), 12), ((2027, 8, 8), 11), ((2027, 9, 8), 15), ((2027, 10, 27), 18), ((2027, 12, 24), 22)] {
-            let items = build(&moment(date, hour)).unwrap_or_else(|error| panic!("{date:?} {hour}: {error}"));
+            let card = build(&moment(date, hour)).unwrap_or_else(|error| panic!("{date:?} {hour}: {error}"));
+            let items: Vec<&Item> = card.things.iter().map(|thing| &thing.item).collect();
             let of = |wanted: Glassy| items.iter().filter(|item| matches!(item, Item::Body { glass, .. } if *glass == wanted)).count();
             assert!(of(Glassy::Milk) >= 5 && of(Glassy::Clear) == 2 && of(Glassy::Vivid) >= 4, "{date:?} {hour}: milk {} clear {} vivid {}", of(Glassy::Milk), of(Glassy::Clear), of(Glassy::Vivid));
             let black = items.iter().any(|item| matches!(item, Item::Dot { colour, .. } if colour.iter().all(|part| *part < 20.0)));
             assert!(black, "{date:?} {hour}: the black of his eyes");
-            let (bodies, drops) = drops::count(&items);
+            let (bodies, drops) = drops::count(&card.things);
             assert!(bodies < 400 && drops < 4000, "{date:?} {hour}: {bodies} bodies, {drops} drops");
         }
     }
@@ -311,7 +387,7 @@ mod tests {
     /// Ripe fruit lights up, fruit that still grows does not: the grapes on 8 September and on 8 August.
     #[test]
     fn ripe_fruit_is_lit_and_unripe_fruit_is_not() {
-        let ripe = |date| build(&Moment { width: 375, glass_from: 1.2, ..moment(date, 12) }).expect("a card").iter().filter(|item| matches!(item, Item::Body { glass: Glassy::Ripe, .. })).count();
+        let ripe = |date| build(&Moment { width: 375, glass_from: 1.2, ..moment(date, 12) }).expect("a card").things.iter().filter(|thing| matches!(thing.item, Item::Body { glass: Glassy::Ripe, .. })).count();
         let (august, september) = (ripe((2027, 8, 8)), ripe((2027, 9, 8)));
         assert!(september > august + 40, "ripe bodies: {august} in August, {september} in September");
     }
@@ -328,5 +404,32 @@ mod tests {
             strength(out) / strength(rgb)
         };
         assert!(gain([0.7, 0.6, 0.6]) > gain([0.9, 0.2, 0.2]));
+    }
+}
+
+#[cfg(test)]
+mod moving {
+    use super::*;
+
+    /// He blinks: for a moment every few seconds each eyelid comes down over its eye (21 of his units), and is up
+    /// again; it is painted cut to the eye's round opening. And the plants beside him sway.
+    #[test]
+    fn he_blinks_and_his_garden_sways() {
+        let card = build(&Moment { date: (2027, 8, 8), hour: 11, place: (50.9, 10.0), ahead: 1.0, width: 375, glass_from: 1.2 }).expect("a card");
+        let lids: Vec<&Thing> = card.things.iter().filter(|thing| thing.moves.iter().any(|index| card.motions[*index].animation.every.is_some())).collect();
+        assert_eq!(lids.len(), 2);
+        for lid in lids {
+            assert!(lid.cut.is_some_and(|cut| cut.oval && (cut.w - 17.0).abs() < 0.5));
+            // (its own movement, apart from his breathing, which moves it along with all of him)
+            let blink = lid.moves.iter().map(|index| &card.motions[*index]).find(|motion| motion.animation.every.is_some()).expect("its blink");
+            let down = |time: f32| blink.moved(blink.animation.at(time).0).ty;
+            // (in the middle of a blink it is down; between two blinks it is where the still card has it)
+            assert!((down(0.09) - 21.0).abs() < 0.1 && down(2.0).abs() < 0.1 && (down(4.69) - 21.0).abs() < 0.1, "{} {} {}", down(0.09), down(2.0), down(4.69));
+            assert!(moved(lid, &card.motions, 0.09).0.is_some_and(|over| over.ty > 15.0));
+        }
+        // something of the garden is elsewhere a second later, and nothing that has no motion ever is
+        let elsewhere = card.things.iter().filter(|thing| moved(thing, &card.motions, 1.0).0 != moved(thing, &card.motions, 2.0).0).count();
+        assert!(elsewhere > 200, "{elsewhere} things move");
+        assert!(card.things.iter().filter(|thing| thing.moves.is_empty()).all(|thing| moved(thing, &card.motions, 1.7) == (None, 1.0)));
     }
 }

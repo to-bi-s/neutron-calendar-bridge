@@ -40,22 +40,42 @@ struct Compound {
     /// Each `:is(a, b)`: the selectors of which one has to be true. Each `:not(a, b)`: those of which none may be.
     is: Vec<Vec<Selector>>,
     not: Vec<Vec<Selector>>,
-    /// `:nth-child(n)` and `:first-child`: its place among its parent's elements, counted from 1.
-    nth_child: Option<usize>,
-    nth_of_type: Option<usize>,
+    /// `:nth-child(an + b)` and `:first-child`: its place among its parent's elements, counted from 1, is b, b + a,
+    /// b + 2a and so on (a plain number: a is 0).
+    nth_child: Option<(usize, usize)>,
+    nth_of_type: Option<(usize, usize)>,
     root: bool,
     /// Something that is never true of a still drawing (:hover, ::before).
     never: bool,
 }
 
+/// The animations of a sheet by name: each step's place (0 to 1) and what it sets.
+type Keyframes = HashMap<String, Vec<(f32, Vec<(String, String)>)>>;
+
 pub struct Sheet {
     rules: Vec<Rule>,
+    /// The animations by name: each step's place (0 to 1) and what it sets (`transform`, `opacity`).
+    keyframes: Keyframes,
 }
 
 /// The properties that an element takes from its parent when no rule gives it one.
 const HANDED_DOWN: [&str; 11] = ["fill", "stroke", "stroke-width", "stroke-linecap", "stroke-linejoin", "stroke-dasharray", "fill-opacity", "stroke-opacity", "visibility", "color", "fill-rule"];
 /// The others this module resolves.
-const OWN: [&str; 6] = ["opacity", "display", "transform", "transform-origin", "transform-box", "filter"];
+const OWN: [&str; 13] = [
+    "opacity",
+    "display",
+    "transform",
+    "transform-origin",
+    "transform-box",
+    "filter",
+    "animation",
+    "animation-name",
+    "animation-duration",
+    "animation-delay",
+    "animation-iteration-count",
+    "animation-direction",
+    "animation-timing-function",
+];
 
 impl Sheet {
     pub fn parse(css: &str) -> Sheet {
@@ -66,9 +86,9 @@ impl Sheet {
             rest = rest[start..].find("*/").map_or("", |end| &rest[start + end + 2..]);
         }
         clean.push_str(rest);
-        let mut rules = Vec::new();
-        read_rules(&clean, &mut rules);
-        Sheet { rules }
+        let (mut rules, mut keyframes) = (Vec::new(), HashMap::new());
+        read_rules(&clean, &mut rules, &mut keyframes);
+        Sheet { rules, keyframes }
     }
 }
 
@@ -90,7 +110,7 @@ fn block_end(text: &str, open: usize) -> usize {
     text.len()
 }
 
-fn read_rules(text: &str, rules: &mut Vec<Rule>) {
+fn read_rules(text: &str, rules: &mut Vec<Rule>, keyframes: &mut Keyframes) {
     let mut at = 0;
     while let Some(open) = text[at..].find('{').map(|found| at + found) {
         let (prelude, close) = (text[at..open].trim(), block_end(text, open));
@@ -99,7 +119,9 @@ fn read_rules(text: &str, rules: &mut Vec<Rule>) {
         if let Some(rule) = prelude.strip_prefix('@') {
             // (what a page that can show the card supports, it supports; nothing else of the at-rules is for a still card)
             if rule.starts_with("supports") {
-                read_rules(body, rules);
+                read_rules(body, rules, keyframes);
+            } else if let Some(name) = rule.strip_prefix("keyframes") {
+                keyframes.insert(name.trim().to_string(), read_keyframes(body));
             }
             continue;
         }
@@ -110,6 +132,33 @@ fn read_rules(text: &str, rules: &mut Vec<Rule>) {
             rules.push(Rule { selector, weight, declarations: declarations.clone() });
         }
     }
+}
+
+/// The steps of an animation: `from`, `to` and percentages, several to a block; only what moves or fades a shape.
+fn read_keyframes(body: &str) -> Vec<(f32, Vec<(String, String)>)> {
+    let (mut steps, mut at) = (Vec::new(), 0);
+    while let Some(open) = body[at..].find('{').map(|found| at + found) {
+        let close = block_end(body, open);
+        let sets: Vec<(String, String)> = split_top(&body[open + 1..close.min(body.len())], ';')
+            .into_iter()
+            .filter_map(|one| one.split_once(':'))
+            .map(|(name, value)| (name.trim().to_ascii_lowercase(), value.trim().to_string()))
+            .filter(|(name, _)| matches!(name.as_str(), "transform" | "opacity"))
+            .collect();
+        for place in body[at..open].split(',') {
+            let place = match place.trim() {
+                "from" => Some(0.0),
+                "to" => Some(1.0),
+                percent => percent.strip_suffix('%').and_then(|number| number.trim().parse::<f32>().ok()).map(|number| number / 100.0),
+            };
+            if let Some(place) = place {
+                steps.push((place, sets.clone()));
+            }
+        }
+        at = (close + 1).min(body.len());
+    }
+    steps.sort_by(|a, b| a.0.total_cmp(&b.0));
+    steps
 }
 
 /// Splits at a character that is not inside brackets.
@@ -243,9 +292,9 @@ fn read_compound(text: &str) -> Compound {
                     _ if double => compound.never = true,
                     "is" | "where" => compound.is.push(list(&argument)),
                     "not" => compound.not.push(list(&argument)),
-                    "nth-child" => compound.nth_child = argument.trim().parse().ok().or(Some(usize::MAX)),
-                    "nth-of-type" => compound.nth_of_type = argument.trim().parse().ok().or(Some(usize::MAX)),
-                    "first-child" => compound.nth_child = Some(1),
+                    "nth-child" => compound.nth_child = Some(nth(&argument)),
+                    "nth-of-type" => compound.nth_of_type = Some(nth(&argument)),
+                    "first-child" => compound.nth_child = Some((0, 1)),
                     "root" => compound.root = true,
                     _ => compound.never = true,
                 }
@@ -266,6 +315,19 @@ fn read_compound(text: &str) -> Compound {
     compound
 }
 
+/// `2n`, `3n+1`, `odd`, `even` or a number, as (a, b).
+fn nth(argument: &str) -> (usize, usize) {
+    let text: String = argument.chars().filter(|character| !character.is_whitespace()).collect();
+    match text.as_str() {
+        "odd" => (2, 1),
+        "even" => (2, 0),
+        text => match text.split_once('n') {
+            Some((a, b)) => (if a.is_empty() { 1 } else { a.parse().unwrap_or(0) }, b.trim_start_matches('+').parse().unwrap_or(0)),
+            None => (0, text.parse().unwrap_or(usize::MAX)),
+        },
+    }
+}
+
 fn weight_of(selector: &[(Compound, Link)]) -> (u32, u32, u32) {
     selector.iter().fold((0, 0, 0), |(ids, classes, tags), (compound, _)| {
         let inner = |lists: &Vec<Vec<Selector>>| lists.iter().map(|list| list.iter().map(|one| weight_of(one)).max().unwrap_or((0, 0, 0))).fold((0, 0, 0), |sum, one| (sum.0 + one.0, sum.1 + one.1, sum.2 + one.2));
@@ -282,17 +344,23 @@ fn has_class(node: Node, class: &str) -> bool {
     node.attribute("class").is_some_and(|classes| classes.split_ascii_whitespace().any(|one| one == class))
 }
 
+/// Whether the place (from 1) is one of b, b + a, b + 2a …
+fn counts(place: usize, a: usize, b: usize) -> bool {
+    if a == 0 { place == b } else { place >= b && (place - b).is_multiple_of(a) }
+}
+
 fn matches_compound(node: Node, compound: &Compound) -> bool {
     if compound.never {
         return false;
     }
+    // (its place among its parent's elements, from 1: `prev_siblings` begins with the node itself)
     let place = |same_tag: bool| node.prev_siblings().filter(|sibling| sibling.is_element() && (!same_tag || sibling.tag_name().name() == node.tag_name().name())).count();
     compound.tag.as_deref().is_none_or(|tag| node.tag_name().name().eq_ignore_ascii_case(tag))
         && compound.id.as_deref().is_none_or(|id| node.attribute("id") == Some(id))
         && compound.classes.iter().all(|class| has_class(node, class))
         && compound.attributes.iter().all(|(key, value)| node.attribute(key.as_str()).is_some_and(|found| value.as_deref().is_none_or(|value| found == value)))
-        && compound.nth_child.is_none_or(|nth| place(false) == nth)
-        && compound.nth_of_type.is_none_or(|nth| place(true) == nth)
+        && compound.nth_child.is_none_or(|(a, b)| counts(place(false), a, b))
+        && compound.nth_of_type.is_none_or(|(a, b)| counts(place(true), a, b))
         && (!compound.root || node.parent_element().is_none())
         && compound.is.iter().all(|list| list.iter().any(|one| matches(node, one)))
         && compound.not.iter().all(|list| !list.iter().any(|one| matches(node, one)))
@@ -380,6 +448,10 @@ impl Sheet {
             if name.starts_with("--") {
                 custom.insert(name.clone(), value.clone());
             } else {
+                // (`animation: …` says all of it: what a weaker rule said of its parts is gone)
+                if name == "animation" {
+                    own.retain(|key, _| !key.starts_with("animation-"));
+                }
                 own.insert(name.clone(), value.clone());
             }
         }
@@ -398,7 +470,9 @@ impl Sheet {
             }
         }
         for name in OWN {
-            if let Some(value) = own.get(name) {
+            // (not handed down, unless a rule says `inherit`)
+            let value = own.get(name).and_then(|value| if value == "inherit" { parent.values.get(name) } else { Some(value) });
+            if let Some(value) = value {
                 values.insert(name.to_string(), without_var(value, &custom, 0));
             }
         }
@@ -409,25 +483,212 @@ impl Sheet {
     }
 }
 
-/// A transform as CSS writes it (`translate(4px, 2px) rotate(10deg) scale(.6)`) as SVG's attribute wants it.
-pub fn svg_transform(css: &str) -> String {
-    if css.trim() == "none" {
-        return String::new();
+/// A length or an angle as a number: `4px`, `-2.2deg`, `0.5turn`, and the little arithmetic the sheets use,
+/// `calc(6px * -1)`.
+fn number(text: &str) -> Option<f64> {
+    let text = text.trim();
+    if let Some(inside) = text.strip_prefix("calc(").and_then(|rest| rest.strip_suffix(')')) {
+        for sign in ['*', '/'] {
+            if let Some((a, b)) = inside.split_once(sign) {
+                let (a, b) = (number(a)?, number(b)?);
+                return Some(if sign == '*' { a * b } else { a / b });
+            }
+        }
+        return number(inside);
     }
-    let mut out = String::new();
-    for part in css.split(')').map(str::trim).filter(|part| !part.is_empty()) {
-        let Some((name, arguments)) = part.split_once('(') else { continue };
-        let numbers: Vec<f64> = arguments
-            .split([',', ' '])
-            .filter(|one| !one.is_empty())
-            .filter_map(|one| {
-                let one = one.trim();
-                let (number, turn) = one.strip_suffix("turn").map_or((one, 1.0), |number| (number, 360.0));
-                number.trim_end_matches(|c: char| c.is_ascii_alphabetic() || c == '%').parse::<f64>().ok().map(|value| value * turn)
+    let (digits, turn) = text.strip_suffix("turn").map_or((text, 1.0), |digits| (digits, 360.0));
+    digits.trim_end_matches(|character: char| character.is_ascii_alphabetic() || character == '%').parse::<f64>().ok().map(|value| value * turn)
+}
+
+/// A time: `180ms`, `3.4s`, in seconds.
+fn seconds(text: &str) -> Option<f32> {
+    let text = text.trim();
+    text.strip_suffix("ms").map_or_else(|| text.strip_suffix('s').and_then(|digits| digits.parse::<f32>().ok()), |digits| digits.parse::<f32>().ok().map(|value| value / 1000.0))
+}
+
+/// Where a transform puts a shape, as the numbers it is made of: moved, turned (degrees), grown.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Pose {
+    pub x: f32,
+    pub y: f32,
+    pub turn: f32,
+    pub wide: f32,
+    pub high: f32,
+}
+
+impl Pose {
+    pub const REST: Pose = Pose { x: 0.0, y: 0.0, turn: 0.0, wide: 1.0, high: 1.0 };
+
+    /// A CSS transform (`translate(4px, 2px) rotate(10deg) scale(.6)`).
+    pub fn of(css: &str) -> Pose {
+        let mut pose = Pose::REST;
+        for (name, numbers) in functions(css) {
+            let numbers: Vec<f32> = numbers.into_iter().map(|value| value as f32).collect();
+            let get = |at: usize, otherwise: f32| numbers.get(at).copied().unwrap_or(otherwise);
+            match name.as_str() {
+                "translate" => (pose.x, pose.y) = (pose.x + get(0, 0.0), pose.y + get(1, 0.0)),
+                "translateX" => pose.x += get(0, 0.0),
+                "translateY" => pose.y += get(0, 0.0),
+                "scale" => (pose.wide, pose.high) = (pose.wide * get(0, 1.0), pose.high * get(1, get(0, 1.0))),
+                "scaleX" => pose.wide *= get(0, 1.0),
+                "scaleY" => pose.high *= get(0, 1.0),
+                "rotate" => pose.turn += get(0, 0.0),
+                _ => {}
+            }
+        }
+        pose
+    }
+
+    fn between(self, other: Pose, part: f32) -> Pose {
+        let mix = |a: f32, b: f32| a + (b - a) * part;
+        Pose { x: mix(self.x, other.x), y: mix(self.y, other.y), turn: mix(self.turn, other.turn), wide: mix(self.wide, other.wide), high: mix(self.high, other.high) }
+    }
+}
+
+/// How an animation runs between two of its steps.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Pace {
+    Even,
+    /// Slow at both ends (`ease`, `ease-in-out` and their kin: near enough at this size).
+    Eased,
+    /// It jumps: the step before holds until the next one.
+    Held,
+}
+
+/// An animation of an element: how it stands at each step, and how the steps follow each other in time.
+#[derive(Clone, Debug)]
+pub struct Animation {
+    /// Each step's place (0 to 1), its pose (if it sets one) and how much of the element shows (if it says).
+    pub steps: Vec<(f32, Option<Pose>, Option<f32>)>,
+    /// One run, in seconds.
+    pub lasts: f32,
+    /// When it begins, in seconds (before now, if negative).
+    pub delay: f32,
+    /// How many runs; forever if none.
+    pub runs: Option<f32>,
+    /// Every other run goes backwards.
+    pub there_and_back: bool,
+    pub pace: Pace,
+    /// It runs once every so many seconds and rests in between (his blinking, which his own code starts in the
+    /// simple window).
+    pub every: Option<f32>,
+    /// The element's pose while nothing runs.
+    pub rest: Pose,
+}
+
+impl Animation {
+    /// The pose and how much shows, so many seconds after the card was made.
+    pub fn at(&self, time: f32) -> (Pose, f32) {
+        let since = time - self.delay;
+        let resting = (self.rest, 1.0);
+        if since < 0.0 || self.lasts <= 0.0 {
+            return resting;
+        }
+        let (run, mut part) = match self.every {
+            Some(every) => {
+                let within = since % every.max(self.lasts);
+                if within > self.lasts {
+                    return resting;
+                }
+                (0.0, within / self.lasts)
+            }
+            None => ((since / self.lasts).floor(), (since / self.lasts).fract()),
+        };
+        if self.runs.is_some_and(|runs| since / self.lasts >= runs) {
+            // (over: it stays as its last step left it only where the sheet says `forwards`, which a still card's
+            // animations do not; back to rest)
+            return resting;
+        }
+        if self.there_and_back && run as i64 % 2 == 1 {
+            part = 1.0 - part;
+        }
+        // The steps on either side of this moment; where the first or the last is missing, the rest stands in.
+        let before = self.steps.iter().rev().find(|step| step.0 <= part);
+        let after = self.steps.iter().find(|step| step.0 > part);
+        let (from, to) = (before.map_or(0.0, |step| step.0), after.map_or(1.0, |step| step.0));
+        let mut local = if to > from { (part - from) / (to - from) } else { 0.0 };
+        local = match self.pace {
+            Pace::Even => local,
+            Pace::Eased => local * local * (3.0 - 2.0 * local),
+            Pace::Held => 0.0,
+        };
+        let pose = |step: Option<&(f32, Option<Pose>, Option<f32>)>| step.and_then(|step| step.1).unwrap_or(self.rest);
+        let shows = |step: Option<&(f32, Option<Pose>, Option<f32>)>| step.and_then(|step| step.2).unwrap_or(1.0);
+        (pose(before).between(pose(after), local), shows(before) + (shows(after) - shows(before)) * local)
+    }
+}
+
+impl Sheet {
+    /// The animation an element's style names, if it is one this sheet knows and it moves or fades anything.
+    pub fn animation(&self, resolved: &Resolved) -> Option<Animation> {
+        let value = |name: &str| resolved.values.get(name).map(String::as_str);
+        // What the words of `animation` (and of its parts said one by one) say.
+        struct Said {
+            name: Option<String>,
+            times: Vec<f32>,
+            runs: Option<f32>,
+            there_and_back: bool,
+            pace: Pace,
+        }
+        impl Said {
+            fn word(&mut self, word: &str, shorthand: bool) {
+                match word {
+                    "infinite" => self.runs = None,
+                    "alternate" => self.there_and_back = true,
+                    "linear" => self.pace = Pace::Even,
+                    "ease" | "ease-in" | "ease-out" | "ease-in-out" => self.pace = Pace::Eased,
+                    "normal" | "forwards" | "backwards" | "both" | "running" | "paused" | "reverse" => {}
+                    word if word.starts_with("steps(") => self.pace = Pace::Held,
+                    word if word.starts_with("cubic-bezier(") => self.pace = Pace::Eased,
+                    word => match (seconds(word), word.parse::<f32>()) {
+                        (Some(time), _) => self.times.push(time),
+                        (None, Ok(count)) => self.runs = Some(count),
+                        _ if shorthand => self.name = Some(word.to_string()),
+                        _ => {}
+                    },
+                }
+            }
+        }
+        let mut said = Said { name: None, times: Vec::new(), runs: Some(1.0), there_and_back: false, pace: Pace::Eased };
+        for part in value("animation").map(|all| split_top(all, ' ')).unwrap_or_default() {
+            said.word(part.trim(), true);
+        }
+        let (mut lasts, mut delay) = (said.times.first().copied(), said.times.get(1).copied());
+        // (the parts said one by one win over the shorthand: the resolver has dropped those the shorthand replaced)
+        if let Some(named) = value("animation-name") {
+            said.name = Some(named.trim().to_string());
+        }
+        lasts = value("animation-duration").and_then(seconds).or(lasts);
+        delay = value("animation-delay").and_then(seconds).or(delay);
+        for part in ["animation-iteration-count", "animation-direction", "animation-timing-function"].into_iter().filter_map(value) {
+            said.word(part.trim(), false);
+        }
+        let Said { name, runs, there_and_back, pace, .. } = said;
+        let name = name.filter(|name| name != "none")?;
+        let rest = value("transform").map_or(Pose::REST, Pose::of);
+        let steps: Vec<(f32, Option<Pose>, Option<f32>)> = self
+            .keyframes
+            .get(&name)?
+            .iter()
+            .map(|(place, sets)| {
+                let set = |wanted: &str| sets.iter().find(|(name, _)| name == wanted).map(|(_, value)| without_var(value, &resolved.custom, 0));
+                (*place, set("transform").map(|transform| Pose::of(&transform)), set("opacity").and_then(|opacity| opacity.trim().parse().ok()))
             })
             .collect();
+        if steps.iter().all(|step| step.1.is_none() && step.2.is_none()) {
+            return None;
+        }
+        let every = resolved.custom.get("--glass-every").and_then(|every| seconds(every));
+        Some(Animation { steps, lasts: lasts.filter(|lasts| *lasts > 0.0)?, delay: delay.unwrap_or(0.0), runs, there_and_back, pace, every, rest })
+    }
+}
+
+/// A transform as CSS writes it (`translate(4px, 2px) rotate(10deg) scale(.6)`) as SVG's attribute wants it.
+pub fn svg_transform(css: &str) -> String {
+    let mut out = String::new();
+    for (name, numbers) in functions(css) {
         let get = |at: usize, otherwise: f64| numbers.get(at).copied().unwrap_or(otherwise);
-        let one = match name.trim() {
+        let one = match name.as_str() {
             "translate" => format!("translate({} {})", get(0, 0.0), get(1, 0.0)),
             "translateX" => format!("translate({} 0)", get(0, 0.0)),
             "translateY" => format!("translate(0 {})", get(0, 0.0)),
@@ -441,6 +702,34 @@ pub fn svg_transform(css: &str) -> String {
         out.push(' ');
     }
     out.trim().to_string()
+}
+
+/// The functions of a CSS transform, each with its numbers: `translate(4px, calc(6px * -1)) rotate(10deg)`.
+fn functions(css: &str) -> Vec<(String, Vec<f64>)> {
+    let (mut found, mut rest) = (Vec::new(), css.trim());
+    while let Some(open) = rest.find('(') {
+        let name = rest[..open].trim().to_string();
+        let (mut depth, mut close) = (0, rest.len());
+        for (at, character) in rest[open..].char_indices() {
+            match character {
+                '(' => depth += 1,
+                ')' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        close = open + at;
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        let inside = &rest[open + 1..close.min(rest.len())];
+        // (numbers apart by commas, or by spaces where nothing is worked out inside)
+        let parts: Vec<&str> = if inside.contains(',') || inside.contains("calc(") { split_top(inside, ',') } else { inside.split_ascii_whitespace().collect() };
+        found.push((name, parts.into_iter().filter_map(number).collect()));
+        rest = rest.get(close + 1..).unwrap_or("").trim_start();
+    }
+    found
 }
 
 /// Where a transform turns and grows from: two lengths, or two parts (0 to 1) of the element's own box.
@@ -510,8 +799,38 @@ mod tests {
     }
 
     #[test]
+    fn an_animation_is_read_with_its_steps_and_its_timing() {
+        let css = ".plant { animation: sway 4s ease-in-out infinite alternate; transform-box: fill-box; } g:nth-of-type(2n) > .plant { animation-duration: 6s; animation-delay: -1.5s; } .bee { --amp: 3px; animation: bob 1s linear infinite; } .still .plant { animation: none; } @keyframes sway { from { transform: rotate(-2deg); } to { transform: rotate(2deg); } } @keyframes bob { 50% { transform: translateY(calc(var(--amp, 6px) * -1)); opacity: 0.5; } }";
+        let svg = r#"<svg><g><path id="a" class="plant"/></g><g><path id="b" class="plant"/></g><g class="still"><path id="c" class="plant"/></g><path id="d" class="bee"/></svg>"#;
+        let sheet = Sheet::parse(css);
+        let document = Document::parse(svg).expect("a drawing");
+        let animation = |id: &str| {
+            fn find<'a>(sheet: &Sheet, node: Node<'a, 'a>, parent: &Resolved, id: &str) -> Option<Resolved> {
+                let resolved = sheet.resolve(node, parent);
+                if node.attribute("id") == Some(id) {
+                    return Some(resolved);
+                }
+                node.children().filter(Node::is_element).find_map(|child| find(sheet, child, &resolved, id))
+            }
+            find(&sheet, document.root_element(), &Resolved::default(), id).and_then(|resolved| sheet.animation(&resolved))
+        };
+        let (a, b) = (animation("a").expect("a sways"), animation("b").expect("b sways"));
+        assert_eq!((a.lasts, a.delay, a.runs, a.there_and_back, a.pace), (4.0, 0.0, None, true, Pace::Eased));
+        // (every second one: slower, and already on its way)
+        assert_eq!((b.lasts, b.delay), (6.0, -1.5));
+        assert!(animation("c").is_none());
+        // from -2 to 2 degrees and back: in the middle of a run it stands upright
+        assert!((a.at(0.0).0.turn + 2.0).abs() < 1e-4 && a.at(2.0).0.turn.abs() < 1e-4 && (a.at(4.0).0.turn - 2.0).abs() < 0.01 && a.at(6.0).0.turn.abs() < 1e-3);
+        // a step in the middle only: it starts and ends at rest; the variable and the arithmetic are worked out
+        let d = animation("d").expect("d bobs");
+        assert_eq!((d.at(0.0).0, d.at(0.0).1), (Pose::REST, 1.0));
+        assert!((d.at(0.5).0.y + 3.0).abs() < 1e-4 && (d.at(0.5).1 - 0.5).abs() < 1e-4 && (d.at(0.25).0.y + 1.5).abs() < 1e-4);
+    }
+
+    #[test]
     fn a_css_transform_as_the_drawing_writes_them() {
         assert_eq!(svg_transform("translate(4px, -2px) rotate(10deg) scale(0.62)"), "translate(4 -2) rotate(10) scale(0.62 0.62)");
         assert_eq!(svg_transform("none"), "");
+        assert_eq!(Pose::of("translateY(calc(6px * -1)) scale(0.5, 2)"), Pose { x: 0.0, y: -6.0, turn: 0.0, wide: 0.5, high: 2.0 });
     }
 }
