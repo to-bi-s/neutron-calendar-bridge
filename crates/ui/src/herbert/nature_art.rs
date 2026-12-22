@@ -1330,9 +1330,29 @@ pub fn windfall(kind: Windfall) -> String {
 /// A bee, flying to the right. The queen is the same, larger, longer and with a crown.
 pub fn bee(queen: bool) -> String {
     let crown = if queen { r#"<path class="hn-crown" d="M2.4 -3.4 l0.4 -2.6 l1.2 1.6 l1 -2.2 l1 2.2 l1.2 -1.6 l0.4 2.6 Z"/>"# } else { "" };
-    let (class, body) = if queen { ("hn-bee hn-queen", r#"<ellipse class="hn-bee-body" cx="-1.4" rx="5.2" ry="2.5"/><path class="hn-bee-stripe" d="M-4 -1.9 V1.9 M-1.8 -2.4 V2.4 M0.4 -2.4 V2.4"/>"#) } else { ("hn-bee", r#"<ellipse class="hn-bee-body" rx="3.6" ry="2.4"/><path class="hn-bee-stripe" d="M-1.6 -2.1 V2.1 M0.6 -2.3 V2.3"/>"#) };
+    // Her body is of shining gold (2.0.0, at Tobi's wish, for telling her from the yellow flowers): the gold itself,
+    // a darker belly, a paler back and a streak of light on it, with a little of her own light around her. The
+    // stripes lie over all of it. She is drawn 15% bigger than her numbers say, for the same reason.
+    let gold = |cx: f64, rx: f64, ry: f64| {
+        format!(
+            r#"<ellipse class="hn-bee-light" cx="{cx}" rx="{}" ry="{}"/><ellipse class="hn-bee-body" cx="{cx}" rx="{rx}" ry="{ry}"/><ellipse class="hn-bee-belly" cx="{cx}" cy="{}" rx="{}" ry="{}"/><ellipse class="hn-bee-back" cx="{cx}" cy="{}" rx="{}" ry="{}"/><ellipse class="hn-bee-shine" cx="{}" cy="{}" rx="{}" ry="{}"/>"#,
+            rx + 2.4,
+            ry + 2.2,
+            ry * 0.5,
+            rx * 0.8,
+            ry * 0.38,
+            -ry * 0.4,
+            rx * 0.76,
+            ry * 0.42,
+            cx - rx * 0.16,
+            -ry * 0.56,
+            rx * 0.36,
+            ry * 0.13
+        )
+    };
+    let (class, body) = if queen { ("hn-bee hn-queen", gold(-1.4, 5.2, 2.5) + r#"<path class="hn-bee-stripe" d="M-4 -1.9 V1.9 M-1.8 -2.4 V2.4 M0.4 -2.4 V2.4"/>"#) } else { ("hn-bee", gold(0.0, 3.6, 2.4) + r#"<path class="hn-bee-stripe" d="M-1.6 -2.1 V2.1 M0.6 -2.3 V2.3"/>"#) };
     format!(
-        r#"<g class="{class}"><g class="hn-wings"><ellipse class="hn-wing" cx="-0.6" cy="-3.4" rx="2.6" ry="1.5" transform="rotate(-24 -0.6 -3.4)"/><ellipse class="hn-wing" cx="1.4" cy="-3.6" rx="2.2" ry="1.3" transform="rotate(18 1.4 -3.6)"/></g>{body}<circle class="hn-bee-head" cx="4" r="1.9"/><circle class="hn-eye-dot" cx="4.7" cy="-0.5" r="0.45"/><path class="hn-bee-sting" d="M-3.4 0 l-2.2 0 M{} 0 h-1.6"/>{crown}</g>"#,
+        r#"<g class="{class}"><g transform="scale(1.15)"><g class="hn-wings"><ellipse class="hn-wing" cx="-0.6" cy="-3.4" rx="2.6" ry="1.5" transform="rotate(-24 -0.6 -3.4)"/><ellipse class="hn-wing" cx="1.4" cy="-3.6" rx="2.2" ry="1.3" transform="rotate(18 1.4 -3.6)"/></g>{body}<circle class="hn-bee-head" cx="4" r="1.9"/><circle class="hn-eye-dot" cx="4.7" cy="-0.5" r="0.45"/><path class="hn-bee-sting" d="M-3.4 0 l-2.2 0 M{} 0 h-1.6"/>{crown}</g></g>"#,
         if queen { -6.4 } else { -3.6 }
     )
 }

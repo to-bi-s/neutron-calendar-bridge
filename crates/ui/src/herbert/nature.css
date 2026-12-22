@@ -281,7 +281,12 @@ g:nth-of-type(3n) > .hn-plant { animation-duration: 4.6s; animation-delay: -1.2s
 .hn-bob { animation: hn-bob var(--bob, 1.6s) ease-in-out infinite alternate; }
 @keyframes hn-bob { from { transform: translateY(calc(var(--amp, 6px) * -1)); } to { transform: translateY(var(--amp, 6px)); } }
 
-.hn-bee-body { fill: #ffd23f; stroke: #2b1a3a; stroke-width: 0.5; }
+/* Bees of shining gold (2.0.0): the gold, a darker belly, a paler back, a streak of light, and their own light around them. */
+.hn-bee-body { fill: #ffc41e; stroke: #2b1a3a; stroke-width: 0.5; }
+.hn-bee-belly { fill: #c47c00; opacity: 0.5; }
+.hn-bee-back { fill: #fff6be; opacity: 0.75; }
+.hn-bee-shine { fill: #ffffff; opacity: 0.9; }
+.hn-bee-light { fill: #ffd75a; opacity: 0.5; filter: blur(1.7px); }
 .hn-bee-stripe { fill: none; stroke: #2b1a3a; stroke-width: 1.2; stroke-linecap: round; }
 .hn-bee-head { fill: #2b1a3a; }
 .hn-eye-dot { fill: #ffffff; }
@@ -290,7 +295,7 @@ g:nth-of-type(3n) > .hn-plant { animation-duration: 4.6s; animation-delay: -1.2s
 .hn-wings { transform-box: fill-box; transform-origin: 50% 100%; animation: hn-buzz 70ms linear infinite alternate; }
 @keyframes hn-buzz { from { transform: scaleY(1); } to { transform: scaleY(0.3); } }
 .hn-crown { fill: #ffd166; stroke: #b07a00; stroke-width: 0.35; stroke-linejoin: round; }
-.hn-queen .hn-bee-body { fill: #ffbf2e; }
+.hn-queen .hn-bee-body { fill: #ffb81a; }
 
 .hn-insect-body { fill: #2b1a3a; }
 .hn-feeler { fill: none; stroke: #2b1a3a; stroke-width: 0.5; stroke-linecap: round; }
