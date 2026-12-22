@@ -1,4 +1,4 @@
-//! The window: a side panel of glass over the app's purple, and beside it the page.
+//! The window: the side panel on the app's purple, as in the simple window, and beside it the page on tiles of glass.
 //!
 //! Everything it shows comes from the app, as the same state the simple window's page gets ("getBridgeState"), and
 //! everything it changes goes to the app by the same calls. It keeps nothing of its own.
@@ -12,9 +12,10 @@ use serde_json::{Value as Json, json};
 use crate::link::{Heard, Link};
 use crate::texts::Texts;
 
-/// The side panel's width and the room around it, in points.
-const SIDE: f32 = 259.0;
-const EDGE: f32 = 12.0;
+/// The side panel's width in points: as it comes, and how narrow and wide it can be dragged (the simple window's
+/// numbers: styles.css, --sidebar-default, --sidebar-min, --sidebar-max).
+const SIDE: f32 = 283.0;
+const SIDE_LIMITS: (f32, f32) = (235.0, 420.0);
 /// The app's violet (styles.css: --primary), a little lighter where the window is dark.
 const VIOLET: u32 = 0x6d4aff;
 const VIOLET_ON_DARK: u32 = 0x8f76ff;
@@ -39,6 +40,8 @@ impl Page {
 struct NavRow {
     icon: Icon,
     label: String,
+    /// A second, smaller line: the account's address under "Calendars".
+    below: Option<String>,
     page: Option<Page>,
     simple: &'static str,
     account: Option<String>,
@@ -72,11 +75,32 @@ pub struct Window {
     pub herbert: crate::herbert::Herbert,
     /// What he makes of what happens: his mood, his reactions, what he says.
     pub mind: crate::mind::Mind,
+    /// How wide the side panel is, and the file that width is kept in between two runs (the app says where).
+    pub side: f32,
+    pub keep: Option<std::path::PathBuf>,
+    /// The width the panel had when its edge was taken hold of, and where the pointer was.
+    dragging: Option<(f32, f32)>,
 }
 
 impl Window {
     pub fn new(link: Link) -> Window {
-        Window { link, state: Json::Null, texts: Texts::default(), page: Page::Overview, asked: HashMap::new(), started: false, system_dark: false, forced_dark: None, problem: None, herbert: crate::herbert::Herbert::default(), mind: crate::mind::Mind::default() }
+        Window { link, state: Json::Null, texts: Texts::default(), page: Page::Overview, asked: HashMap::new(), started: false, system_dark: false, forced_dark: None, problem: None, herbert: crate::herbert::Herbert::default(), mind: crate::mind::Mind::default(), side: SIDE, keep: None, dragging: None }
+    }
+
+    /// The window's own things are kept in this file: so far the side panel's width.
+    pub fn keeping(mut self, file: Option<std::path::PathBuf>) -> Window {
+        let kept = file.as_ref().and_then(|file| std::fs::read_to_string(file).ok()).and_then(|text| serde_json::from_str::<Json>(&text).ok());
+        if let Some(side) = kept.and_then(|kept| kept["side"].as_f64()) {
+            self.side = (side as f32).clamp(SIDE_LIMITS.0, SIDE_LIMITS.1);
+        }
+        self.keep = file;
+        self
+    }
+
+    fn remember_side(&self) {
+        if let Some(file) = &self.keep {
+            let _ = std::fs::write(file, json!({ "side": self.side.round() }).to_string());
+        }
     }
 
     fn ask(&mut self, name: &str, args: Vec<Json>, what: Asked) {
@@ -172,95 +196,174 @@ impl Window {
 
     // ─── The side panel ─────────────────────────────────────────────
 
-    fn side(&mut self, ui: &mut Ui) {
+    /// The side panel, drawn straight onto the window's purple: the app's name, the pages, Herbert on his tile
+    /// of glass, the accounts, and at its foot the bar with the three buttons.
+    fn side(&mut self, ui: &mut Ui, panel: Rect) {
         let app = self.app().clone();
         let accounts: Vec<Json> = self.state["accounts"].as_array().cloned().unwrap_or_default();
-        let white = Color::WHITE;
-        ui.space(26.0); // (the window's own buttons sit above this on the Mac)
-        ui.styled_text("NEUTRON CALENDAR BRIDGE", TextStyle::new(11.0).weight(Weight::Bold), white.alpha(0.74));
-        ui.horizontal(|ui| {
-            pill(ui, &format!("V{}", app["appVersion"].as_str().unwrap_or("")), white.alpha(0.16), white.alpha(0.86));
-            if app["proUnlocked"] == true {
-                pill(ui, "PRO", Color::hex(0xffcf4a), Color::hex(0x3a2a00));
-            }
-        });
-        ui.space(8.0);
+        let white = Color::hex(0xf5f3ff);
+        let (left, right) = (panel.min.x + 18.0, panel.max.x - 18.0);
+        let mut y = panel.min.y + 22.0;
+
+        // The app's name with its version, and the Pro Version's mark: beside the name where there is room.
+        let name = ui.layout_text("NEUTRON CALENDAR BRIDGE", &TextStyle::new(11.0).weight(Weight::Bold));
+        ui.painter().text(vec2(left, y), &name, white.alpha(0.74));
+        let mut marks = vec![(format!("V{}", app["appVersion"].as_str().unwrap_or("")), white.alpha(0.16), white.alpha(0.86))];
+        if app["proUnlocked"] == true {
+            marks.push(("PRO".to_string(), Color::hex(0xffcf4a), Color::hex(0x3a2a00)));
+        }
+        let marks: Vec<_> = marks.into_iter().map(|(text, ground, ink)| (ui.layout_text(&text, &TextStyle::new(10.5).weight(Weight::Bold)), ground, ink)).collect();
+        let wide: f32 = marks.iter().map(|(text, ..)| text.size.x + 16.0 + 6.0).sum();
+        let (mut x, beside) = if left + name.size.x + 8.0 + wide <= right + 6.0 { (left + name.size.x + 8.0, true) } else { (left, false) };
+        let line = if beside { y + name.size.y / 2.0 } else { y + name.size.y + 15.0 };
+        for (text, ground, ink) in &marks {
+            let mark = Rect::from_min_size(vec2(x, line - 9.0), vec2(text.size.x + 16.0, 18.0));
+            ui.painter().fill(mark, Corner::Capsule, *ground);
+            ui.painter().text_centered(mark, text, *ink, 1.0);
+            x = mark.max.x + 6.0;
+        }
+        y = if beside { y + name.size.y + 16.0 } else { line + 9.0 + 14.0 };
+
         // The pages: those the glass window has, and the others, which open in the simple window.
-        let row = |icon, label: String, page, simple, account| NavRow { icon, label, page, simple, account };
-        let mut rows = vec![row(Icon::Home, self.t("Overview"), Some(Page::Overview), "overview", None)];
+        let row = |icon, label: String, below: Option<String>, page, simple, account| NavRow { icon, label, below, page, simple, account };
+        let mut rows = vec![row(Icon::Home, self.t("Overview"), None, Some(Page::Overview), "overview", None)];
         for account in &accounts {
-            let name = account["username"].as_str().filter(|name| !name.is_empty() && accounts.len() > 1);
-            let label = name.map_or_else(|| self.t("Calendars"), |name| format!("{} · {name}", self.t("Calendars")));
-            rows.push(row(Icon::Calendar, label, None, "calendars", account["accountId"].as_str().map(str::to_string)));
+            let address = account["username"].as_str().filter(|name| !name.is_empty() && accounts.len() > 1).map(str::to_string);
+            rows.push(row(Icon::Calendar, self.t("Calendars"), address, None, "calendars", account["accountId"].as_str().map(str::to_string)));
         }
         if accounts.is_empty() {
-            rows.push(row(Icon::Calendar, self.t("Calendars"), None, "calendars", None));
+            rows.push(row(Icon::Calendar, self.t("Calendars"), None, None, "calendars", None));
         }
-        rows.push(row(Icon::Layers, self.t("Setup"), None, "setup", None));
-        rows.push(row(Icon::Gear, self.t("Settings"), Some(Page::Settings), "settings", None));
-        rows.push(row(Icon::Info, self.t("Info"), None, "info", None));
-        let items: Vec<(Icon, &str)> = rows.iter().map(|row| (row.icon, row.label.as_str())).collect();
-        let was = rows.iter().position(|row| row.page == Some(self.page)).unwrap_or(0);
-        let mut now = was;
-        if nav_list(ui, &mut now, &items) && now != was {
-            match rows[now].page {
-                Some(page) => self.page = page,
-                None => self.open_simple(rows[now].simple, rows[now].account.as_deref()),
+        rows.push(row(Icon::Layers, self.t("Setup"), None, None, "setup", None));
+        rows.push(row(Icon::Gear, self.t("Settings"), None, Some(Page::Settings), "settings", None));
+        rows.push(row(Icon::Info, self.t("Info"), None, None, "info", None));
+        for (index, one) in rows.iter().enumerate() {
+            let place = Rect::from_min_size(vec2(panel.min.x + 10.0, y), vec2(panel.width() - 20.0, if one.below.is_some() { 50.0 } else { 36.0 }));
+            let here = one.page == Some(self.page);
+            let touched = ui.interact(Id::new(("page", index)), place, Sense::Press);
+            if touched.hovered {
+                ui.ctx.cursor = rust_glass::context::Cursor::Pointer;
             }
-            ui.ctx.request_relayout();
+            if here || touched.hovered {
+                ui.painter().fill(place, 10.0, Color::WHITE.alpha(if here { 0.15 } else { 0.08 }));
+            }
+            let ink = if here { Color::WHITE } else { white.alpha(if touched.hovered { 0.9 } else { 0.65 }) };
+            ui.painter().icon(vec2(place.min.x + 23.0, place.center().y), 17.0, one.icon, ink);
+            let (from, room) = (place.min.x + 42.0, place.width() - 42.0 - 12.0);
+            let label = fitted(ui, &one.label, &TextStyle::new(14.0).weight(if here { Weight::Semibold } else { Weight::Medium }), room);
+            match &one.below {
+                Some(below) => {
+                    let below = fitted(ui, below, &TextStyle::new(11.5), room);
+                    let top = place.center().y - (label.size.y + 1.0 + below.size.y) / 2.0;
+                    ui.painter().text(vec2(from, top), &label, ink);
+                    ui.painter().text(vec2(from, top + label.size.y + 1.0), &below, white.alpha(if here { 0.7 } else { 0.5 }));
+                }
+                None => ui.painter().text(vec2(from, place.center().y - label.size.y / 2.0), &label, ink),
+            }
+            if touched.clicked && !here {
+                match one.page {
+                    Some(page) => self.page = page,
+                    None => self.open_simple(one.simple, one.account.as_deref()),
+                }
+                ui.ctx.request_relayout();
+            }
+            y = place.max.y + 2.0;
         }
 
-        // His card has its place here (herbert.rs draws it when the Pro Version is unlocked); the accounts and the
-        // three buttons stand at the panel's foot.
-        let foot = 58.0 * accounts.len().max(1) as f32 + 56.0;
-        let room = ui.available_height() - foot;
-        if room > 60.0 {
-            // (as high as in the simple window where there is room, and down at the accounts)
-            let high = room.min(crate::herbert::CARD_HEIGHT + 16.0);
-            ui.space(room - high);
-            let card = ui.allocate(vec2(ui.available_width(), high));
-            if app["proUnlocked"] == true {
-                let now = ui.ctx.time;
-                self.mind.tick(now, self.herbert.hour(), &self.texts);
-                self.herbert.card(ui, card, &self.mind.classes());
-                // (a click on him)
-                if ui.interact(Id::new("herbert"), card, rust_glass::Sense::Click).clicked() {
-                    self.mind.poke();
-                }
-                if let Some(said) = &self.mind.bubble {
-                    crate::herbert::bubble(ui, card.shrink2(vec2(0.0, 8.0)), &said.typed(now), &said.text, self.dark());
-                    // (it is typed, and it goes when its time is over)
-                    ui.ctx.request_repaint_after(std::time::Duration::from_millis(33));
-                }
-            }
-        }
-        ui.separator();
+        // The panel's foot, from below: the bar with the three buttons, the accounts above it, a fine line.
+        let bar = Rect { min: vec2(panel.min.x + 14.0, panel.max.y - 16.0 - 40.0), max: vec2(panel.max.x - 14.0, panel.max.y - 16.0) };
+        let lines = accounts.len().max(1) as f32;
+        let foot = bar.min.y - 12.0 - 44.0 * lines - 12.0;
+        ui.painter().fill(Rect { min: vec2(panel.min.x, foot), max: vec2(panel.max.x, foot + 1.0) }, 0.0, Color::WHITE.alpha(0.08));
+        let mut at = foot + 12.0;
         for account in &accounts {
             let (dot, _) = health_colour(account);
-            ui.horizontal(|ui| {
-                let spot = ui.allocate(vec2(14.0, 34.0));
-                ui.painter().fill(Rect::from_center_size(spot.center(), vec2(9.0, 9.0)), Corner::Capsule, dot);
-                ui.vertical(ui.available_width(), |ui| {
-                    ui.spacing = 1.0;
-                    ui.styled_text(account["username"].as_str().unwrap_or(""), TextStyle::new(13.0).weight(Weight::Semibold), white);
-                    ui.styled_text(account["message"].as_str().unwrap_or(""), TextStyle::new(12.0), white.alpha(0.66));
-                });
-            });
+            ui.painter().fill(Rect::from_center_size(vec2(left + 5.0, at + 20.0), vec2(9.0, 9.0)), Corner::Capsule, dot);
+            let room = right - left - 20.0;
+            let who = fitted(ui, account["username"].as_str().unwrap_or(""), &TextStyle::new(13.5).weight(Weight::Semibold), room);
+            let how = fitted(ui, account["message"].as_str().unwrap_or(""), &TextStyle::new(12.0), room);
+            let top = at + 20.0 - (who.size.y + 2.0 + how.size.y) / 2.0;
+            ui.painter().text(vec2(left + 20.0, top), &who, Color::WHITE);
+            ui.painter().text(vec2(left + 20.0, top + who.size.y + 2.0), &how, white.alpha(0.55));
+            at += 44.0;
         }
         if accounts.is_empty() {
-            ui.styled_text(&self.t("No Account Yet"), TextStyle::new(13.0), white.alpha(0.7));
+            let none = fitted(ui, &self.t("No Account Yet"), &TextStyle::new(13.0), right - left);
+            ui.painter().text(vec2(left, at + 20.0 - none.size.y / 2.0), &none, white.alpha(0.7));
         }
-        ui.space(4.0);
-        let labels = [self.t("Refresh"), self.t("Add Account"), self.t("Quit Bridge")];
-        if let Some(pressed) = ButtonGroup::new(&[(Icon::Download, labels[0].as_str()), (Icon::User, labels[1].as_str()), (Icon::Close, labels[2].as_str())]).show(ui) {
-            match pressed {
-                0 => self.ask("refreshNow", vec![], Asked::State),
-                1 => {
-                    self.change("addAccount", vec![]);
-                    self.open_simple("setup", None);
-                }
-                _ => self.ask("quit", vec![], Asked::State),
+
+        // Herbert, on a tile of glass of his own that shades the purple: down at the accounts, as high as in the
+        // simple window where there is room. (herbert.rs draws him when the Pro Version is unlocked.)
+        let room = foot - 12.0 - (y + 10.0);
+        if room > 60.0 && app["proUnlocked"] == true {
+            let high = room.min(crate::herbert::CARD_HEIGHT + 16.0);
+            let card = Rect { min: vec2(panel.min.x + 14.0, foot - 12.0 - high), max: vec2(panel.max.x - 14.0, foot - 12.0) };
+            let now = ui.ctx.time;
+            self.mind.tick(now, self.herbert.hour(), &self.texts);
+            self.herbert.card(ui, card, &self.mind.classes());
+            // (a click on him)
+            if ui.interact(Id::new("herbert"), card, Sense::Click).clicked {
+                self.mind.poke();
             }
+            if let Some(said) = &self.mind.bubble {
+                crate::herbert::bubble(ui, card.shrink2(vec2(0.0, 8.0)), &said.typed(now), &said.text, self.dark());
+                // (it is typed, and it goes when its time is over)
+                ui.ctx.request_repaint_after(std::time::Duration::from_millis(33));
+            }
+        }
+
+        // The bar: one piece of glass as wide as the panel, a third of it for each button.
+        let mut glass = Glass::new(bar, Corner::Capsule, Material { shadow: 0.2, ..ui.ctx.theme.regular.tinted(Color::hex(0x3a2390).alpha(0.3)) });
+        ui.ctx.prepare_glass(Id::new("side bar"), &mut glass, false);
+        ui.painter().glass(&glass);
+        let labels = [self.t("Refresh"), self.t("Add Account"), self.t("Quit Bridge")];
+        let third = bar.width() / 3.0;
+        for (index, label) in labels.iter().enumerate() {
+            let place = Rect::from_min_size(vec2(bar.min.x + third * index as f32, bar.min.y), vec2(third, bar.height()));
+            let touched = ui.interact(Id::new(("side button", index)), place, Sense::Click);
+            if touched.hovered {
+                ui.ctx.cursor = rust_glass::context::Cursor::Pointer;
+                ui.painter().fill(place.shrink(4.0), Corner::Capsule, Color::WHITE.alpha(if touched.held { 0.2 } else { 0.1 }));
+                rust_glass::widgets::popup::tooltip(ui.ctx, touched.id, place, label);
+            }
+            if index > 0 {
+                ui.painter().fill(Rect::from_center_size(vec2(place.min.x, place.center().y), vec2(1.0, 16.0)), 0.0, Color::WHITE.alpha(0.12));
+            }
+            foot_icon(ui, index, place.center(), Color::WHITE.alpha(if touched.hovered { 1.0 } else { 0.82 }));
+            if touched.clicked {
+                match index {
+                    0 => self.ask("refreshNow", vec![], Asked::State),
+                    1 => {
+                        self.change("addAccount", vec![]);
+                        self.open_simple("setup", None);
+                    }
+                    _ => self.ask("quit", vec![], Asked::State),
+                }
+            }
+        }
+
+        // The panel's right edge can be taken hold of, to make it narrower or wider; a double click: as it comes.
+        let edge = Rect { min: vec2(panel.max.x - 4.0, panel.min.y), max: vec2(panel.max.x + 4.0, panel.max.y) };
+        let held = ui.interact(Id::new("side edge"), edge, Sense::Drag);
+        if held.hovered || held.held {
+            ui.ctx.cursor = rust_glass::context::Cursor::ResizeHorizontal;
+            ui.painter().fill(Rect::from_center_size(vec2(panel.max.x, panel.center().y), vec2(2.0, panel.height())), 0.0, Color::WHITE.alpha(if held.held { 0.3 } else { 0.16 }));
+        }
+        let pointer = ui.ctx.pointer_or(vec2(panel.max.x, 0.0)).x;
+        if held.double_clicked {
+            self.side = SIDE;
+            self.dragging = None;
+            self.remember_side();
+            ui.ctx.request_relayout();
+        } else if held.held {
+            let (width, from) = *self.dragging.get_or_insert((self.side, pointer));
+            let wanted = (width + pointer - from).clamp(SIDE_LIMITS.0, SIDE_LIMITS.1).round();
+            if wanted != self.side {
+                self.side = wanted;
+                ui.ctx.request_relayout();
+            }
+        } else if self.dragging.take().is_some() {
+            self.remember_side();
         }
     }
 
@@ -271,7 +374,7 @@ impl Window {
         ui.space(6.0);
         let accounts: Vec<Json> = self.state["accounts"].as_array().cloned().unwrap_or_default();
         if accounts.is_empty() {
-            ui.card(|ui| {
+            tile(ui, |ui| {
                 ui.strong(&self.t("No Account Yet"));
                 ui.secondary(&self.t("Sign in on the Setup page."));
                 if ui.button(&self.t("Open Setup")).clicked() {
@@ -283,7 +386,7 @@ impl Window {
             let (colour, label) = health_colour(account);
             let id = account["accountId"].as_str().unwrap_or("").to_string();
             ui.scope_id(Id::new(("account", &id)), |ui| {
-                ui.card(|ui| {
+                tile(ui, |ui| {
                     ui.horizontal(|ui| {
                         ui.vertical(ui.available_width() - 150.0, |ui| {
                             ui.caption(&self.t("Status").to_uppercase());
@@ -364,7 +467,7 @@ impl Window {
 
         // Checks & Window
         ui.caption(&self.t("Sync Schedule").to_uppercase());
-        section(ui, &self.t("Checks & Window"), |ui| {
+        titled(ui, &self.t("Checks & Window"), |ui| {
             let choices: [Choice; 3] = [
                 ("pollIntervalMs", "Check for changes every", &[(30_000, "30 seconds"), (60_000, "1 minute"), (300_000, "5 minutes"), (600_000, "10 minutes"), (900_000, "15 minutes")]),
                 ("eventLookbackDays", "Lookback", &[(30, "30 days"), (90, "90 days"), (180, "6 months"), (365, "1 year"), (730, "2 years")]),
@@ -388,7 +491,7 @@ impl Window {
 
         // General
         ui.caption(&self.t("System").to_uppercase());
-        section(ui, &self.t("General"), |ui| {
+        titled(ui, &self.t("General"), |ui| {
             // Appearance
             let themes = ["system", "light", "dark"];
             let labels = [self.t("Follow system"), self.t("Light"), self.t("Dark")];
@@ -463,6 +566,108 @@ fn health_colour(account: &Json) -> (Color, &'static str) {
     }
 }
 
+/// A text on one line that fits a width: what does not fit ends in "…".
+fn fitted(ui: &mut Ui, text: &str, style: &TextStyle, width: f32) -> std::rc::Rc<rust_glass::text::TextLayout> {
+    let whole = ui.layout_text(text, style);
+    if whole.size.x <= width {
+        return whole;
+    }
+    let letters: Vec<char> = text.chars().collect();
+    let (mut fits, mut too_long) = (0, letters.len());
+    while too_long - fits > 1 {
+        let middle = (fits + too_long) / 2;
+        let tried: String = letters[..middle].iter().chain(std::iter::once(&'…')).collect();
+        if ui.layout_text(&tried, style).size.x <= width { fits = middle } else { too_long = middle }
+    }
+    let shown: String = letters[..fits].iter().chain(std::iter::once(&'…')).collect();
+    ui.layout_text(&shown, style)
+}
+
+/// The icons of the three buttons at the side panel's foot, as the simple window draws them (index.html: twenty
+/// units each way): refresh, add an account, quit.
+fn foot_icon(ui: &mut Ui, which: usize, middle: Vec2, ink: Color) {
+    let (unit, width) = (0.9, 1.5);
+    let at = |x: f32, y: f32| vec2(middle.x + (x - 10.0) * unit, middle.y + (y - 10.0) * unit);
+    let mut painter = ui.painter();
+    let mut lines = |points: &[(f32, f32)]| {
+        for pair in points.windows(2) {
+            painter.line(at(pair[0].0, pair[0].1), at(pair[1].0, pair[1].1), width, ink);
+        }
+    };
+    let degrees = f32::to_radians;
+    match which {
+        0 => {
+            lines(&[(15.0, 2.5), (15.0, 5.9), (11.6, 5.9)]);
+            lines(&[(5.0, 17.5), (5.0, 14.1), (8.4, 14.1)]);
+            painter.arc(at(10.0, 10.0), 6.5 * unit, width, degrees(0.0), degrees(138.7), ink, ink);
+            painter.arc(at(10.0, 10.0), 6.5 * unit, width, degrees(180.0), degrees(138.7), ink, ink);
+        }
+        1 => {
+            // (his shoulders: the drawing's two curves, in short lines)
+            let curve = |from: (f32, f32), a: (f32, f32), b: (f32, f32), to: (f32, f32)| -> Vec<(f32, f32)> {
+                (0..=8).map(|step| step as f32 / 8.0).map(|t| {
+                    let u = 1.0 - t;
+                    (u * u * u * from.0 + 3.0 * u * u * t * a.0 + 3.0 * u * t * t * b.0 + t * t * t * to.0, u * u * u * from.1 + 3.0 * u * u * t * a.1 + 3.0 * u * t * t * b.1 + t * t * t * to.1)
+                }).collect()
+            };
+            lines(&curve((2.5, 16.5), (2.5, 13.5), (5.0, 11.5), (8.0, 11.5)));
+            lines(&curve((8.0, 11.5), (9.0, 11.5), (9.9, 11.7), (10.7, 12.1)));
+            lines(&[(15.0, 11.5), (15.0, 17.5)]);
+            lines(&[(12.0, 14.5), (18.0, 14.5)]);
+            painter.arc(at(8.0, 6.5), 3.2 * unit, width, 0.0, std::f32::consts::TAU, ink, ink);
+        }
+        _ => {
+            lines(&[(10.0, 2.5), (10.0, 9.5)]);
+            painter.arc(at(10.0, 10.32), 6.5 * unit, width, degrees(308.0), degrees(284.0), ink, ink);
+        }
+    }
+}
+
+/// The glass of the page's tiles: real glass, but flat. Its edge bends the light only a little and is lit evenly
+/// all round, so a tile lifts off the page without the deep, round edge a button has. (Tobi, 2026-12-24: glass
+/// tiles, "the 3D effect less extreme" than the buttons and than the side panel's first tile.)
+fn tile_glass(dark: bool) -> Material {
+    let tint = if dark { Color::hex(0x9a8ad6).alpha(0.13) } else { Color::WHITE.alpha(0.6) };
+    Material {
+        refraction: 5.0,
+        depth: 5.0,
+        outer_refraction: 0.0,
+        dispersion: 0.0,
+        blur: 9.0,
+        light_range: (0.9, 1.0),
+        dark_range: (0.075, 0.5),
+        rim: 0.42,
+        rim_base: 0.6,
+        dark_edge: 0.0,
+        light_spill: 0.0,
+        inner_glow: 0.03,
+        inner_shadow: 0.0,
+        shadow: if dark { 0.3 } else { 0.1 },
+        shadow_radius: 14.0,
+        shadow_y: 4.0,
+        shadow_tint: 0.0,
+        glass_tint_response: 0.0,
+        ..Material::REGULAR
+    }
+    .tinted(tint)
+}
+
+/// A tile of the page.
+fn tile(ui: &mut Ui, inside: impl FnOnce(&mut Ui)) {
+    let glass = tile_glass(ui.ctx.theme.dark);
+    ui.glass_panel(glass, inside);
+}
+
+/// A tile with its title.
+fn titled(ui: &mut Ui, title: &str, inside: impl FnOnce(&mut Ui)) {
+    tile(ui, |ui| {
+        let style = TextStyle::new(ui.ctx.theme.body_size + 1.0).weight(Weight::Semibold);
+        let colour = ui.surface.text_color();
+        ui.styled_text(title, style, colour);
+        inside(ui);
+    });
+}
+
 /// A small rounded label: the version, PRO, an account's state.
 fn pill(ui: &mut Ui, text: &str, fill: Color, ink: Color) {
     let layout = ui.layout_text(text, &TextStyle::new(11.0).weight(Weight::Bold));
@@ -518,23 +723,92 @@ impl App for Window {
         ctx.theme.dark = dark;
         ctx.theme.accent = Color::hex(if dark { VIOLET_ON_DARK } else { VIOLET });
         let screen = ctx.screen;
-        // The page's ground, and under the side panel the app's deep purple, for the glass to bend.
+        // The page's ground, with a breath of the app's violet in it for the tiles of glass to catch.
         let (top, bottom) = if dark { (0x1d1a29, 0x15131d) } else { (0xfbfaff, 0xf1edff) };
         ctx.background().gradient(screen.expand(64.0), 0.0, Color::hex(top), Color::hex(bottom), vec2(0.0, 1.0));
-        let side = rect(EDGE, EDGE, SIDE, screen.height() - 2.0 * EDGE);
-        ctx.background().gradient(Rect { min: vec2(-64.0, -64.0), max: vec2(side.max.x + EDGE * 0.5, screen.max.y + 64.0) }, 0.0, Color::hex(0x3b2296), Color::hex(0x1f0f47), vec2(0.25, 1.0));
-        let main = Rect { min: vec2(side.max.x + EDGE, 0.0), max: screen.max };
+        let side = Rect { min: screen.min, max: vec2(screen.min.x + self.side.min(screen.width() * 0.5), screen.max.y) };
+        let glow = Color::hex(VIOLET).alpha(if dark { 0.2 } else { 0.1 });
+        ctx.background().shadow(Rect::from_center_size(vec2(side.max.x + 120.0, screen.min.y - 40.0), vec2(360.0, 200.0)), Corner::Capsule, 170.0, glow);
+        ctx.background().shadow(Rect::from_center_size(vec2(screen.max.x - 60.0, screen.max.y + 60.0), vec2(420.0, 240.0)), Corner::Capsule, 190.0, glow);
+        // The side panel's ground: the simple window's purple (styles.css: --sidebar-top, --sidebar-bottom), a
+        // little light from its top left corner, and a fine line where the page begins.
+        let ground = Rect { min: vec2(-64.0, -64.0), max: vec2(side.max.x, screen.max.y + 64.0) };
+        ctx.background().gradient(ground, 0.0, Color::hex(0x22114d), Color::hex(0x2d1668), vec2(0.0, 1.0));
+        let corner = ctx.background().add_mask(ground, 0.0, false, rust_glass::paint::Feather { left: 0.0, top: 0.0, right: 0.0, bottom: 0.0 });
+        ctx.background().with_mask(corner, |painter| painter.shadow(Rect::from_center_size(side.min, vec2(40.0, 40.0)), Corner::Capsule, 150.0, Color::WHITE.alpha(0.12)));
+        ctx.background().fill(Rect { min: vec2(side.max.x - 1.0, -64.0), max: vec2(side.max.x, screen.max.y + 64.0) }, 0.0, Color::WHITE.alpha(0.07));
+        let main = Rect { min: vec2(side.max.x + 24.0, 0.0), max: vec2(screen.max.x - 24.0, screen.max.y) };
         let page = self.page;
         region(ctx, "page", main, |ui| {
-            ScrollArea::new().insets(18.0, 24.0).content_width(720.0).show(ui, |ui| match page {
+            ScrollArea::new().insets(18.0, 24.0).content_width(main.width().min(720.0)).show(ui, |ui| match page {
                 Page::Overview => self.overview(ui),
                 Page::Settings => self.settings(ui),
             });
         });
-        // (the side panel is dark in a light window too, as in the simple one: purple glass with light writing)
+        // (the side panel is dark in a light window too, as in the simple one: light writing on purple)
         ctx.theme.dark = true;
-        let glass = ctx.theme.regular.tinted(Color::hex(0x2b1670).alpha(if dark { 0.35 } else { 0.62 }));
-        Panel::new("side", side).padding(14.0).material(glass).show(ctx, |ui| self.side(ui));
+        region(ctx, "side", side, |ui| self.side(ui, side));
         ctx.theme.dark = dark;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rust_glass::headless::Headless;
+    use rust_glass::input::Event;
+
+    fn window(keep: Option<std::path::PathBuf>) -> Window {
+        let mut window = Window::new(Link::alone()).keeping(keep);
+        window.state = json!({ "accounts": [{ "accountId": "a", "username": "tobi@proton.test", "message": "Bridge connected", "appVersion": "2.0.0" }] });
+        window
+    }
+
+    #[test]
+    fn the_side_panel_is_dragged_by_its_edge_and_its_width_is_kept() {
+        // (a window needs a graphics card, which a machine that only builds may not have)
+        let Ok(mut host) = Headless::new(1000, 700, 1.0) else { return };
+        let file = std::env::temp_dir().join(format!("neutron-glass-test-{}.json", std::process::id()));
+        let _ = std::fs::remove_file(&file);
+        let mut app = window(Some(file.clone()));
+        assert_eq!(app.side, SIDE);
+        app.setup(&mut host.ctx);
+        host.step(&mut app, 0.1, &[]);
+        let mut then = |app: &mut Window, events: &[Event]| {
+            host.step(app, 0.02, events);
+            host.step(app, 0.02, &[]);
+        };
+        then(&mut app, &[Event::PointerMoved(vec2(SIDE, 300.0))]);
+        then(&mut app, &[Event::PointerDown]);
+        then(&mut app, &[Event::PointerMoved(vec2(SIDE + 60.0, 300.0))]);
+        assert_eq!(app.side, SIDE + 60.0, "it follows the pointer");
+        then(&mut app, &[Event::PointerMoved(vec2(900.0, 300.0))]);
+        assert_eq!(app.side, SIDE_LIMITS.1, "and is no wider than the simple window's");
+        then(&mut app, &[Event::PointerMoved(vec2(20.0, 300.0))]);
+        assert_eq!(app.side, SIDE_LIMITS.0, "and no narrower");
+        then(&mut app, &[Event::PointerMoved(vec2(300.0, 300.0))]);
+        then(&mut app, &[Event::PointerUp]);
+        assert_eq!(app.side, 300.0);
+        assert_eq!(window(Some(file.clone())).side, 300.0, "the next window is as wide");
+        let _ = std::fs::remove_file(&file);
+    }
+
+    #[test]
+    fn a_long_address_ends_in_dots_where_the_panel_is_narrow() {
+        let Ok(mut host) = Headless::new(600, 400, 1.0) else { return };
+        struct Probe(Vec<f32>);
+        impl App for Probe {
+            fn update(&mut self, ctx: &mut Context, _: &FrameInfo) {
+                let screen = ctx.screen;
+                region(ctx, "probe", screen, |ui| {
+                    let style = TextStyle::new(11.5);
+                    self.0 = vec![fitted(ui, "a-very-long-name-of-somebody@proton.test", &style, 120.0).size.x, fitted(ui, "short@proton.test", &style, 120.0).size.x, ui.layout_text("short@proton.test", &style).size.x];
+                });
+            }
+        }
+        let mut probe = Probe(Vec::new());
+        host.step(&mut probe, 0.1, &[]);
+        assert!(probe.0[0] <= 120.0 && probe.0[0] > 90.0, "cut to fit, and not more than needed: {:?}", probe.0);
+        assert_eq!(probe.0[1], probe.0[2], "what fits is left alone");
     }
 }

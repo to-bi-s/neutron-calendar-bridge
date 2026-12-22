@@ -104,9 +104,10 @@ pub fn open(app: &AppHandle, page: Option<&str>, account: Option<&str>) -> bool 
 
 fn start(app: &AppHandle) -> Result<Running, String> {
     let program = program().ok_or("its program is not beside the app")?;
-    // (as large as the simple window is for the accounts there are)
+    // (as large as the simple window is for the accounts there are; and the file in the app's folder in which the
+    // glass window keeps what is its own: how wide its side panel was dragged)
     let (width, height) = window::size_for_now(app);
-    let mut child = Command::new(&program).arg("--size").arg(format!("{width}x{height}")).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|error| error.to_string())?;
+    let mut child = Command::new(&program).arg("--size").arg(format!("{width}x{height}")).arg("--keep").arg(app.state::<std::sync::Arc<crate::shell::Shell>>().dir.join("glass-window.json")).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|error| error.to_string())?;
     let (to, from) = (child.stdin.take().ok_or("no way to talk to it")?, child.stdout.take().ok_or("no way to hear it")?);
     let app = app.clone();
     std::thread::Builder::new()

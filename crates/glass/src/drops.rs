@@ -81,6 +81,13 @@ pub struct Thing {
 
 /// Points of the picture a shape is measured in, to one unit of the card.
 const FINE: f32 = 4.0;
+/// The thinnest end a piece of glass has, as a part of its thickest place: thinner ends are rounded off there. (The
+/// glass's edge can only be as deep as its thinnest place is thick: a needle's point would make all of it flat.)
+const THINNEST: f32 = 0.14;
+/// How much wider circles that run together are than each alone, as a part of the distance they run together at.
+/// (The glass joins them smoothly, and the smoother, the more it fills between them: that is what makes one even
+/// surface of many circles, without ribs.)
+const SWELL: f32 = 0.3;
 /// Fruit, by the class of its shape; and what marks its plant as not ripe.
 const FRUIT: [&str; 10] = ["hn-grape", "hn-cherry", "hn-apple-ripe", "hn-plum", "hn-tomato", "hn-raspberry", "hn-blackberry", "hn-squash", "hn-zucchini", "hn-ripe"];
 const NOT_RIPE: [&str; 3] = ["hn-unripe", "hn-growing", "hn-fading"];
@@ -220,7 +227,17 @@ fn depth(mask: &[bool], width: usize, height: usize) -> Vec<f32> {
     (0..height).flat_map(|y| (0..width).map(move |x| (x, y))).map(|(x, y)| grid[(y + 1) * w + x + 1].sqrt()).collect()
 }
 
-/// Circles inside the mask that together cover it: each time the one that covers most of what is still bare.
+/// How far outside a circle of this radius a point still counts as covered by it, in points of the picture: the
+/// dents left between two circles are at most this deep, and the glass closes them when its pieces run together.
+fn slack(radius: f32) -> f32 {
+    (0.008 * radius).clamp(0.1, 0.5)
+}
+
+/// Circles inside the mask that together are the mask, to within `slack`: each time the one that covers most of
+/// what is still bare, until nothing is bare that a circle can reach. They stand close along the shape's middle
+/// line, so that their common outline is the shape's own and no single circle shows: a piece of glass with a clean
+/// edge, not a row of drops. (Tobi, 2026-12-24: "the pieces Herbert is composed of shall remain cleanly shaped
+/// pieces of glass".)
 fn pack(mask: &[bool], deep: &[f32], width: usize, height: usize, smallest: f32, most: usize) -> Vec<(f32, f32, f32)> {
     let at = |x: i64, y: i64| if x < 0 || y < 0 || x >= width as i64 || y >= height as i64 { 0.0 } else { deep[y as usize * width + x as usize] };
     // The middle line: where the distance to the edge is highest across at least one direction.
@@ -252,12 +269,12 @@ fn pack(mask: &[bool], deep: &[f32], width: usize, height: usize, smallest: f32,
     let area = mask.iter().filter(|inside| **inside).count() as f32;
     let gain = |bare: &[bool], spot: (usize, usize, f32), take: Option<&mut Vec<bool>>| {
         let (cx, cy, r) = (spot.0 as i64, spot.1 as i64, spot.2);
-        let reach = r.ceil() as i64;
+        let reach = (r + 1.0).ceil() as i64;
         let (mut won, mut taken) = (0u32, take);
         for y in (cy - reach).max(0)..=(cy + reach).min(height as i64 - 1) {
             for x in (cx - reach).max(0)..=(cx + reach).min(width as i64 - 1) {
                 let index = y as usize * width + x as usize;
-                if bare[index] && ((x - cx).pow(2) + (y - cy).pow(2)) as f32 <= r * r + 0.25 {
+                if bare[index] && ((x - cx).pow(2) + (y - cy).pow(2)) as f32 <= (r + slack(r)).powi(2) {
                     won += 1;
                     if let Some(taken) = taken.as_deref_mut() {
                         taken[index] = false;
@@ -267,7 +284,7 @@ fn pack(mask: &[bool], deep: &[f32], width: usize, height: usize, smallest: f32,
         }
         won
     };
-    let mut queue: BinaryHeap<(u32, usize)> = spots.iter().enumerate().map(|(index, spot)| ((std::f32::consts::PI * spot.2 * spot.2) as u32 + 1, index)).collect();
+    let mut queue: BinaryHeap<(u32, usize)> = spots.iter().enumerate().map(|(index, spot)| ((std::f32::consts::PI * (spot.2 + 1.0).powi(2)) as u32 + 1, index)).collect();
     let (mut chosen, mut covered) = (Vec::new(), 0.0f32);
     while let Some((_, index)) = queue.pop() {
         if chosen.len() >= most {
@@ -280,7 +297,7 @@ fn pack(mask: &[bool], deep: &[f32], width: usize, height: usize, smallest: f32,
             }
             continue;
         }
-        if (won as f32) < (0.0012 * area).max(2.0) {
+        if won == 0 {
             break;
         }
         let mut after = std::mem::take(&mut bare);
@@ -288,7 +305,7 @@ fn pack(mask: &[bool], deep: &[f32], width: usize, height: usize, smallest: f32,
         bare = after;
         covered += won as f32;
         chosen.push((spots[index].0 as f32 + 0.5, spots[index].1 as f32 + 0.5, spots[index].2));
-        if covered >= 0.992 * area {
+        if covered >= area {
             break;
         }
     }
@@ -383,7 +400,7 @@ fn strokes(shape: &Shape, width: f32, colour: [f32; 3], alpha: f32, items: &mut 
     let curve = |points: &mut Vec<(f32, f32)>, control: &[(f32, f32)], to: (f32, f32)| {
         let from = points.last().copied().unwrap_or(to);
         let long = control.iter().chain([&to]).fold((0.0, from), |(sum, last), next| (sum + (next.0 - last.0).hypot(next.1 - last.1), *next)).0;
-        let steps = ((long / 1.6).ceil() as usize).clamp(2, 24);
+        let steps = ((long / 1.6).ceil() as usize).clamp(2, 64);
         for step in 1..=steps {
             let t = step as f32 / steps as f32;
             let u = 1.0 - t;
@@ -475,24 +492,27 @@ pub fn of(shapes: &[Shape], card: (f32, f32, f32, f32), glass_from: f32) -> Vec<
                     items.splice(before..before, behind);
                 }
             } else if *width >= glass_from.max(3.0) {
-                // A broad line of glass: drops along it, close enough to run into one band.
+                // A broad line of glass: circles along it, so close that their common outline is one smooth band.
                 let glass = glass_of(&shape.names, colour);
                 let mut along = Vec::new();
                 strokes(shape, *width, colour, ink, &mut along);
                 let mut pieces: Vec<Piece> = Vec::new();
+                // (circles that run together are wider together than each alone: they are made that much narrower)
+                let fuse = 0.3 * width;
+                let across = width - 2.0 * SWELL * fuse;
                 for item in &along {
                     let Item::Line { from, to, .. } = item else { continue };
-                    let steps = (((to.0 - from.0).hypot(to.1 - from.1)) / (0.42 * width)).ceil().max(1.0) as usize;
+                    let steps = (((to.0 - from.0).hypot(to.1 - from.1)) / (0.2 * width)).ceil().max(1.0) as usize;
                     for step in 0..=steps {
                         let t = step as f32 / steps as f32;
                         let at = (from.0 + (to.0 - from.0) * t, from.1 + (to.1 - from.1) * t);
-                        if pieces.last().is_none_or(|last| (last.x - at.0).hypot(last.y - at.1) >= 0.42 * width) {
-                            pieces.push(Piece { x: at.0, y: at.1, w: *width, h: *width, form: Form::Oval, colour, strength: strength_of(glass) * (ink / 0.9).min(1.0) });
+                        if pieces.last().is_none_or(|last| (last.x - at.0).hypot(last.y - at.1) >= 0.2 * width) {
+                            pieces.push(Piece { x: at.0, y: at.1, w: across, h: across, form: Form::Oval, colour, strength: strength_of(glass) * (ink / 0.9).min(1.0) });
                         }
                     }
                 }
                 if !pieces.is_empty() {
-                    items.push(Item::Body { pieces, glass, fuse: 0.3 * width });
+                    items.push(Item::Body { pieces, glass, fuse });
                 }
             } else {
                 strokes(shape, *width, colour, ink, &mut items);
@@ -579,7 +599,7 @@ fn filling(shape: &Shape, picture: &Picture, card: (f32, f32, f32, f32), glass_f
             };
             vec![Piece { x, y, w: w / FINE, h: h / FINE, form, colour: tone, strength: 0.0 }]
         }
-        None => pack(&mask, &deep, width, height, (if glass { 0.3 } else { 0.22 }) * FINE, if glass { 64 } else { 90 })
+        None => pack(&mask, &deep, width, height, if glass { (0.3 * FINE).max(THINNEST * 0.5 * thick * FINE) } else { 0.22 * FINE }, if glass { 420 } else { 160 })
             .into_iter()
             .map(|(cx, cy, r)| {
                 let (x, y) = picture.unit(cx, cy);
@@ -603,8 +623,12 @@ fn filling(shape: &Shape, picture: &Picture, card: (f32, f32, f32, f32), glass_f
         let kind = if shine { Glassy::Lit } else { glass_of(&shape.names, tone) };
         let strength = strength_of(kind) * (level / 0.9).min(1.0);
         let biggest = pieces.iter().map(|piece| piece.w.min(piece.h)).fold(0.0, f32::max);
-        let fuse = if pieces.len() == 1 { 0.0 } else { (0.16 * biggest).clamp(0.35, 2.2) };
-        items.push(Item::Body { pieces: pieces.into_iter().map(|piece| Piece { strength, ..piece }).collect(), glass: kind, fuse });
+        let fuse = if pieces.len() == 1 { 0.0 } else { (0.14 * biggest).clamp(0.3, 2.0) };
+        // (circles that run together are wider together than each alone: each is made that much smaller, but no
+        // smaller than two thirds of itself)
+        let less = if pieces.len() == 1 { 0.0 } else { 2.0 * SWELL * fuse };
+        let slim = |size: f32| (size - less).max(size * 0.66);
+        items.push(Item::Body { pieces: pieces.into_iter().map(|piece| Piece { strength, w: slim(piece.w), h: slim(piece.h), ..piece }).collect(), glass: kind, fuse });
     } else {
         for piece in pieces {
             match piece.form {

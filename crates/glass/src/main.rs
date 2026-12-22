@@ -2,8 +2,9 @@
 //! Interface). A program of its own, which the app starts and talks with over standard input and output
 //! (crates/app/src/glass.rs has the words): rust-glass has its own event loop, and a program can have only one.
 //!
-//!   neutron-glass                                   the window, linked to the app that started it
-//!   neutron-glass --picture <state.json> <out.png> [--page overview|settings] [--dark|--light] [--texts <catalog.json>] [--size 1060x720]
+//!   neutron-glass [--size 1060x720] [--keep <file>] the window, linked to the app that started it (the file: where it
+//!                                                   keeps how wide its side panel was dragged)
+//!   neutron-glass --picture <state.json> <out.png> [--page overview|settings] [--dark|--light] [--texts <catalog.json>] [--size 1060x720] [--side 235]
 //!                                                   a picture of the window showing that state, without a window
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
@@ -41,7 +42,9 @@ fn main() {
         link::say(&json!({ "failed": "asked to fail (NEUTRON_GLASS_CANNOT)" }));
         std::process::exit(3);
     }
-    let app = window::Window::new(link::Link::start());
+    // (the app says where the window may keep what is its own, the side panel's width: `--keep <file>`)
+    let keep = words.iter().position(|word| word == "--keep").and_then(|at| words.get(at + 1)).map(std::path::PathBuf::from);
+    let app = window::Window::new(link::Link::start()).keeping(keep);
     // (the app says how large its window is for the accounts it has: `--size 1060x820`)
     let size = words.iter().position(|word| word == "--size").and_then(|at| words.get(at + 1)).and_then(|size| size.split_once('x')).and_then(|(w, h)| Some((w.parse::<f32>().ok()?, h.parse::<f32>().ok()?))).unwrap_or((1060.0, 720.0));
     let options = Options { title: "Neutron Calendar Bridge".into(), size, min_size: (900.0, 560.0), ..Options::default() };
@@ -100,6 +103,10 @@ fn picture(words: &[String]) -> Result<(), String> {
     // (one of his reactions: `--react delivered`; without it he greets, as when the window opens)
     if let Some(name) = after("--react") {
         app.mind.play(name);
+    }
+    // (the side panel as wide as this: `--side 235`)
+    if let Some(side) = after("--side").and_then(|side| side.parse::<f32>().ok()) {
+        app.side = side;
     }
     if after("--page").map(String::as_str) == Some("settings") {
         app.page = window::Page::Settings;

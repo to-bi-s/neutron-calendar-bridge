@@ -80,6 +80,8 @@ impl Moment {
 pub struct Part {
     pub things: Vec<Thing>,
     pub motions: Vec<Motion>,
+    /// The sky is dark in it.
+    pub night: bool,
 }
 
 /// A card: what is behind him, he himself, what is in front of him. In parts, because he changes with every
@@ -88,6 +90,9 @@ pub struct Card {
     pub parts: [Arc<Part>; 3],
 }
 
+/// The ground of a dark sky, top and bottom: a night blue of its own.
+const NIGHT: (u32, u32) = (0x0b0a24, 0x191340);
+
 /// His blinking: in the simple window his code gives his eyelids the animation for a moment, every few seconds.
 /// Here the sheet does it, with a pause between two blinks (`--glass-every` is this module's own word).
 const BLINKING: &str = ".herbert .lid { animation: herbert-blink 180ms ease-in-out infinite; --glass-every: 4.6s; }";
@@ -95,7 +100,7 @@ const BLINKING: &str = ".herbert .lid { animation: herbert-blink 180ms ease-in-o
 /// Where his glass drawing differs from the simple window's on purpose. His happy face: in the simple window he
 /// shuts his eyes and smiles; in glass, eyes that are shut look blind, so here they stay open and shine, their
 /// highlights larger (Tobi's choice of two, 2026-12-23: "Open, shining eyes").
-const IN_GLASS: &str = ".herbert.is-content .lid { transform: translateY(-21px); } .herbert.is-content .eye-happy { opacity: 0; } .herbert.is-content .glint { transform-box: fill-box; transform-origin: center; transform: scale(1.7); }";
+const IN_GLASS: &str = ".hn-hit { fill: none; stroke: none; } .herbert.is-content .lid { transform: translateY(-21px); } .herbert.is-content .eye-happy { opacity: 0; } .herbert.is-content .glint { transform-box: fill-box; transform-origin: center; transform: scale(1.7); }";
 
 /// One drawing of a card as things to paint, under the words the card's root wears.
 fn part(moment: &Moment, classes: &str, drawing: &str) -> Result<Part, String> {
@@ -103,7 +108,7 @@ fn part(moment: &Moment, classes: &str, drawing: &str) -> Result<Part, String> {
     let tried = std::env::var("NEUTRON_GLASS_CSS").unwrap_or_default();
     let (shapes, motions) = shapes::of_card(classes, &[drawing], &[HERBERT_CSS, NATURE_CSS, BLINKING, IN_GLASS, &tried])?;
     let width = moment.width as f32;
-    Ok(Part { things: drops::of(&shapes, (100.0 - width / 2.0, TOP, width, HEIGHT), moment.glass_from), motions })
+    Ok(Part { things: drops::of(&shapes, (100.0 - width / 2.0, TOP, width, HEIGHT), moment.glass_from), motions, night: classes.split_whitespace().any(|class| class == "sky-dark") })
 }
 
 fn still_of(moment: &Moment) -> nature_art::Still {
@@ -239,8 +244,14 @@ impl Herbert {
         }
         let (garden, him) = (made.garden.clone(), made.him.clone());
         drop(made);
-        // The card's ground: the purple of his card in the simple window. His sky's own colour is washed over it.
-        ui.painter().gradient(card, 16.0, colour([0x34 as f32, 0x24 as f32, 0x6f as f32], 1.0), colour([0x24 as f32, 0x16 as f32, 0x50 as f32], 1.0), vec2(0.0, 1.0));
+        // The card's ground: a tile of glass of his own, which shades the panel's purple. His sky's own colour is
+        // washed over it; and a dark sky has a dark ground of its own under it, not the panel's purple.
+        let mut tile = Glass::new(card, 16.0, Material { refraction: 9.0, depth: 8.0, rim: 0.5, rim_base: 0.5, dark_edge: 0.1, shadow: 0.3, shadow_radius: 12.0, shadow_y: 4.0, ..Material::REGULAR.tinted(Color::hex(0x4a34a8).alpha(0.3)) });
+        ui.ctx.prepare_glass(Id::new("herbert's tile"), &mut tile, false);
+        ui.painter().glass(&tile);
+        if garden.as_ref().is_some_and(|(back, _)| back.night) {
+            ui.painter().gradient(card.shrink(1.0), 15.0, Color::hex(NIGHT.0).alpha(0.9), Color::hex(NIGHT.1).alpha(0.9), vec2(0.0, 1.0));
+        }
         let mut parts: Vec<(&Part, f32)> = Vec::new();
         if let Some((back, _)) = &garden {
             parts.push((back, time));
