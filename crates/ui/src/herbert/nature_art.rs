@@ -5,7 +5,7 @@
 
 use std::fmt::Write as _;
 
-use super::almanac::{self, Butterfly, Foliage, HARVEST, Head, Pile, Plant, Stage, Standing, Stored, Symbol, Windfall, Yield};
+use super::almanac::{self, Butterfly, Foliage, HARVEST, Head, Leafing, Mushroom, Pile, Plant, Popped, Stage, Standing, Stored, Symbol, WalnutTree, Windfall, Yield};
 
 /// Where the ground is.
 pub const GROUND: f64 = 162.0;
@@ -351,7 +351,7 @@ pub fn runner(inner: &str, from: f64, to: f64, seconds: f64) -> String {
 
 /// Where the squirrel sits and chews: beyond his frame, where only a side panel pulled wide shows it, at the outer
 /// end of his right pile.
-pub const SQUIRREL_SEAT: f64 = 254.0;
+pub const SQUIRREL_SEAT: f64 = 262.0;
 
 fn forget_me_not() -> String {
     // a low cushion: many small flowers of five sky-blue petals round a yellow eye, a few buds still pink
@@ -403,20 +403,56 @@ fn pinecone() -> String {
     r#"<g transform="translate(0 -2) rotate(-62) scale(0.62)"><path class="hn-cone" d="M-4.4 0 C-5 -5 -3 -10 0 -12 C3 -10 5 -5 4.4 0 C2.4 1.4 -2.4 1.4 -4.4 0 Z"/><path class="hn-cone-line" d="M-4.2 -2.4 Q0 -0.4 4.2 -2.4 M-3.8 -5.2 Q0 -3.2 3.8 -5.2 M-2.8 -7.8 Q0 -6 2.8 -7.8 M-1.6 -10 Q0 -8.8 1.6 -10 M0 -12 V0.6 M-2.2 -11 L-2.2 0.8 M2.2 -11 L2.2 0.8"/></g>"#.to_string()
 }
 
-fn mushroom() -> String {
-    let one = |x: f64, size: f64| {
-        at(
-            x,
-            0.0,
-            &format!(
-                r#"<g transform="scale({size})"><path class="hn-cream" d="M-2 0 C-1.6 -3 -1.8 -5 -1.4 -7 H1.4 C1.8 -5 1.6 -3 2 0 Z"/><path class="hn-shade" d="M-1.9 -5.2 Q0 -4.2 1.9 -5.2"/><path class="hn-cap" d="M-7 -7 C-7 -13 7 -13 7 -7 C4 -6 -4 -6 -7 -7 Z"/><circle class="hn-white" cx="-3.4" cy="-8.8" r="1"/><circle class="hn-white" cx="0.4" cy="-10.4" r="1.2"/><circle class="hn-white" cx="3.8" cy="-8.4" r="0.9"/><circle class="hn-white" cx="-0.6" cy="-7.6" r="0.6"/></g>"#
-            ),
-        )
-    };
-    format!("{}{}", one(-2.0, 1.0), one(6.4, 0.6))
+/// A clump of mushrooms, standing on (0, 0).
+pub fn mushroom(kind: Mushroom) -> String {
+    match kind {
+        // two penny buns: a fat pale stem under a brown cap like a roll
+        Mushroom::Porcini => {
+            let one = |x: f64, size: f64| {
+                format!(
+                    r#"<g transform="translate({x} 0) scale({size})"><path class="hn-porcini-stem" d="M-2.6 0 C-3.8 -2 -3.2 -5 -1.6 -7 H1.6 C3.2 -5 3.8 -2 2.6 0 Z"/><path class="hn-porcini-cap" d="M-6.4 -6.6 C-6.4 -11.8 6.4 -11.8 6.4 -6.6 C4 -5.4 -4 -5.4 -6.4 -6.6 Z"/><path class="hn-porcini-shine" d="M-3.8 -9.2 q1.6 -1.6 3.8 -1.6"/></g>"#
+                )
+            };
+            one(-2.0, 1.0) + &one(6.0, 0.62)
+        }
+        // a parasol, open like an umbrella on a thin banded stem with a ring, and a young one beside it, still closed
+        Mushroom::Parasol => r#"<path class="hn-parasol-stem" d="M-1.5 0 C-0.9 -1 -0.8 -9 -0.6 -15 H0.6 C0.8 -9 0.9 -1 1.5 0 Z"/><path class="hn-parasol-scale" d="M-0.8 -3.4 h1.6 M-0.7 -6 h1.4 M-0.7 -8.4 h1.4"/><path class="hn-parasol-ring" d="M-1.7 -11 H1.7"/><path class="hn-parasol-cap" d="M-9.4 -15 C-7 -19.4 7 -19.4 9.4 -15 C5 -13.8 -5 -13.8 -9.4 -15 Z"/><ellipse class="hn-parasol-umbo" cy="-17.8" rx="2.1" ry="0.9"/><path class="hn-parasol-scale" d="M-6 -16 h1.3 M-3.2 -16.7 h1.1 M2.6 -16.7 h1.1 M5 -16 h1.3 M-0.4 -16 h0.9"/><g transform="translate(7.4 0)"><path class="hn-parasol-stem" d="M-1.2 0 C-0.7 -1 -0.6 -5 -0.5 -8 H0.5 C0.6 -5 0.7 -1 1.2 0 Z"/><ellipse class="hn-parasol-cap" cy="-9.8" rx="2.5" ry="3.1"/><ellipse class="hn-parasol-umbo" cy="-12.2" rx="1.5" ry="0.7"/></g>"#.to_string(),
+        // three field mushrooms, white, with rosy gills
+        Mushroom::Champignon => {
+            let one = |x: f64, size: f64| {
+                format!(
+                    r#"<g transform="translate({x} 0) scale({size})"><path class="hn-champignon-stem" d="M-1.5 0 C-1.3 -2 -1.3 -3.4 -1.1 -4.6 H1.1 C1.3 -3.4 1.3 -2 1.5 0 Z"/><path class="hn-champignon" d="M-4.7 -4.2 C-4.7 -8.6 4.7 -8.6 4.7 -4.2 C3 -3.4 -3 -3.4 -4.7 -4.2 Z"/><path class="hn-gills" d="M-3.6 -3.8 Q0 -2.9 3.6 -3.8"/></g>"#
+                )
+            };
+            one(-5.4, 1.0) + &one(1.4, 0.72) + &one(6.6, 0.9)
+        }
+    }
 }
 
-// ─── The beds at the sides ───────────────────────────────────────────────────────────────────────────────────────────
+/// A clump as it stands on a day: it comes up small and is full-grown after a quarter of its days.
+pub fn popped(one: &Popped) -> String {
+    format!(r#"<g class="hn-mushroom hn-{}" transform="scale({:.2})">{}</g>"#, one.kind.name(), GROWN * (0.5 + 0.5 * (one.through * 4.0).min(1.0)), mushroom(one.kind))
+}
+
+/// Where mushrooms come up (`almanac::MUSHROOM_PLACES` of them): to both sides of him and out into the beds, but not
+/// where his vase, his crate, his keepsakes or his piles are.
+pub const MUSHROOM_SPOTS: [f64; 12] = [-48.0, -20.0, -5.0, 9.0, 25.0, 41.0, 170.0, 185.0, 200.0, 214.0, 262.0, 272.0];
+
+/// A cherry petal, around (0, 0).
+pub fn petal() -> String {
+    r#"<path class="hn-petal" d="M0 -1.7 C1.5 -1.3 1.7 0.5 0 1.7 C-1.7 0.5 -1.5 -1.3 0 -1.7 Z"/>"#.to_string()
+}
+
+/// The petals that have come down, under the branch: from the card's left edge to a little into his frame.
+pub fn petals_on_the_ground() -> String {
+    [(-82.0, 163.0, 20.0), (-71.0, 165.0, -60.0), (-64.0, 162.5, 100.0), (-55.0, 164.5, 40.0), (-47.0, 163.0, -20.0), (-38.0, 165.5, 150.0), (-30.0, 162.5, 70.0), (-21.0, 164.0, -80.0), (-13.0, 165.0, 10.0), (-6.0, 162.5, 120.0), (2.0, 164.5, -40.0), (9.0, 163.0, 60.0), (17.0, 165.0, -110.0), (26.0, 163.5, 30.0), (36.0, 165.0, 170.0)]
+        .iter()
+        .fold(String::from(r#"<g class="hn-lying">"#), |mut all, (x, y, turn)| {
+            let _ = write!(all, r#"<g transform="translate({x} {y}) rotate({turn}) scale(0.9 0.6)">{}</g>"#, petal());
+            all
+        })
+        + "</g>"
+}
 
 /// A pair of leaves at height `y` on a stalk that stands on x = 0, each `long`.
 fn leaf_pair(y: f64, long: f64, class: &str) -> String {
@@ -626,25 +662,118 @@ fn blackberry(kept: usize) -> String {
     )
 }
 
+/// A round leaf of the nasturtium, like a small shield, and one of its flowers.
+fn shield(x: f64, y: f64, size: f64) -> String {
+    format!(r#"<g transform="translate({x} {y}) scale({size})"><circle class="hn-shield" r="3.2"/><path class="hn-shield-vein" d="M0 0 L0 -2.6 M0 0 L2.4 -1 M0 0 L1.6 2.2 M0 0 L-1.6 2.2 M0 0 L-2.4 -1"/></g>"#)
+}
+
+fn nasturtium_flower(x: f64, y: f64, petal: &str, heart: &str) -> String {
+    format!(r#"<g transform="translate({x} {y})">{}<circle class="{heart}" r="0.85"/></g>"#, petals(5, 1.3, 1.65, 1.5, petal))
+}
+
+/// The nasturtium, growing from (0, 0): no rod (it stood on one like a stick at first, which Tobi did not like), but
+/// rambling as it does. One stem wanders upwards, one runs low to the right through the bed, one makes for the
+/// card's edge on the left, and a side shoot leaves the tall one halfway up. Round leaves like small shields all
+/// along, and flowers in orange, yellow and red. What leaves the card altogether is `nasturtium_escape`.
 fn nasturtium() -> String {
-    // a climber winding up a bamboo rod: round leaves like small shields, and flowers in orange, yellow and red
-    let leaf = |x: f64, y: f64, size: f64| format!(r#"<g transform="translate({x} {y}) scale({size})"><circle class="hn-shield" r="3.2"/><path class="hn-shield-vein" d="M0 0 L0 -2.6 M0 0 L2.4 -1 M0 0 L1.6 2.2 M0 0 L-1.6 2.2 M0 0 L-2.4 -1"/></g>"#);
-    let flower = |x: f64, y: f64, petal: &str, heart: &str| format!(r#"<g transform="translate({x} {y})">{}<circle class="{heart}" r="0.85"/></g>"#, petals(5, 1.3, 1.65, 1.5, petal));
     format!(
-        r#"<path class="hn-bamboo" d="M0 0 V-56"/><path class="hn-climber" d="M0 0 C6 -4 5 -9 0 -12 C-6 -15 -5 -21 0 -24 C6 -27 5 -33 0 -36 C-6 -39 -5 -45 0 -48 C4 -50 4 -53 1 -55"/>{}{}{}{}{}{}{}{}{}{}{}{}"#,
-        leaf(5.6, -6.0, 1.0),
-        leaf(-5.6, -18.0, 1.0),
-        leaf(5.6, -30.0, 0.95),
-        leaf(-5.6, -42.0, 0.9),
-        leaf(3.2, -52.4, 0.7),
-        leaf(-4.2, -8.0, 0.7),
-        leaf(4.8, -20.0, 0.7),
-        leaf(-4.4, -32.4, 0.7),
-        flower(-3.8, -12.8, "hn-orange", "hn-yellow"),
-        flower(4.2, -25.0, "hn-yellow", "hn-orange-dark"),
-        flower(-4.0, -37.0, "hn-red", "hn-yellow"),
-        flower(4.0, -46.4, "hn-orange", "hn-yellow")
+        r#"<path class="hn-climber" d="M0 0 C-4 -6 3 -11 -2 -18 C-6 -25 4 -30 0 -38 C-3 -44 3 -48 1 -54 M0 0 C4 -3 7 -1 10 -4 C13 -8 16 -5 19 -9 M0 0 C-3 -3 -7 -2 -9 -6 C-11 -10 -8 -13 -11 -17 M-2 -18 C3 -20 6 -24 10 -24 C13 -24 14 -27 17 -27"/><path class="hn-tendril" d="M1 -54 c2 -3 5 -1 4 2 c-0.6 1.6 -2.6 1 -2.2 -0.6 M17 -27 c2 -1.6 3.6 0.4 2.6 2 M19 -9 c2 1 1.6 3.4 0 3.4"/>{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}"#,
+        shield(-3.8, -8.0, 1.0),
+        shield(3.2, -13.0, 0.9),
+        shield(-4.8, -22.0, 1.0),
+        shield(3.8, -31.0, 0.95),
+        shield(-3.2, -41.0, 0.9),
+        shield(3.2, -49.0, 0.8),
+        shield(0.6, -56.0, 0.55),
+        shield(6.0, -3.0, 0.9),
+        shield(12.6, -7.0, 0.8),
+        shield(19.6, -10.4, 0.6),
+        shield(-8.0, -4.6, 0.85),
+        shield(-11.4, -12.6, 0.8),
+        shield(-12.0, -18.4, 0.55),
+        shield(6.6, -23.4, 0.8),
+        shield(12.6, -25.4, 0.7),
+        shield(17.8, -28.4, 0.5),
+        nasturtium_flower(-0.6, -15.0, "hn-orange", "hn-yellow"),
+        nasturtium_flower(2.4, -25.6, "hn-yellow", "hn-orange-dark"),
+        nasturtium_flower(-2.2, -35.6, "hn-red", "hn-yellow"),
+        nasturtium_flower(2.2, -44.6, "hn-orange", "hn-yellow"),
+        nasturtium_flower(9.4, -1.6, "hn-yellow", "hn-orange-dark"),
+        nasturtium_flower(15.6, -5.0, "hn-red", "hn-yellow"),
+        nasturtium_flower(-9.6, -8.8, "hn-orange", "hn-yellow"),
+        nasturtium_flower(10.0, -26.6, "hn-yellow", "hn-orange-dark")
     )
+}
+
+/// What the nasturtium sends out of his card: drawn around the card's bottom left corner at (0, 0), in his frame's
+/// units (x grows to the right, into the card; y grows downwards, out of it). One shoot slips over the left edge
+/// and climbs the outside of it, and a short one creeps out under the card's bottom edge.
+pub fn nasturtium_escape() -> String {
+    format!(
+        r#"<g class="hn-nasturtium-out"><path class="hn-climber" d="M10 -6 C4 -10 -2 -6 -5 -12 C-9 -20 -2 -26 -6 -34 C-10 -42 -3 -50 -7 -60 C-9 -66 -5 -72 -8 -80 M10 -6 C6 -1 0 3 -6 2 C-10 1.4 -12 4 -10 7"/><path class="hn-tendril" d="M-8 -80 c-2 -3 1 -5 3 -3 c1.2 1.2 0 3 -1.4 2.2 M-10 7 c-2 1 -2 3.6 0 3.6"/>{}{}{}{}{}{}{}{}{}{}{}{}{}{}</g>"#,
+        shield(2.6, -9.0, 0.8),
+        shield(-6.4, -14.0, 1.0),
+        shield(-2.6, -27.0, 0.95),
+        shield(-8.2, -38.0, 0.9),
+        shield(-3.0, -50.0, 0.9),
+        shield(-8.4, -62.0, 0.8),
+        shield(-5.6, -73.0, 0.7),
+        shield(-8.4, -82.0, 0.5),
+        shield(-6.0, 2.6, 0.8),
+        nasturtium_flower(-9.4, -22.0, "hn-orange", "hn-yellow"),
+        nasturtium_flower(-1.8, -43.0, "hn-yellow", "hn-orange-dark"),
+        nasturtium_flower(-9.2, -55.6, "hn-red", "hn-yellow"),
+        nasturtium_flower(-4.0, -67.6, "hn-orange", "hn-yellow"),
+        nasturtium_flower(-11.0, 5.6, "hn-yellow", "hn-orange-dark")
+    )
+}
+
+/// The Jerusalem artichoke, standing on (0, 0): tall stalks with dark leaves in pairs, and a small sunflower on each.
+fn jerusalem_artichoke() -> String {
+    let flower = format!(r#"{}<circle class="hn-yellow-deep" r="1.5"/>"#, petals(11, 0.75, 2.2, 2.5, "hn-yellow"));
+    let nothing = |_: f64| String::new();
+    format!("{}{}{}", stalk(-4.0, 33.0, -7.0, (5.0, 5.2, "hn-leaf-dark"), nothing, &flower), stalk(4.4, 30.0, 8.0, (5.0, 5.0, "hn-leaf-dark"), nothing, &flower), stalk(0.0, 39.0, 0.0, (5.2, 5.6, "hn-leaf-dark"), nothing, &flower))
+}
+
+/// One of its tubers, lying on (0, 0).
+fn tuber() -> String {
+    r#"<path class="hn-tuber" d="M-3.6 -1.4 C-4.4 -3.4 -2 -4.6 -0.4 -3.6 C0.6 -5 3 -4.6 3.2 -3 C4.8 -2.6 4.6 -0.4 3 -0.2 C2 0.6 -0.4 0.4 -1.2 -0.2 C-2.4 0.6 -3.6 0 -3.6 -1.4 Z"/><path class="hn-tuber-eye" d="M-1.6 -2.2 h0.01 M1.4 -2.8 h0.01 M2.6 -1.4 h0.01"/>"#.to_string()
+}
+
+/// His walnut tree, in his frame's units: a giant that stands beyond the right edge of his card, with what reaches in
+/// of its crown: a limb with boughs, and on them, as the season has it, nothing, young leaves with long catkins, a
+/// green crown with so many nuts in their husks, or a golden one.
+pub fn walnut_tree(tree: &WalnutTree) -> String {
+    let wood = r#"<path class="hn-wood hn-walnut-limb" d="M308 130 C294 120 284 108 274 92"/><path class="hn-wood hn-walnut-bough" d="M286 110 C278 102 264 98 252 98 M276 96 C272 82 270 70 262 56 M282 104 C292 92 296 78 294 62 M268 84 C260 78 250 76 240 70"/><path class="hn-wood hn-twig" d="M252 98 C246 98 242 102 238 106 M262 56 C258 50 256 44 256 38 M264 62 C270 54 274 48 274 40 M240 70 C236 66 232 66 228 62 M294 62 C292 54 294 48 292 42 M258 78 C252 82 246 82 242 86 M270 74 C262 70 258 64 250 62"/>"#;
+    if tree.leafing == Leafing::Bare {
+        return format!(r#"<g class="hn-walnut-tree">{wood}</g>"#);
+    }
+    let crown = [(268.0, 52.0, 24.0), (246.0, 74.0, 19.0), (288.0, 72.0, 24.0), (262.0, 96.0, 20.0), (240.0, 98.0, 13.0), (288.0, 100.0, 18.0), (250.0, 50.0, 14.0)].iter().fold(String::new(), |mut all, (x, y, radius)| {
+        let _ = write!(all, r#"<circle class="hn-walnut-crown" cx="{x}" cy="{y}" r="{radius}"/>"#);
+        all
+    });
+    let light = [(262.0, 46.0, 10.0), (243.0, 70.0, 8.0), (282.0, 66.0, 9.0), (258.0, 92.0, 8.0), (248.0, 48.0, 5.0)].iter().fold(String::new(), |mut all, (x, y, radius)| {
+        let _ = write!(all, r#"<circle class="hn-walnut-light" cx="{x}" cy="{y}" r="{radius}"/>"#);
+        all
+    });
+    let catkins = if tree.leafing == Leafing::Catkins {
+        [(232.0, 92.0), (238.0, 108.0), (247.0, 112.0), (258.0, 115.0), (270.0, 116.0), (252.0, 92.0), (236.0, 78.0), (266.0, 100.0)].iter().fold(String::new(), |mut all, (x, y)| {
+            let _ = write!(all, r#"<path class="hn-walnut-catkin" d="M{x} {y} q-1 4 0 8 q1 3 0 6"/>"#);
+            all
+        })
+    } else {
+        String::new()
+    };
+    let nuts = [(238.0, 97.0), (250.0, 107.0), (262.0, 111.0), (246.0, 85.0), (274.0, 112.0), (234.0, 83.0), (256.0, 70.0), (270.0, 90.0)].iter().take(tree.nuts).fold(String::new(), |mut all, (x, y)| {
+        let _ = write!(all, r#"<circle class="hn-walnut-husk{}" cx="{x}" cy="{y}" r="2.8"/>{}"#, if tree.ripe { " hn-ripe" } else { "" }, if tree.ripe { format!(r#"<path class="hn-walnut-split" d="M{} {y} h3.6"/>"#, x - 1.8) } else { String::new() });
+        all
+    });
+    let class = match tree.leafing {
+        Leafing::Catkins => " hn-walnut-young",
+        Leafing::Autumn => " hn-walnut-autumn",
+        _ => "",
+    };
+    format!(r#"<g class="hn-walnut-tree{class}">{wood}{crown}{light}{catkins}{nuts}</g>"#)
 }
 
 /// One of the big, lobed leaves of the zucchini and the pumpkin, growing from (x, y).
@@ -720,6 +849,7 @@ pub fn side_place(plant: Plant) -> (f64, u8) {
         Plant::Nettle => (248.0, 0),
         Plant::FieldClover => (253.0, 1),
         Plant::Pumpkin => (263.0, 2),
+        Plant::JerusalemArtichoke => (257.0, 0),
         Plant::Blackberry => (268.0, 0),
         _ => (0.0, 1),
     }
@@ -747,7 +877,6 @@ pub fn plant(plant: Plant, through: f64) -> String {
         Plant::Plum => plum_tree(6 - (picked * 6.0).floor() as usize, Foliage::Green),
         Plant::ForgetMeNot => forget_me_not(),
         Plant::Pinecone => pinecone(),
-        Plant::Mushroom => mushroom(),
         Plant::Daisy => daisy(),
         Plant::Hyacinth => hyacinth(),
         Plant::Chives => chives(),
@@ -763,6 +892,7 @@ pub fn plant(plant: Plant, through: f64) -> String {
         Plant::Nasturtium => nasturtium(),
         Plant::Zucchini => zucchini(3 - (picked * 3.0).floor() as usize),
         Plant::Pumpkin => pumpkin(2 - (picked * 2.0).floor() as usize),
+        Plant::JerusalemArtichoke => jerusalem_artichoke(),
         Plant::CherryBlossom | Plant::Cherries | Plant::Apples | Plant::Grapes => String::new(), // (these hang on the branch and the vine)
     };
     format!(r#"<g transform="scale({GROWN})"><g class="hn-plant hn-{}">{inner}</g></g>"#, plant.name())
@@ -840,6 +970,7 @@ pub fn harvest_crate(picked: &[Plant]) -> String {
             Plant::Blackberry => write!(all, r#"<circle class="hn-blackberry" cx="{x}" cy="{y}" r="1.6"/><circle class="hn-blackberry" cx="{}" cy="{}" r="1.6"/>"#, x + 1.8, y + 1.0),
             Plant::Zucchini => write!(all, r#"<ellipse class="hn-zucchini" cx="{x}" cy="{y}" rx="3.4" ry="1.5"/>"#),
             Plant::Pumpkin => write!(all, r#"<ellipse class="hn-squash" cx="{x}" cy="{y}" rx="2.9" ry="2.4"/>"#),
+            Plant::JerusalemArtichoke => write!(all, r#"<ellipse class="hn-tuber" cx="{x}" cy="{y}" rx="2.6" ry="1.9"/>"#),
             _ => write!(all, r#"<circle class="hn-apple-ripe" cx="{x}" cy="{y}" r="2.3"/>"#),
         };
         all
@@ -881,7 +1012,6 @@ fn drawn(plant: Plant) -> (f64, f64) {
         Plant::Plum => (26.0, 36.0),
         Plant::ForgetMeNot => (26.0, 16.0),
         Plant::Pinecone => (8.0, 9.0),
-        Plant::Mushroom => (18.0, 14.0),
         Plant::Daisy => (16.0, 12.0),
         Plant::Hyacinth => (14.0, 23.0),
         Plant::Chives => (18.0, 23.0),
@@ -894,18 +1024,19 @@ fn drawn(plant: Plant) -> (f64, f64) {
         Plant::Nettle => (16.0, 25.0),
         Plant::Raspberry => (22.0, 32.0),
         Plant::Blackberry => (28.0, 31.0),
-        Plant::Nasturtium => (16.0, 57.0),
+        Plant::Nasturtium => (34.0, 58.0),
         Plant::Zucchini => (26.0, 16.0),
         Plant::Pumpkin => (30.0, 15.0),
+        Plant::JerusalemArtichoke => (20.0, 43.0),
         Plant::CherryBlossom | Plant::Cherries | Plant::Apples | Plant::Grapes => (0.0, 0.0),
     }
 }
 
 /// The branch as it hangs on a day: its blossom in bud, small green fruit that grows, ripe fruit, and fewer of it as
-/// he picks.
+/// he picks (or, of the blossom, as the petals come down in its last days).
 pub fn branch_on(one: &Standing) -> String {
     match one.stage {
-        Stage::Growing(_) if one.plant == Plant::CherryBlossom => branch(one.plant, false, 2),
+        Stage::Growing(_) if one.plant == Plant::CherryBlossom => format!(r#"<g class="hn-in-bud">{}</g>"#, branch(one.plant, false, 2)),
         Stage::Growing(_) => format!(r#"<g class="hn-unripe">{}</g>"#, branch(one.plant, false, 8)),
         _ => branch(one.plant, false, 8 - (one.harvested() * 6.0).floor() as usize),
     }
@@ -920,23 +1051,33 @@ pub fn vine_on(one: &Standing) -> String {
 }
 
 /// The branch reaching in from the top left (`mirrored`: from the top right), with at most `kept` of every eight
-/// things that hang on it (blossoms, or pairs of cherries, or apples).
+/// things that hang on it (clusters of blossom, or pairs of cherries, or apples).
 ///
 /// It comes from beyond his card: the bough starts 90 units left of his frame, so that in a side panel pulled wide it
 /// reaches in from the card's edge with blossom or fruit all along (it used to start at his frame's edge and hung in
-/// mid-air there). A narrow panel shows its last part, as before.
+/// mid-air there). A narrow panel shows its tip in the corner.
 ///
-/// It grows as a branch does, in a gentle wave with a fork, and ends 38 units into his frame (for a while it ran dead
-/// straight for 150 units and ended at 56, with its fruit before his face).
+/// It grows as a branch does, in a gentle wave with a fork, and ends 6 units into his frame (it ran dead straight
+/// for 150 units once and ended at 56, with its fruit before his face; then it ended at 38, still too long for
+/// Tobi).
+///
+/// Its blossom is lavish (2.0.0, at Tobi's wish; before, one small blossom sat in each place): in every place a
+/// cluster of three blossoms in three pinks with two buds, in a soft pink haze, and while it is in full bloom
+/// single blossoms all along the wood between them. In bud (`hn-in-bud`), the places that are not open yet show
+/// their buds.
 pub fn branch(what: Plant, mirrored: bool, kept: usize) -> String {
     let places = [
-        (2.0, 4.2), (10.0, 6.2), (18.0, 8.6), (25.0, 11.6), (32.0, 15.0), (14.0, 13.4), (6.0, 10.6), (36.0, 17.6),
-        // (out on the bough, beyond his frame)
-        (-10.0, 0.4), (-22.0, -5.0), (-34.0, -6.4), (-46.0, -6.4), (-58.0, -9.2), (-17.0, -15.4), (-68.0, -12.4), (-80.0, -15.6),
+        (-24.0, -1.6), (-18.0, 0.4), (-12.0, 2.2), (-6.0, 4.2), (0.0, 7.0), (-15.0, 7.0), (-21.0, 5.0), (5.0, 12.0),
+        // (out on the bough)
+        (-34.0, -5.8), (-42.0, -6.8), (-50.0, -7.0), (-58.0, -8.2), (-65.0, -10.0), (-30.0, -16.0), (-73.0, -13.0), (-81.0, -15.4),
     ];
+    let blossom = |x: f64, y: f64, size: f64, class: &str| format!(r#"<g transform="translate({x} {y}) scale({size})"><g class="hn-blossom">{}<circle class="hn-blossom-heart" r="1.1"/></g></g>"#, petals(5, 1.7, 2.2, 2.2, class));
     let hanging = places.iter().enumerate().fold(String::new(), |mut all, (index, (x, y))| {
-        // (what is picked is gone; the leaves between stay)
+        // (what is picked is gone, and what has shed its petals; the leaves between stay)
         if index % 8 >= kept && (what == Plant::CherryBlossom || index % 2 == 0) {
+            if what == Plant::CherryBlossom {
+                let _ = write!(all, r#"<g class="hn-bud-only" transform="translate({x} {y})"><circle class="hn-blossom-bud" cx="-1.2" cy="0.4" r="1.2"/><circle class="hn-blossom-bud" cx="1.4" cy="-0.6" r="1"/></g>"#);
+            }
             return all;
         }
         if what == Plant::Apples {
@@ -955,31 +1096,62 @@ pub fn branch(what: Plant, mirrored: bool, kept: usize) -> String {
                 let _ = write!(all, r#"<path class="hn-leaf" transform="translate({x} {y}) rotate({})" d="M0 0 C3 1 5 4 5 8 C2 7 0 4 0 0 Z"/>"#, f64::from(index as u32) * 37.0 - 40.0);
             }
         } else {
-            let _ = write!(all, r#"<g transform="translate({x} {y}) scale({})"><g class="hn-blossom">{}<circle class="hn-blossom-heart" r="1.1"/></g></g>"#, 0.8 + f64::from(index as u32 % 3) * 0.14, petals(5, 1.7, 2.2, 2.2, "hn-blossom-petal"));
+            let size = 1.14 + f64::from(index as u32 % 3) * 0.14;
+            let _ = write!(
+                all,
+                r#"<g transform="translate({x} {y}) scale({size})"><circle class="hn-blossom-haze" r="7"/>{}{}{}<circle class="hn-blossom-bud" cx="-4" cy="-2.6" r="0.9"/><circle class="hn-blossom-bud" cx="4.2" cy="-2" r="0.8"/></g>"#,
+                blossom(-2.5, 1.5, 0.85, "hn-blossom-petal-deep"),
+                blossom(2.5, 1.7, 0.9, "hn-blossom-petal-pale"),
+                blossom(0.0, -0.8, 1.1, "hn-blossom-petal")
+            );
         }
         all
     });
+    // (in full bloom the wood between the clusters is in blossom too)
+    let along = if what == Plant::CherryBlossom && kept >= 8 {
+        [(-86.0, -16.6), (-77.0, -14.6), (-69.0, -11.8), (-61.5, -9.2), (-54.0, -7.6), (-46.0, -7.0), (-38.0, -6.6), (-28.0, -3.6), (-21.0, -1.0), (-9.0, 3.2), (-3.0, 5.6), (2.6, 9.4), (-36.0, -12.6), (-62.6, -17.4)]
+            .iter()
+            .enumerate()
+            .fold(String::new(), |all, (index, (x, y))| all + &blossom(*x, *y, 0.76 + f64::from(index as u32 % 2) * 0.14, if index % 2 == 0 { "hn-blossom-petal-pale" } else { "hn-blossom-petal" }))
+    } else {
+        String::new()
+    };
     let flip = if mirrored { r#" transform="translate(200 0) scale(-1 1)""# } else { "" };
     format!(
-        r#"<g{flip}><g class="hn-branch hn-{}"><path class="hn-wood hn-bough" d="M-90 -16 C-76 -17 -64 -9 -50 -7 C-38 -5 -26 -9 -12 -1"/><path class="hn-wood" d="M-12 -1 C-2 4 10 5 20 9 C27 12 33 15 38 19"/><path class="hn-wood hn-twig" d="M11 6.6 C12.4 9 13.6 11 14 13.4 M3.4 4.6 C4.6 6.6 5.6 8.6 6 10.6 M24 11.2 C24.6 9 25 7 26.4 5 M-31 -6.6 C-27 -10 -22 -13.6 -17 -15.4 M-46 -6.4 C-45.4 -3.4 -46 -0.6 -47.4 2 M-66 -12 C-65 -15 -64 -17.6 -62 -19.6"/>{hanging}</g></g>"#,
+        r#"<g{flip}><g class="hn-branch hn-{}"><path class="hn-wood hn-bough" d="M-90 -16 C-78 -17 -68 -10 -57 -8 C-47 -6 -38 -9 -27 -3"/><path class="hn-wood" d="M-27 -3 C-19 1 -11 2 -4 5 C1 7 4 10 6 13"/><path class="hn-wood hn-twig" d="M-17 0.8 C-16.4 3 -15.6 5 -15 7 M-23 -1.4 C-22 1 -21.4 3 -21 5 M-43 -7 C-39 -10.4 -35 -14 -30 -16 M-50 -7.2 C-49.4 -4.2 -50 -1.6 -51.4 1 M-66 -10.4 C-65 -13.4 -64 -16 -62 -18"/>{along}{hanging}</g></g>"#,
         what.name()
     )
+}
+
+fn vine_leaf(x: f64, y: f64, turn: f64, size: f64) -> String {
+    format!(r#"<path class="hn-vine-leaf" transform="translate({x} {y}) rotate({turn}) scale({size})" d="M0 0 C-2 -2 -6 -1.6 -7 2 C-9.6 2.4 -10 6.4 -7.6 8 C-8 11 -4.6 12.6 -2.4 11 C-1 13.4 2.4 13 3 10.6 C6 11 7.6 8 6 5.6 C8 3 6 -0.4 3 0.4 C2.4 -1 1 -1 0 0 Z"/>"#)
+}
+
+fn grape_bunch(x: f64, y: f64) -> String {
+    let grapes = [(0.0, 0.0), (-2.6, 0.4), (2.6, 0.4), (-1.3, 2.8), (1.3, 2.8), (-3.6, 3.0), (3.6, 3.0), (0.0, 5.2), (-2.4, 5.6), (2.4, 5.6), (-1.2, 8.0), (1.2, 8.0), (0.0, 10.6)].iter().fold(String::new(), |mut all, (dx, dy)| {
+        let _ = write!(all, r#"<circle class="hn-grape" cx="{dx}" cy="{dy}" r="1.75"/><circle class="hn-grape-shine" cx="{}" cy="{}" r="0.5"/>"#, dx - 0.5, dy - 0.6);
+        all
+    });
+    format!(r#"<g transform="translate({x} {y})"><g class="hn-cherry-pair"><path class="hn-cherry-stalk" d="M0 -4 V-1"/>{grapes}</g></g>"#)
 }
 
 /// The vine in the top right corner, with so many of its two bunches of green grapes. Like the branch it comes from
 /// beyond his card: its cane starts 90 units right of his frame, with leaves and more bunches along it, for a side
 /// panel pulled wide.
+///
+/// It has gone a little wild (2.0.0, at Tobi's wish): a shoot climbs from the cane towards the top corner of his
+/// card, one hangs down, one reaches on past the cane's tip, and there are tendrils wherever one could take hold.
+/// What climbs out of the card altogether is `vine_escape`.
 pub fn vine(bunches: usize) -> String {
-    let leaf = |x: f64, y: f64, turn: f64, size: f64| format!(r#"<path class="hn-vine-leaf" transform="translate({x} {y}) rotate({turn}) scale({size})" d="M0 0 C-2 -2 -6 -1.6 -7 2 C-9.6 2.4 -10 6.4 -7.6 8 C-8 11 -4.6 12.6 -2.4 11 C-1 13.4 2.4 13 3 10.6 C6 11 7.6 8 6 5.6 C8 3 6 -0.4 3 0.4 C2.4 -1 1 -1 0 0 Z"/>"#);
-    let bunch = |x: f64, y: f64| {
-        let grapes = [(0.0, 0.0), (-2.6, 0.4), (2.6, 0.4), (-1.3, 2.8), (1.3, 2.8), (-3.6, 3.0), (3.6, 3.0), (0.0, 5.2), (-2.4, 5.6), (2.4, 5.6), (-1.2, 8.0), (1.2, 8.0), (0.0, 10.6)].iter().fold(String::new(), |mut all, (dx, dy)| {
-            let _ = write!(all, r#"<circle class="hn-grape" cx="{dx}" cy="{dy}" r="1.75"/><circle class="hn-grape-shine" cx="{}" cy="{}" r="0.5"/>"#, dx - 0.5, dy - 0.6);
-            all
-        });
-        format!(r#"<g transform="translate({x} {y})"><g class="hn-cherry-pair"><path class="hn-cherry-stalk" d="M0 -4 V-1"/>{grapes}</g></g>"#)
-    };
+    let (leaf, bunch) = (vine_leaf, grape_bunch);
     format!(
-        r#"<g class="hn-vine"><path class="hn-wood hn-vine-wood hn-bough" d="M290 -12 C266 -9 236 -3 204 2"/><path class="hn-wood hn-vine-wood" d="M204 2 C190 4 178 6 166 12 C158 16 152 18 146 24"/><path class="hn-tendril" d="M172 9 c-2 4 2 6 0 9 c-1.6 2.4 1.6 3.6 0.4 6 M156 17 c-3 2 -1 5 -4 6 M232 -2 c-2 4 2 6 0 9 M254 -6 c-3 2 -1 5 -4 6 M274 -9 c2 3 -2 5 0 8"/>{}{}{}{}{}{}{}{}{}{}{}{}{}</g>"#,
+        r#"<g class="hn-vine"><path class="hn-vine-shoot" d="M252 -6.6 C257 -18 250 -28 258 -40 C263 -48 260 -58 268 -68 M222 -1 C218 8 224 16 219 26 C217 30 219 33 217 36 M146 24 C142 28 139 26 136 30 C134 33 131 31 130 34"/><path class="hn-wood hn-vine-wood hn-bough" d="M290 -12 C266 -9 236 -3 204 2"/><path class="hn-wood hn-vine-wood" d="M204 2 C190 4 178 6 166 12 C158 16 152 18 146 24"/><path class="hn-tendril" d="M172 9 c-2 4 2 6 0 9 c-1.6 2.4 1.6 3.6 0.4 6 M156 17 c-3 2 -1 5 -4 6 M232 -2 c-2 4 2 6 0 9 M254 -6 c-3 2 -1 5 -4 6 M274 -9 c2 3 -2 5 0 8 M198 3 c-3 4 2 7 -1 11 c-2 3 1 5 -1 8 M240 -4.4 c2 5 -3 7 0 11 M130 34 c-2 1.6 -3.6 -0.4 -2.6 -2 c0.8 -1.2 2.4 -0.4 1.8 0.8 M268 -68 c2 -3 5 -1 4 2 c-0.6 1.6 -2.6 1 -2.2 -0.6 M217 36 c-2 2 0.6 4 -1 6 M258 -40 c-4 0 -5 -4 -8 -3"/>{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}</g>"#,
+        leaf(255.0, -20.0, -30.0, 0.6),
+        leaf(257.0, -39.0, 25.0, 0.6),
+        leaf(264.0, -57.0, -20.0, 0.55),
+        leaf(221.0, 11.0, 30.0, 0.6),
+        leaf(219.0, 26.0, -24.0, 0.5),
+        leaf(138.0, 28.0, 30.0, 0.45),
         leaf(212.0, 1.0, -8.0, 0.95),
         leaf(228.0, -2.0, 16.0, 1.0),
         leaf(246.0, -5.5, -12.0, 0.9),
@@ -994,6 +1166,54 @@ pub fn vine(bunches: usize) -> String {
         if bunches > 0 { bunch(182.0, 14.0) } else { String::new() },
         if bunches > 1 { bunch(164.0, 20.0) } else { String::new() }
     )
+}
+
+/// What the vine sends out of his card: drawn around the card's top right corner at (0, 0), in his frame's units
+/// (x grows to the right, out of the card; y grows downwards, into it). One shoot climbs the inside of the card's
+/// edge from where the cane comes in, goes over the corner and creeps along the outside of the top edge, a bunch of
+/// grapes hanging from it back into the card; another slips over the right edge and hangs down outside.
+pub fn vine_escape(bunches: usize) -> String {
+    format!(
+        r#"<g class="hn-vine-out"><path class="hn-vine-shoot" d="M-3 66 C-9 54 1 44 -4 32 C-8 22 -1 12 -5 2 C-7 -5 -4 -9 -12 -9 C-24 -9 -30 -4 -42 -6 C-52 -8 -58 -3 -68 -6 M-5 34 C-1 28 6 28 8 36 C10 44 5 50 8 58 C9 62 7 65 9 68"/><path class="hn-tendril" d="M-20 -9 c-2 -5 4 -6 1 -10 c-2 -2.6 1.6 -4 0.4 -6 M-60 -5.4 c-3 -3 1 -6 -2 -8 M9 68 c2 2 0 5 2 7 c1.4 1.4 -0.4 3 0.6 4.4 M-68 -6 c-3 -1 -5 1 -4 3 c0.8 1.4 2.6 0.6 2 -0.8 M-4 14 c4 -2 6 1 9 -2"/>{}{}{}{}{}{}{}{}{}</g>"#,
+        vine_leaf(-5.0, 50.0, 70.0, 0.7),
+        vine_leaf(-3.0, 22.0, -110.0, 0.65),
+        vine_leaf(-10.0, -10.0, -10.0, 0.8),
+        vine_leaf(-28.0, -7.6, 20.0, 0.75),
+        vine_leaf(-50.0, -7.4, -15.0, 0.7),
+        vine_leaf(-66.0, -6.4, 30.0, 0.5),
+        vine_leaf(8.0, 38.0, -70.0, 0.65),
+        vine_leaf(8.0, 57.0, -100.0, 0.55),
+        if bunches > 0 { grape_bunch(-38.0, -1.0) } else { String::new() }
+    )
+}
+
+/// What has left his card on a day: the vine's shoots at the top right corner, and the nasturtium's at the bottom
+/// left one (each nothing while its plant is not there, and as young, as bare or as faded as the plant is).
+pub fn escape(scene: &Scene) -> (String, String) {
+    let vine = scene.garden.vine.as_ref().map_or_else(String::new, |vine| {
+        let out = match vine.stage {
+            Stage::Growing(_) => format!(r#"<g class="hn-unripe">{}</g>"#, vine_escape(1)),
+            _ => vine_escape(usize::from(vine.harvested() <= 0.85)),
+        };
+        telling("vine", 0.0, &out)
+    });
+    let nasturtium = scene.garden.sides.iter().find(|one| one.plant == Plant::Nasturtium).map_or_else(String::new, |one| {
+        let out = match one.stage {
+            // (it has to grow before it can get out)
+            Stage::Growing(grown) if grown < 0.5 => return String::new(),
+            Stage::Growing(grown) => format!(r#"<g class="hn-growing" transform="scale({:.2})">{}</g>"#, 2.0 * grown - 1.0 + 0.2 * (2.0 - 2.0 * grown), nasturtium_escape()),
+            Stage::Prime(_) => nasturtium_escape(),
+            Stage::Fading(faded) => format!(r#"<g class="hn-cut hn-fading" transform="scale({:.2})">{}</g>"#, 1.0 - 0.3 * faded, nasturtium_escape()),
+        };
+        telling("nasturtium", 0.0, &out)
+    });
+    (vine, nasturtium)
+}
+
+/// A layer for what has left the card (`which`: "vine" or "nasturtium"): a point at one of the card's corners
+/// (nature.css puts it there), one unit of his frame to the unit, and nothing cut off.
+pub fn escape_layer(which: &str, inner: &str) -> String {
+    format!(r#"<svg class="herbert-escape herbert-escape-{which}" viewBox="0 0 0.9132 0.9132" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">{inner}</svg>"#)
 }
 
 /// Where his two piles lie (almanac.rs: `stock`): one at the very left of his card, beyond his frame, at the foot of
@@ -1023,7 +1243,7 @@ pub const LEFT_PLACES: [(f64, f64); 14] = [
 
 /// The places in the right pile, for `almanac::RIGHT_PILE`: the pumpkin at its inner end, the zucchini where later
 /// the nuts lie (two, and one across them), then the nuts in a heap (three, two, one).
-pub const RIGHT_PLACES: [(f64, f64); 10] = [(-13.6, 0.4), (-1.0, 0.4), (7.0, 0.4), (3.0, -3.0), (-3.0, 0.0), (2.6, 0.0), (8.2, 0.0), (-0.2, -4.4), (5.4, -4.4), (2.6, -8.8)];
+pub const RIGHT_PLACES: [(f64, f64); 13] = [(-13.6, 0.4), (-1.0, 0.4), (7.0, 0.4), (3.0, -3.0), (-3.0, 0.0), (2.6, 0.0), (8.2, 0.0), (-0.2, -4.4), (5.4, -4.4), (2.6, -8.8), (14.6, 0.4), (21.0, 0.4), (17.8, -3.2)];
 
 /// A thing of his stock, lying on (0, 0).
 pub fn stored(what: Stored) -> String {
@@ -1035,6 +1255,7 @@ pub fn stored(what: Stored) -> String {
         Stored::Hazelnut => windfall(Windfall::Hazelnut),
         Stored::Chestnut => windfall(Windfall::Chestnut),
         Stored::Acorn => windfall(Windfall::Acorn),
+        Stored::Tuber => tuber(),
     }
 }
 
@@ -1046,6 +1267,7 @@ pub fn pile(things: &[(Stored, usize)], places: &[(f64, f64)]) -> String {
         let thing = match what {
             Stored::Pumpkin => "pumpkin",
             Stored::Zucchini => "zucchini",
+            Stored::Tuber => "jerusalemArtichoke",
             _ => "stock",
         };
         all + &telling(thing, 0.0, &at(x, y, &stored(*what)))
@@ -1531,7 +1753,6 @@ pub fn plant_thing(plant: Plant) -> &'static str {
         Plant::Apples => "appleTree",
         Plant::Grapes => "vine",
         Plant::Pinecone => "pinecone",
-        Plant::Mushroom => "mushroom",
         Plant::Daisy => "daisy",
         Plant::Hyacinth => "hyacinth",
         Plant::Chives => "chives",
@@ -1547,6 +1768,7 @@ pub fn plant_thing(plant: Plant) -> &'static str {
         Plant::Nasturtium => "nasturtium",
         Plant::Zucchini => "zucchini",
         Plant::Pumpkin => "pumpkin",
+        Plant::JerusalemArtichoke => "jerusalemArtichoke",
     }
 }
 
@@ -1655,12 +1877,20 @@ pub fn faller(inner: &str, x: f64, drift: f64, seconds: f64, swing_seconds: f64,
     format!(r#"<g class="hn-fall {class}" style="--x:{x}px;--drift:{drift}px;--dur:{seconds}s;--land:{land}px"><g class="hn-swing" style="--swing:{swing_seconds}s"><g transform="scale({size})">{inner}</g></g></g>"#)
 }
 
+/// A cherry petal coming down from the branch: from `from` (the branch's height where it leaves it) at x, drifting by
+/// `drift` on its way to the ground.
+pub fn falling_petal(x: f64, from: f64, drift: f64, seconds: f64, swing_seconds: f64, size: f64) -> String {
+    faller(&telling("petal", 3.0, &petal()), x, drift, seconds, swing_seconds, size, 164.0, "hn-from-blossom").replacen("style=\"", &format!("style=\"--from:{from:.0}px;"), 1)
+}
+
 /// What nature.rs draws that does not come and go by itself.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Scene {
     pub garden: super::almanac::Garden,
     pub snow: super::almanac::Snow,
     pub leaves_lie: bool,
+    /// Cherry petals lie under the branch.
+    pub petals_lie: bool,
     pub fireflies: bool,
     /// The feasts' symbols, the first of each place is shown.
     pub symbols: Vec<Symbol>,
@@ -1699,6 +1929,9 @@ pub fn layers(scene: &Scene) -> (String, String) {
         back += &telling("snow", 0.0, &snow_behind());
         front += &telling("snow", 0.0, &snow_in_front());
     }
+    if scene.petals_lie {
+        front += &telling("petal", 0.0, &petals_on_the_ground());
+    }
     if scene.leaves_lie {
         front += &telling("leaf", 0.0, &leaves_on_the_ground());
     }
@@ -1713,6 +1946,8 @@ pub fn layers(scene: &Scene) -> (String, String) {
     let mut ladybirds = if scene.ladybirds { 2 } else { 0 };
     // His plum tree first, at the far left: what grows there stands in front of its trunk.
     front += &telling("plumTree", 0.0, &at(TREE, GROUND + 1.0, &tree_on(&scene.garden)));
+    // His walnut tree at the far right: of the giant, the crown that reaches into his card. The beds stand under it.
+    front += &telling("walnutTree", 0.0, &walnut_tree(&scene.garden.walnut));
     // The beds at the sides of his card, beyond his frame and beyond what is planted on outwards from him: herbs and
     // meadow flowers, each in its own place, in three rows, the tall ones behind; near the edges the raspberries
     // (left) and the blackberries (right), a zucchini and a pumpkin before their feet, and at the very left the
@@ -1756,8 +1991,11 @@ pub fn layers(scene: &Scene) -> (String, String) {
         }
     }
     for small in &scene.garden.small {
-        let x = if *small == Plant::Mushroom { 55.0 } else { 163.0 };
-        front += &telling(plant_thing(*small), 0.0, &at(x, GROUND + 3.0, &plant(*small, 0.5)));
+        front += &telling(plant_thing(*small), 0.0, &at(163.0, GROUND + 3.0, &plant(*small, 0.5)));
+    }
+    // Mushrooms, where they have come up today.
+    for one in &scene.garden.mushrooms {
+        front += &telling(one.kind.name(), 0.0, &at(MUSHROOM_SPOTS[one.place % MUSHROOM_SPOTS.len()], GROUND + 3.0, &popped(one)));
     }
     for (things, x, places) in [(&scene.piles.0, STOCK, &LEFT_PLACES[..]), (&scene.piles.1, STOCK_RIGHT, &RIGHT_PLACES[..])] {
         if !things.is_empty() {
@@ -1776,7 +2014,7 @@ pub fn layers(scene: &Scene) -> (String, String) {
     }
     // What he has cut stands in a vase at his left hoof; what he is picking lies in a crate at his right.
     if !scene.garden.vase.is_empty() {
-        front += &at(if scene.garden.small.contains(&Plant::Mushroom) { 46.0 } else { 57.0 }, GROUND + 3.0, &telling("vase", 0.0, &vase(&scene.garden.vase)));
+        front += &at(57.0, GROUND + 3.0, &telling("vase", 0.0, &vase(&scene.garden.vase)));
     }
     if !scene.garden.crate_of.is_empty() {
         front += &at(152.0, GROUND + 4.0, &telling("crate", 0.0, &harvest_crate(&scene.garden.crate_of)));
@@ -1890,7 +2128,7 @@ pub(super) mod tests {
         for kind in [Butterfly::Brimstone, Butterfly::Tortoiseshell, Butterfly::Peacock, Butterfly::OrangeTip, Butterfly::White, Butterfly::Blue, Butterfly::Swallowtail, Butterfly::PaintedLady, Butterfly::Admiral] {
             sound(&butterfly(kind));
         }
-        for piece in [bee(false), bee(true), firefly(), cranes(), bat(), flake(0), flake(1), flake(2), leaf(0), leaf(1), leaf(2), snow_behind(), snow_in_front(), snowman(), leaves_on_the_ground(), egg(0), egg(1), egg(2), bunny_ears().to_string(), held_things().to_string(), ladybird(), acorn(), seed(), squirrel(true, Some(Windfall::Acorn)), squirrel(false, Some(Windfall::Apple)), squirrel(false, None), runner(&squirrel(false, None), 260.0, 40.0, 3.0), vine(2), vase(&[Plant::Tulip, Plant::Narcissus]), vase(&[]), harvest_crate(&[Plant::Tomato, Plant::Carrot]), harvest_crate(&[]), watering_can().to_string(), pile(&almanac::stock(almanac::Date::new(2027, 11, 20)).0, &LEFT_PLACES), pile(&almanac::stock(almanac::Date::new(2027, 9, 25)).1, &RIGHT_PLACES), shooting_star(100.0, -30.0, 30.0), windfall(Windfall::Apple), windfall(Windfall::Plum), windfall(Windfall::Hazelnut), windfall(Windfall::Walnut), windfall(Windfall::Chestnut), branch(Plant::Apples, false, 8), swallow(), stork(), drop(40.0, 1.0), calavera(), serape().to_string(), visiting_bees()] {
+        for piece in [bee(false), bee(true), firefly(), cranes(), bat(), flake(0), flake(1), flake(2), leaf(0), leaf(1), leaf(2), snow_behind(), snow_in_front(), snowman(), leaves_on_the_ground(), egg(0), egg(1), egg(2), bunny_ears().to_string(), held_things().to_string(), ladybird(), acorn(), seed(), squirrel(true, Some(Windfall::Acorn)), squirrel(false, Some(Windfall::Apple)), squirrel(false, None), runner(&squirrel(false, None), 260.0, 40.0, 3.0), vine(2), vase(&[Plant::Tulip, Plant::Narcissus]), vase(&[]), harvest_crate(&[Plant::Tomato, Plant::Carrot]), harvest_crate(&[]), vine_escape(1), vine_escape(0), nasturtium_escape(), walnut_tree(&WalnutTree { leafing: Leafing::Bare, nuts: 0, ripe: false }), walnut_tree(&WalnutTree { leafing: Leafing::Catkins, nuts: 0, ripe: false }), walnut_tree(&WalnutTree { leafing: Leafing::Green, nuts: 8, ripe: false }), walnut_tree(&WalnutTree { leafing: Leafing::Autumn, nuts: 3, ripe: true }), watering_can().to_string(), pile(&almanac::stock(almanac::Date::new(2027, 11, 20)).0, &LEFT_PLACES), pile(&almanac::stock(almanac::Date::new(2027, 9, 25)).1, &RIGHT_PLACES), shooting_star(100.0, -30.0, 30.0), windfall(Windfall::Apple), windfall(Windfall::Plum), windfall(Windfall::Hazelnut), windfall(Windfall::Walnut), windfall(Windfall::Chestnut), branch(Plant::Apples, false, 8), swallow(), stork(), drop(40.0, 1.0), calavera(), serape().to_string(), visiting_bees()] {
             sound(&piece);
         }
         for one in ALL_SYMBOLS {
@@ -1914,14 +2152,14 @@ mod gallery {
     use super::*;
     use crate::herbert::{almanac, frame};
 
-    fn herbert(classes: &str, back: &str, front: &str) -> String {
+    fn herbert(classes: &str, back: &str, front: &str, out: &(String, String)) -> String {
         let his = frame::SVG.replace(r#"<g class="hats">"#, &format!(r#"<g class="hats">{}{}"#, bunny_ears(), calavera())).replace(r#"<path class="strap""#, &format!(r#"{}<path class="strap""#, serape())).replace(r#"<g class="mouth">"#, &format!(r#"{}<g class="mouth">"#, shades()));
         assert!(his.contains("hat-bunny") && his.contains("hat-calavera") && his.contains("serape") && his.contains("hat-shades"));
         // (as nature.rs puts them: the layer behind before the stage he stands on, the one in front after it)
         let before = frame::BEFORE.replace(r#"<div class="herbert-stage">"#, &format!(r#"{}<div class="herbert-stage">"#, layer("back", back)));
         let after = frame::AFTER.replacen("</div>", &format!("</div>{}", layer("front", front)), 1);
         assert!(before.contains("herbert-nature-back") && after.contains("herbert-nature-front"));
-        format!(r#"<div class="herbert has-nature is-enabled {classes}">{before}{his}{after}</div>"#)
+        format!(r#"<div class="herbert has-nature is-enabled {classes}">{before}{his}{after}{}{}</div>"#, escape_layer("vine", &out.0), escape_layer("nasturtium", &out.1))
     }
 
     fn day(date: almanac::Date, hour: u32, extra: &str, fliers: &str) -> String {
@@ -1952,6 +2190,7 @@ mod gallery {
             garden: garden.clone(),
             snow: air.snow,
             leaves_lie: air.leaves_lie,
+            petals_lie: air.petals_lie,
             fireflies: air.fireflies,
             symbols: occasions.iter().filter_map(|occasion| occasion.symbol).collect(),
             eggs: occasions.iter().any(|occasion| occasion.eggs).then(|| vec![3]),
@@ -1974,6 +2213,9 @@ mod gallery {
             Stage::Fading(_) => format!("{} (fading)", one.plant.name()),
         };
         let mut what: Vec<String> = garden.flowers.iter().chain(&garden.sides).chain(&garden.branch).chain(&garden.vine).chain(&garden.plums).map(said).chain(garden.small.iter().map(|plant| plant.name().to_string())).collect();
+        what.extend(garden.mushrooms.iter().map(|one| format!("{} (place {})", one.kind.name(), one.place)));
+        if air.petals > 0.0 { what.push(format!("petals {:.1}/min", air.petals)) }
+        what.push(format!("walnut tree: {:?}{}", garden.walnut.leafing, if garden.walnut.nuts > 0 { format!(", {} nuts", garden.walnut.nuts) } else { String::new() }));
         if !garden.vase.is_empty() { what.push("a vase".into()) }
         if !garden.crate_of.is_empty() { what.push("a crate".into()) }
         let piles = almanac::stock(date);
@@ -1996,7 +2238,7 @@ mod gallery {
         if air.leaves > 0.0 { what.push(format!("leaves {:.1}/min", air.leaves)) }
         if air.bees > 0.0 { what.push(format!("bees {:.2}/min", air.bees)) }
         what.extend(air.butterflies.iter().map(|kind| kind.name().to_string()));
-        format!(r#"<figure><figcaption><b>{:04}-{:02}-{:02} {hour}:00</b><br>{}</figcaption>{}</figure>"#, date.year, date.month, date.day, what.join(", "), herbert(&classes, &back, &front))
+        format!(r#"<figure><figcaption><b>{:04}-{:02}-{:02} {hour}:00</b><br>{}</figcaption>{}</figure>"#, date.year, date.month, date.day, what.join(", "), herbert(&classes, &back, &front, &escape(&scene)))
     }
 
     /// The cards around the sun's rising (or its setting) on a day in central Germany: forty and twenty minutes
@@ -2079,15 +2321,19 @@ mod gallery {
         use almanac::{Butterfly, Date};
         let flight = |from: f64, to: f64, y: f64, seconds: f64, size: f64| Flight { from, to, y, y2: y - 14.0, seconds, bob: 5.0, bob_seconds: 1.3, size };
         let bees = looping(flier(&bee(false), &flight(-10.0, 210.0, 70.0, 9.0, BEE), "")) + &looping(flier(&bee(true), &flight(210.0, -10.0, 110.0, 13.0, BEE), ""));
+        // (petals on their way down from the branch, for the days they fall)
+        let petal_fall = [(-70.0, -8.0, 5.0), (-52.0, -4.0, 6.4), (-36.0, -2.0, 4.6), (-20.0, 3.0, 5.8), (-6.0, 8.0, 5.2), (4.0, 12.0, 6.8), (-60.0, -6.0, 7.4), (-28.0, 0.0, 6.0)].iter().enumerate().fold(String::new(), |all, (index, (x, from, seconds))| {
+            all + &looping(falling_petal(*x, *from, 10.0 + f64::from(index as u32 % 3) * 9.0, *seconds, 1.4 + f64::from(index as u32 % 2) * 0.5, 1.0)).replacen("--dur:", &format!("animation-delay:-{:.1}s;--dur:", f64::from(index as u32) * 0.7), 1)
+        });
         let flutter = |kind: Butterfly, y: f64, seconds: f64, back: bool| looping(flier(&butterfly(kind), &(if back { flight(210.0, -10.0, y, seconds, BUTTERFLY) } else { flight(-10.0, 210.0, y, seconds, BUTTERFLY) }), ""));
         let snow: String = (0..14).map(|index| looping(faller(&flake(index), 8.0 + f64::from(index) * 14.0, 10.0, 7.0 + f64::from(index % 5), 2.4, 1.0, 164.0, "")).replace("--dur:", &format!("animation-delay:-{}s;--dur:", index % 7))).collect();
         let leaves: String = (0..7).map(|index| looping(faller(&leaf(index), 12.0 + f64::from(index) * 27.0, 18.0, 8.0 + f64::from(index % 4), 1.8, 1.0, 164.0, "")).replace("--dur:", &format!("animation-delay:-{}s;--dur:", index * 2 % 9))).collect();
         let mut page = String::from("<!doctype html><html><head><meta charset=\"utf-8\"><title>Herbert through the year</title><style>");
         page += include_str!("../../page/herbert/herbert.css");
         page += include_str!("nature.css");
-        page += "body{margin:0;padding:18px;background:#1c1238;color:#e8e6f0;font:12px/1.35 -apple-system,sans-serif}h2{margin:22px 0 8px;font-size:15px}.row{display:flex;flex-wrap:wrap;gap:14px}figure{margin:0;width:219px}figcaption{height:58px;overflow:hidden;color:#b9b2d6}.herbert{overflow:hidden;background:linear-gradient(180deg,#34206e,#2a1859);border-radius:16px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)}.wide{width:388px}.wide .herbert{padding:0 84.5px;box-sizing:content-box;width:219px}.wide .herbert>svg.herbert-nature{left:84.5px;width:219px}.piece{width:110px;text-align:center}.piece svg{width:110px;height:94px;background:#2a1859;border-radius:10px}</style></head><body><h1>Herbert through the year</h1>";
+        page += "body{margin:0;padding:18px;background:#1c1238;color:#e8e6f0;font:12px/1.35 -apple-system,sans-serif}h2{margin:22px 0 8px;font-size:15px}.row{display:flex;flex-wrap:wrap;gap:14px}figure{margin:0;width:219px}figcaption{height:58px;overflow:hidden;color:#b9b2d6}.herbert{background:linear-gradient(180deg,#34206e,#2a1859);border-radius:16px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)}.herbert>svg.herbert-nature{clip-path:inset(0 round 16px)}.wide{width:388px}.wide .herbert{padding:0 84.5px;box-sizing:content-box;width:219px}.wide .herbert>svg.herbert-nature{left:84.5px;width:219px;clip-path:inset(0 -84.5px round 16px)}.herbert>svg.herbert-escape{display:block;position:absolute;top:0;right:0;left:auto;width:1px;height:1px;overflow:visible}.herbert>svg.herbert-escape-nasturtium{top:auto;bottom:0;right:auto;left:0}.piece{width:110px;text-align:center}.piece svg{width:110px;height:94px;background:#2a1859;border-radius:10px}</style></head><body><h1>Herbert through the year</h1>";
         let d = Date::new;
-        let sections: [(&str, Vec<String>); 15] = [
+        let sections: [(&str, Vec<String>); 17] = [
             ("Winter", vec![
                 day(d(2026, 12, 24), 15, "", &snow), day(d(2026, 12, 6), 12, "", ""), day(d(2026, 12, 8), 18, "", ""), day(d(2026, 12, 31), 23, "", ""), day(d(2027, 1, 6), 12, "", ""),
                 day(d(2027, 1, 25), 12, "", &snow), day(d(2027, 2, 6), 12, "", ""), day(d(2027, 2, 8), 12, "", ""), day(d(2027, 2, 20), 12, "", ""),
@@ -2160,6 +2406,23 @@ mod gallery {
                 "His two piles (side panel pulled to its widest): the zucchini come to the right one as they are picked, a pumpkin to each as it leaves the vine, apples and nuts in November; then both shrink, thing by thing, to the end of February",
                 [(9, 8), (9, 12), (9, 21), (10, 10), (10, 22), (10, 27), (11, 3), (11, 17), (12, 10), (12, 30), (1, 20), (2, 5), (2, 22), (2, 27)].iter().map(|(month, on)| wide(&day(d(if *month < 3 { 2028 } else { 2027 }, *month, *on), 12, "", ""))).collect(),
             ),
+            (
+                "Cherry blossom (side panel pulled to its widest): in bud, in full bloom, and coming down, with the petals lying under the branch into May",
+                vec![
+                    wide(&day(d(2027, 4, 1), 12, "", "")),
+                    wide(&day(d(2027, 4, 8), 12, "", "")),
+                    wide(&day(d(2027, 4, 18), 12, "", "")),
+                    wide(&day(d(2027, 4, 26), 12, "", &petal_fall)),
+                    wide(&day(d(2027, 4, 29), 12, "", &petal_fall)),
+                    wide(&day(d(2027, 5, 3), 12, "", &petal_fall)),
+                    day(d(2027, 4, 14), 12, "", ""),
+                    day(d(2027, 4, 28), 12, "", &petal_fall),
+                ],
+            ),
+            (
+                "Mushrooms come up where they like (side panel pulled to its widest): champignons from June, porcini from August, parasols from late August",
+                [(6, 20), (7, 14), (8, 6), (8, 24), (9, 4), (9, 15), (9, 27), (10, 6), (10, 14), (10, 24), (11, 2)].iter().map(|(month, on)| wide(&day(d(2027, *month, *on), 12, "", ""))).collect(),
+            ),
             ("More feasts", vec![day(d(2026, 2, 18), 19, "", ""), day(d(2026, 3, 20), 12, "", ""), day(d(2026, 4, 2), 12, "", ""), day(d(2026, 5, 31), 12, "", ""), day(d(2026, 9, 12), 12, "", ""), day(d(2026, 9, 26), 12, "", ""), day(d(2026, 11, 8), 20, "", ""), day(d(2027, 4, 14), 12, "", ""), day(d(2027, 4, 30), 20, "", ""), day(d(2027, 4, 20), 12, "", ""), day(d(2027, 4, 27), 12, "", ""), day(d(2027, 7, 24), 14, "", ""), day(d(2027, 7, 24), 23, "", "")]),
         ];
         // (the sky's own rows go to a second page, sky.html: together they are more than a viewer likes to open)
@@ -2172,7 +2435,7 @@ mod gallery {
                 // (a page of its own, twilight.html: sixty wide cards)
                 std::fs::create_dir_all(format!("{}/../../target/herbert-year", env!("CARGO_MANIFEST_DIR"))).unwrap();
                 std::fs::write(format!("{}/../../target/herbert-year/twilight.html", env!("CARGO_MANIFEST_DIR")), format!("{}{row}</body></html>", page_head)).unwrap();
-            } else if title.starts_with("The beds at the sides") || title.starts_with("His two piles") {
+            } else if ["The beds at the sides", "His two piles", "Cherry blossom", "Mushrooms come up"].iter().any(|start| title.starts_with(start)) {
                 // (in the first page, and the two by themselves in sides.html)
                 sides += &row;
                 std::fs::write(format!("{}/../../target/herbert-year/sides.html", env!("CARGO_MANIFEST_DIR")), format!("{sides}</body></html>")).unwrap();
@@ -2188,6 +2451,9 @@ mod gallery {
                 almanac::Plant::Grapes => piece(plant.name(), vine(2), -196.0, 10.0, 1.7),
                 _ => piece(plant.name(), self::plant(plant, 0.5), 55.0, 88.0, 1.7),
             };
+        }
+        for kind in [Mushroom::Porcini, Mushroom::Parasol, Mushroom::Champignon] {
+            page += &piece(kind.name(), popped(&Popped { kind, place: 0, through: 1.0 }), 55.0, 88.0, 2.4);
         }
         page += "</div><h2>Every flier</h2><div class=\"row\">";
         for kind in [Butterfly::Brimstone, Butterfly::Tortoiseshell, Butterfly::Peacock, Butterfly::OrangeTip, Butterfly::White, Butterfly::Blue, Butterfly::Swallowtail, Butterfly::PaintedLady, Butterfly::Admiral] {

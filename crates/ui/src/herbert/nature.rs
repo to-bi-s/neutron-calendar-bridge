@@ -39,6 +39,9 @@ pub(super) struct Nature {
     /// What stands (flowers, symbols, snow, the sky): written anew when the almanac says something else.
     back: Element,
     front: Element,
+    /// What has left his card: the vine's shoots and the nasturtium's, each in a layer of its own at a corner of the
+    /// card, which nothing cuts off.
+    out: (Element, Element),
     /// What comes and goes by itself.
     back_moving: Element,
     front_moving: Element,
@@ -105,6 +108,10 @@ pub(super) fn attach(inner: &Rc<Inner>) {
         let _ = stage.insert_adjacent_html("beforebegin", &art::layer("back", both));
         let _ = stage.insert_adjacent_html("afterend", &art::layer("front", both));
     }
+    // (and a third, at the corner of his card, for what the vine sends out of it)
+    for which in ["vine", "nasturtium"] {
+        let _ = inner.root.insert_adjacent_html("beforeend", &art::escape_layer(which, r#"<g class="hn-static"></g>"#));
+    }
     // Into his own drawing: what he wears on his head and shoulders for a feast.
     if let Ok(Some(hats)) = inner.svg.query_selector(".hats") {
         let _ = hats.insert_adjacent_html("afterbegin", &format!("{}{}", art::bunny_ears(), art::calavera()));
@@ -124,6 +131,7 @@ pub(super) fn attach(inner: &Rc<Inner>) {
     let nature = Rc::new(Nature {
         back: part(".herbert-nature-back .hn-static"),
         front: part(".herbert-nature-front .hn-static"),
+        out: (part(".herbert-escape-vine .hn-static"), part(".herbert-escape-nasturtium .hn-static")),
         back_moving: part(".herbert-nature-back .hn-moving"),
         front_moving: part(".herbert-nature-front .hn-moving"),
         place: sky::place_of(&zone()),
@@ -195,6 +203,7 @@ fn draw(inner: &Rc<Inner>, nature: &Nature, hour: u32, moment: f64) {
         garden: nature.garden.borrow().clone(),
         snow: air.snow,
         leaves_lie: air.leaves_lie,
+        petals_lie: air.petals_lie,
         fireflies: air.fireflies,
         symbols: occasions.iter().filter_map(|occasion| occasion.symbol).collect(),
         eggs: occasions.iter().any(|occasion| occasion.eggs).then(|| nature.found.borrow().clone()),
@@ -209,10 +218,13 @@ fn draw(inner: &Rc<Inner>, nature: &Nature, hour: u32, moment: f64) {
         piles: almanac::stock(today().0),
     };
     let (back, front) = art::layers(&scene);
-    let both = format!("{back}\u{0}{front}");
+    let out = art::escape(&scene);
+    let both = format!("{back}\u{0}{front}\u{0}{}\u{0}{}", out.0, out.1);
     if *nature.drawn.borrow() != both {
         nature.back.set_inner_html(&back);
         nature.front.set_inner_html(&front);
+        nature.out.0.set_inner_html(&out.0);
+        nature.out.1.set_inner_html(&out.1);
         *nature.drawn.borrow_mut() = both;
     }
 }
@@ -369,6 +381,10 @@ fn speak(inner: &Rc<Inner>, nature: &Nature, date: Date, hour: u32, minute: u32,
             return;
         }
     }
+    // (mushrooms: wherever they have come up)
+    if !garden.mushrooms.is_empty() && inner.once("bloom-mushroom") && remark("bloom", "blooms.mushroom".to_string(), None) {
+        return;
+    }
     // his winter stock (it lies beyond his frame: a word about it tells where to look)
     if almanac::winter_stock(date) && inner.once("stock") && remark("bloom", "garden.stock".to_string(), Some((0.0, 150.0))) {
         return;
@@ -449,6 +465,13 @@ fn breathe(inner: &Rc<Inner>) {
         let seconds = seconds * 1.4; // (from the top of his card now)
         let flake = art::faller(&art::telling("snow", 0.0, &art::flake((js_sys::Math::random() * 3.0) as u32)), between(-4.0, 204.0), between(-12.0, 16.0), seconds, between(2.0, 3.4), between(0.7, 1.3), if behind { 158.0 } else { 164.0 }, "");
         release(inner, if behind { &nature.back_moving } else { &nature.front_moving }, &flake, seconds, false);
+    }
+    for _ in 0..some(air.petals) {
+        // (from the branch, which comes down from the card's left edge to a little into his frame)
+        let x = between(-84.0, 6.0);
+        let seconds = between(5.0, 8.0);
+        let petal = art::falling_petal(x, -15.0 + (x + 84.0) * 0.3, between(4.0, 30.0), seconds, between(1.2, 2.0), between(0.8, 1.2));
+        release(inner, &nature.front_moving, &petal, seconds, false);
     }
     for _ in 0..some(air.leaves) {
         let seconds = between(7.0, 11.0);
@@ -572,7 +595,7 @@ pub(super) enum Under {
 }
 
 /// Things that drift over him or lie about his hooves: under one of them, a part of him takes the touch.
-const LIGHT: [&str; 5] = ["snow", "leaf", "rain", "seed", "colours"];
+const LIGHT: [&str; 6] = ["snow", "leaf", "rain", "seed", "colours", "petal"];
 
 /// What a press lies on, from the top down: the first thing he can tell about, or the first part of him. What only
 /// drifts by (a snowflake) and a constellation's wide patch of sky give way to whatever else lies there: a part of
@@ -642,7 +665,7 @@ fn put(nature: &Nature, markup: &str) -> Option<Element> {
 fn drop_windfall(inner: &Rc<Inner>, nature: &Rc<Nature>, kind: Windfall) {
     nature.squirrel_busy.set(true);
     // (an apple under the branch it hung on; a plum or a nut wherever there is ground to see)
-    let x = if kind == Windfall::Apple { between(2.0, 34.0) } else if js_sys::Math::random() < 0.5 { between(24.0, 54.0) } else { between(172.0, 194.0) };
+    let x = if kind == Windfall::Apple { between(-24.0, 2.0) } else if js_sys::Math::random() < 0.5 { between(24.0, 54.0) } else { between(172.0, 194.0) };
     let ground = art::GROUND + 2.0;
     let falling = if kind == Windfall::Apple { 1.5 } else { 2.4 };
     let dropped = art::faller(&art::telling(art::windfall_thing(kind), 4.0, &art::windfall(kind)), x, 0.0, falling, 1.2, 1.0, ground, if kind == Windfall::Apple { "hn-from-branch" } else { "" });

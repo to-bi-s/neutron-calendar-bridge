@@ -749,7 +749,7 @@ pub static TEXTS: &[(&str, Entry)] = &[
         ("plum", One("The plums are purple and ripe. Plum cake season!")),
         ("grapes", One("The grapes are ripe. Green, sweet, and just out of reach.")),
         ("pinecone", One("A pinecone. I’m keeping it. Don’t ask why.")),
-        ("mushroom", One("Mushrooms! Red with white dots. Just for looking.")),
+        ("mushroom", One("Mushrooms are up! They come overnight, and never where I expect them.")),
     ])),
     // 2.0.0: what he says while he keeps his garden in shape
     ("garden", Group(&[
@@ -770,6 +770,7 @@ pub static TEXTS: &[(&str, Entry)] = &[
         ("blackberry", One("Picking blackberries. Purple hooves are part of the job.")),
         ("zucchini", One("Zucchini harvest. Again! They go on the pile at the edge.")),
         ("pumpkin", One("The pumpkins are in. One for each pile. Winter can come.")),
+        ("jerusalemArtichoke", One("Digging up Jerusalem artichokes. Knobbly, muddy, delicious.")),
     ])),
     ("sky", Group(&[
         ("orion", One("That’s Orion. Three stars in a row: his belt.")),
@@ -1014,11 +1015,27 @@ pub static TEXTS: &[(&str, Entry)] = &[
             "Count the spirals on a pine cone: 8 and 13. Nature likes those numbers.",
             "I keep this cone because it’s pretty. Reason enough.",
         ])),
-        ("mushroom", Many(&[
-            "A mushroom is only the fruit. The real thing lives underground, and it’s huge.",
-            "Mushrooms pop up overnight. Some things just need the right weather.",
+        // (mushrooms, each kind with a line that holds for all of them; and a petal of the cherry blossom)
+        ("porcini", Many(&[
+            "A porcini! Fat stem, brown cap. The one everybody hopes to find.",
+            "Porcini grow with trees, root to root. Good partnerships last.",
             "Under the ground, fungi link the trees together. A forest internet!",
-            "Pretty mushroom. We look, we don’t nibble.",
+        ])),
+        ("parasol", Many(&[
+            "A parasol mushroom opens like an umbrella. Some grow as wide as a plate.",
+            "A young parasol looks like a drumstick. Give it two days.",
+            "A mushroom is only the fruit. The real thing lives underground, and it’s huge.",
+        ])),
+        ("champignon", Many(&[
+            "Field mushrooms, white as buttons. They like a meadow after warm rain.",
+            "Field mushrooms sometimes grow in a circle. People call it a fairy ring.",
+            "Only pick mushrooms you know for sure. I ask a friend who knows.",
+            "Mushrooms pop up overnight. Some things just need the right weather.",
+        ])),
+        ("petal", Many(&[
+            "Cherry petals fall for barely a week. That’s why people stop to look.",
+            "Blossom snow! Every petal that falls makes room for a cherry.",
+            "A falling petal takes its time. No hurry on the way down.",
         ])),
         // (the beds at the sides of his card)
         ("daisy", Many(&[
@@ -1095,6 +1112,16 @@ pub static TEXTS: &[(&str, Entry)] = &[
             "A pumpkin starts as one flat little seed. Give things time.",
             "Pumpkins keep all winter in a cool spot. Soup for months!",
             "A pumpkin vine wanders off wherever it likes, and still gets there.",
+        ])),
+        ("walnutTree", Many(&[
+            "A walnut tree can take ten years to bear its first nut. Some things are planted for later.",
+            "Walnut trees stand for a hundred years and more. I’m only passing through.",
+            "Green catkins in spring, walnuts in autumn. A generous tree.",
+        ])),
+        ("jerusalemArtichoke", Many(&[
+            "Jerusalem artichoke: a sunflower’s cousin with its treasure underground.",
+            "Not from Jerusalem, and not an artichoke. It tastes good anyway.",
+            "Leave one tuber in the soil and it comes back next year. And the year after.",
         ])),
         ("bee", Many(&[
             "A bee visits a thousand flowers for one drop of honey. Small steps count.",
@@ -1543,6 +1570,7 @@ mod tests {
         things.extend(sky::CONSTELLATIONS.iter().map(|one| one.name));
         things.extend(sky::PLANETS.iter().map(|planet| planet.name()));
         things.extend(almanac::TIMES.iter().map(|time| art::plant_thing(time.0)));
+        things.extend(["porcini", "parasol", "champignon", "petal", "walnutTree"]);
         things.extend(almanac::WINDFALL.iter().map(|falling| art::windfall_thing(falling.0)));
         things.extend(art::tests::ALL_SYMBOLS.iter().map(|symbol| art::symbol_thing(*symbol)));
         things.extend([Butterfly::Brimstone, Butterfly::Tortoiseshell, Butterfly::Peacock, Butterfly::OrangeTip, Butterfly::White, Butterfly::Blue, Butterfly::Swallowtail, Butterfly::PaintedLady, Butterfly::Admiral].map(art::butterfly_thing));
@@ -1623,6 +1651,7 @@ mod tests {
         }
         let Some(Group(greetings)) = entry("occasions") else { panic!("no occasions") };
         assert_eq!(greetings.len(), almanac::OCCASIONS.len() + almanac::MORE_OCCASIONS.len() - 2);
+        assert!(matches!(lookup("blooms.mushroom"), Some(One(text)) if !text.is_empty()), "nothing to say about the mushrooms");
         // (what grows at the sides, beyond his frame, he does not announce)
         for (plant, _, _) in almanac::TIMES.iter().filter(|(plant, _, _)| !plant.at_the_side()) {
             assert!(matches!(lookup(&format!("blooms.{}", plant.name())), Some(One(text)) if !text.is_empty()), "nothing to say about {plant:?}");

@@ -90,6 +90,54 @@ g:nth-of-type(3n) > .hn-plant { animation-duration: 4.6s; animation-delay: -1.2s
 /* (the part of the branch that comes in from beyond his frame: thicker, as nearer the tree) */
 .hn-wood.hn-bough { stroke-width: 3.6; }
 .hn-blossom-petal { fill: #ffd3e4; }
+.hn-blossom-petal-deep { fill: #ffa9cb; }
+.hn-blossom-petal-pale { fill: #fff1f7; }
+.hn-blossom-bud { fill: #ff8fb8; }
+/* (a soft haze, without an edge) */
+.hn-blossom-haze { fill: rgba(255, 196, 222, 0.16); filter: blur(1.6px); }
+/* (a place that is not open yet shows its buds only while the branch is in bud) */
+.hn-bud-only { display: none; }
+.hn-in-bud .hn-bud-only { display: inline; }
+.hn-petal { fill: #ffd3e4; }
+.hn-lying .hn-petal { fill: #ffc4dc; }
+/* (a petal leaves the branch at the branch's height, not at the top of the card) */
+.hn-fall.hn-from-blossom { animation-name: hn-fall-petal; }
+@keyframes hn-fall-petal {
+    0% { transform: translate(var(--x, 0px), var(--from, 0px)); opacity: 0; }
+    8% { opacity: 0.95; }
+    90% { opacity: 0.95; }
+    100% { transform: translate(calc(var(--x, 0px) + var(--drift, 10px)), var(--land, 164px)); opacity: 0; }
+}
+/* (his walnut tree: the crown that reaches in from the right, young, green or golden; and a tuber) */
+.hn-wood.hn-walnut-limb { stroke: #7a5236; stroke-width: 5.6; }
+.hn-wood.hn-walnut-bough { stroke: #7a5236; stroke-width: 3; }
+.hn-walnut-crown { fill: #4a9450; }
+.hn-walnut-light { fill: #6dbb62; opacity: 0.7; }
+.hn-walnut-young .hn-walnut-crown { fill: #86b85a; opacity: 0.85; }
+.hn-walnut-young .hn-walnut-light { fill: #b7d97a; }
+.hn-walnut-autumn .hn-walnut-crown { fill: #d6a93a; }
+.hn-walnut-autumn .hn-walnut-light { fill: #f0cf62; }
+.hn-walnut-catkin { fill: none; stroke: #cfe08f; stroke-width: 1.5; stroke-linecap: round; }
+.hn-walnut-husk { fill: #8fbf4a; stroke: #5e8a2a; stroke-width: 0.4; }
+.hn-walnut-husk.hn-ripe { fill: #a8a35a; stroke: #6e6a2a; }
+.hn-walnut-split { fill: none; stroke: #5e3d1f; stroke-width: 0.6; stroke-linecap: round; }
+.hn-walnut-tree { transform-origin: 308px 130px; animation: hn-bough 10s ease-in-out infinite alternate; }
+.herbert.sky-dark .hn-walnut-tree { filter: brightness(0.72) saturate(0.8); }
+.hn-tuber { fill: #dcb48e; stroke: #a8784e; stroke-width: 0.35; }
+.hn-tuber-eye { fill: none; stroke: #a8784e; stroke-width: 0.7; stroke-linecap: round; }
+/* (mushrooms) */
+.hn-porcini-stem { fill: #f3e6c8; stroke: #c9b48a; stroke-width: 0.3; }
+.hn-porcini-cap { fill: #9a5a2c; stroke: #6e3c18; stroke-width: 0.35; }
+.hn-porcini-shine { fill: none; stroke: rgba(255, 255, 255, 0.45); stroke-width: 0.6; stroke-linecap: round; }
+.hn-parasol-stem { fill: #e9dcc0; }
+.hn-parasol-ring { fill: none; stroke: #c9b48a; stroke-width: 1; stroke-linecap: round; }
+.hn-parasol-cap { fill: #efe2c6; stroke: #b99a6a; stroke-width: 0.35; }
+.hn-parasol-umbo { fill: #8a5a34; }
+.hn-parasol-scale { fill: none; stroke: #8a5a34; stroke-width: 0.6; stroke-linecap: round; }
+.hn-champignon { fill: #fffaf0; stroke: #d9cdb4; stroke-width: 0.35; }
+.hn-champignon-stem { fill: #f6efdf; }
+.hn-gills { fill: none; stroke: #d9a0a0; stroke-width: 0.6; stroke-linecap: round; }
+.herbert.sky-dark .hn-mushroom { filter: brightness(0.72) saturate(0.8); }
 .hn-blossom-heart { fill: #ff7fae; }
 .hn-blossom { animation: hn-twinkle 4s ease-in-out infinite; }
 .hn-blossom:nth-child(2n) { animation-delay: -1.7s; }
@@ -164,6 +212,23 @@ g:nth-of-type(3n) > .hn-plant { animation-duration: 4.6s; animation-delay: -1.2s
 .hn-grape { fill: #b7d84a; stroke: #7da32a; stroke-width: 0.3; }
 .hn-grape-shine { fill: rgba(255, 255, 255, 0.7); }
 .hn-vine { transform-origin: 290px -12px; animation: hn-bough 7s ease-in-out infinite alternate; }
+.hn-vine-shoot { fill: none; stroke: #6f9a4a; stroke-width: 1.3; stroke-linecap: round; }
+/* What leaves his card: the vine's shoots at the top right corner, the nasturtium's at the bottom left one. Each is
+   a layer of its own whose point (0, 0) is that corner, as far to the side of him as the card is wider than he
+   is. Nothing cuts them off. (Where the card's width cannot be asked for, both stay inside.) In his small size
+   they are drawn as much smaller as the layers are. */
+.herbert > svg.herbert-escape { display: none; }
+@supports (width: 1cqw) {
+    .herbert-nature-home .herbert > svg.herbert-escape { display: block; position: absolute; top: 0; left: auto; right: calc((100% - 100cqw) / 2); width: 1px; height: 1px; overflow: visible; pointer-events: none; transition: opacity 400ms ease; }
+    .herbert-nature-home .herbert > svg.herbert-escape-nasturtium { top: auto; bottom: 0; right: auto; left: calc((100% - 100cqw) / 2); }
+}
+.herbert.is-hidden > svg.herbert-escape { opacity: 0; }
+.herbert.is-compact > svg.herbert-escape { transform: scale(0.567); transform-origin: 100% 0; }
+.herbert.is-compact > svg.herbert-escape-nasturtium { transform-origin: 0 100%; }
+.herbert-escape [data-tell] { pointer-events: auto; cursor: pointer; }
+.herbert.sky-dark .herbert-escape { filter: brightness(0.72) saturate(0.8); }
+.hn-nasturtium-out { transform-origin: 0 0; animation: hn-bough 9s ease-in-out infinite alternate; }
+.hn-vine-out { transform-origin: 0 40px; animation: hn-bough 8s ease-in-out infinite alternate; }
 /* (an apple does not come from the top of the card but from its branch) */
 .hn-fall.hn-from-branch { animation-name: hn-fall-apple; animation-timing-function: ease-in; }
 @keyframes hn-fall-apple { 0% { transform: translate(var(--x, 40px), 26px); opacity: 0; } 10% { opacity: 1; } 96% { opacity: 1; } 100% { transform: translate(var(--x, 40px), var(--land, 164px)); opacity: 0; } }
