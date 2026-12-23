@@ -230,6 +230,89 @@ pub fn colour(design: &Design, x: f32, y: f32) -> [f32; 3] {
     [0, 1, 2].map(|part| 255.0 * (1.0 - (-(all[part] + design.haze.0[part] * haze) * shade / 255.0 * 1.5).exp()))
 }
 
+/// A sky by day, for the light window: the same curtains, but they tint a light sky where the night's ones light a
+/// dark one (light added to a white sky would only be white). Its three colours from the top down, its curtains,
+/// how strongly they tint, and the colour its clouds have in their shade.
+pub struct Day {
+    pub name: &'static str,
+    sky: [[f32; 3]; 3],
+    curtains: &'static [Curtain],
+    tint: f32,
+    shade: [f32; 3],
+}
+
+const ROSE: [f32; 3] = [255.0, 120.0, 150.0];
+const APRICOT: [f32; 3] = [255.0, 160.0, 110.0];
+
+/// The skies by day there are. (Three were made for Tobi to choose one from, 2026-12-25; `DAY` is the one the
+/// light window shows, and `neutron-glass --picture … --light --day <number>` shows another.)
+pub const DAYS: [Day; 3] = [
+    // 1: the night's veil in the morning: lavender, soft
+    Day {
+        name: "Morning veil",
+        sky: [[251.0, 250.0, 255.0], [240.0, 236.0, 255.0], [224.0, 214.0, 250.0]],
+        curtains: &[
+            Curtain { rim: (0.86, 0.78), bend: -0.06, swing: 0.10, high: 0.80, rays: 9, sharp: 1.2, low: ORCHID, top: INDIGO, bright: 0.62, seed: 71, ..PLAIN },
+            Curtain { rim: (0.98, 0.94), bend: 0.0, swing: 0.08, high: 0.50, rays: 7, sharp: 1.1, low: MAGENTA, top: VIOLET, bright: 0.4, seed: 72, ..PLAIN },
+        ],
+        tint: 0.62,
+        shade: [206.0, 196.0, 244.0],
+    },
+    // 2: dawn: rose and apricot at the horizon, a curtain sweeping up
+    Day {
+        name: "Rose dawn",
+        sky: [[252.0, 249.0, 255.0], [251.0, 238.0, 248.0], [255.0, 226.0, 212.0]],
+        curtains: &[
+            Curtain { rim: (0.92, 0.46), bend: 0.16, high: 0.62, lean: 0.10, low: ROSE, top: ORCHID, bright: 0.9, seed: 11, ..PLAIN },
+            Curtain { rim: (0.66, 0.84), bend: -0.08, swing: 0.20, high: 0.44, lean: -0.06, rays: 14, sharp: 1.6, low: APRICOT, top: PINK, bright: 0.55, seed: 23, ..PLAIN },
+        ],
+        tint: 0.6,
+        shade: [240.0, 200.0, 216.0],
+    },
+    // 3: a cold, clear morning: ice blue with teal and violet
+    Day {
+        name: "Ice",
+        sky: [[247.0, 251.0, 255.0], [232.0, 242.0, 255.0], [212.0, 228.0, 250.0]],
+        curtains: &[
+            Curtain { rim: (0.98, 0.40), bend: 0.22, swing: 0.14, high: 0.56, lean: 0.16, low: ORCHID, top: VIOLET, bright: 0.8, seed: 131, ..PLAIN },
+            Curtain { rim: (0.70, 0.72), bend: -0.12, swing: 0.18, high: 0.50, lean: -0.04, rays: 16, sharp: 1.7, low: TEAL, top: BLUE, bright: 0.6, seed: 132, ..PLAIN },
+        ],
+        tint: 0.6,
+        shade: [190.0, 208.0, 240.0],
+    },
+];
+
+/// The sky the light window shows: its place in `DAYS`. (Tobi chose the first of the three, "Morning veil", and
+/// clouds at its foot where the night has mountains, 2026-12-25.)
+pub const DAY: usize = 0;
+
+/// The colour of a place in a day sky's picture, as `colour` gives it for a night's.
+pub fn day_colour(day: &Day, x: f32, y: f32) -> [f32; 3] {
+    let [top, middle, low] = day.sky;
+    let mut all: [f32; 3] = [0, 1, 2].map(|part| if y < 0.55 { top[part] + (middle[part] - top[part]) * (y / 0.55) } else { middle[part] + (low[part] - middle[part]) * ((y - 0.55) / 0.45) });
+    for curtain in day.curtains {
+        // (a curtain tints the sky towards its colour, the more the brighter it is; never all the way)
+        let (much, of) = curtain.light(x, y);
+        let part = (much * day.tint).min(0.8);
+        all = [0, 1, 2].map(|one| all[one] + (of[one] - all[one]) * part);
+    }
+    // (paler towards the top left, where the page's heading stands)
+    let pale = 0.6 * (1.0 - (x * 0.55 + y * 0.85).clamp(0.0, 1.0));
+    all.map(|one| one + (255.0 - one) * pale)
+}
+
+/// A day sky's whole picture, as `picture` gives a night's.
+pub fn day_picture(day: &Day) -> Vec<u8> {
+    let mut out = Vec::with_capacity(SIZE.0 * SIZE.1 * 4);
+    for row in 0..SIZE.1 {
+        for column in 0..SIZE.0 {
+            let [r, g, b] = day_colour(day, column as f32 / (SIZE.0 - 1) as f32, row as f32 / (SIZE.1 - 1) as f32);
+            out.extend_from_slice(&[r as u8, g as u8, b as u8, 255]);
+        }
+    }
+    out
+}
+
 /// The whole picture: red, green, blue and cover for each point, row by row.
 pub fn picture(design: &Design) -> Vec<u8> {
     let mut out = Vec::with_capacity(SIZE.0 * SIZE.1 * 4);
@@ -289,6 +372,51 @@ pub fn mountains() -> Vec<u8> {
     out
 }
 
+/// The clouds at a day sky's foot, where the night has its mountains: a strip of the same size. A bank of clouds
+/// far away, a little in the day's shade, and a white one before it; each is many round heads side by side, white
+/// on top and in the day's shade below. Red, green, blue and cover for each point, row by row; clear above them.
+pub fn clouds(day: &Day) -> Vec<u8> {
+    let (wide, high) = MOUNTAINS;
+    let tall = high as f32;
+    // A bank: its heads (middle across, middle up from the strip's foot, radius, all in points of the picture),
+    // and how high it stands at least.
+    let bank = |seed: u32, heads: u32, lowest: f32, small: f32, large: f32| -> (Vec<(f32, f32, f32)>, f32) {
+        let all = (0..heads)
+            .map(|head| {
+                let radius = tall * (small + (large - small) * chance(head, seed + 1).powf(1.6));
+                let across = (head as f32 + chance(head, seed)) / heads as f32 * wide as f32;
+                (across, tall * lowest + radius * (0.15 + 0.5 * chance(head, seed + 2)), radius)
+            })
+            .collect();
+        (all, tall * (lowest + small * 0.6))
+    };
+    let banks = [(bank(401, 30, 0.34, 0.10, 0.30), 0.55), (bank(431, 24, 0.02, 0.12, 0.36), 0.0)];
+    let mut out = vec![0u8; wide * high * 4];
+    for column in 0..wide {
+        let x = column as f32;
+        // (how high each bank stands in this column: the highest of its heads there)
+        let tops = banks.each_ref().map(|((heads, least), _)| heads.iter().filter(|(across, _, radius)| (x - across).abs() < *radius).map(|(across, up, radius)| up + (radius * radius - (x - across).powi(2)).sqrt()).fold(*least, f32::max));
+        for row in 0..high {
+            let up = (high - 1 - row) as f32;
+            let (mut colour, mut cover) = ([0.0f32; 3], 0.0f32);
+            for ((_, shaded), top) in banks.iter().zip(tops) {
+                // (a cloud's edge is soft: it fades over a few points)
+                let here = ((top - up) / 3.0 + 0.5).clamp(0.0, 1.0);
+                let here = here * here * (3.0 - 2.0 * here);
+                // (white on top, in the day's shade further down; the far bank is in a little shade all over)
+                let deep = (shaded + (1.0 - shaded) * ((top - up) / (tall * 0.42)).clamp(0.0, 1.0).powf(0.8)).min(1.0);
+                let of = day.shade.map(|part| 255.0 + (part - 255.0) * deep);
+                colour = [0, 1, 2].map(|part| colour[part] * (1.0 - here) + of[part] * here);
+                cover = cover * (1.0 - here) + here;
+            }
+            let at = (row * wide + column) * 4;
+            let unmixed = if cover > 0.0 { colour.map(|part| part / cover) } else { colour };
+            out[at..at + 4].copy_from_slice(&[unmixed[0] as u8, unmixed[1] as u8, unmixed[2] as u8, (cover * 255.0) as u8]);
+        }
+    }
+    out
+}
+
 /// The stars: where each stands in the page (0 to 1 each way), how large it is in points, and how bright. More of
 /// them high in the sky than near the aurora, and none where the page's heading stands (a star beside it reads as
 /// a full stop).
@@ -324,6 +452,45 @@ mod tests {
                 let [r, g, b] = colour(design, x, y);
                 assert!(0.3 * r + 0.6 * g + 0.1 * b < 60.0, "{}: {r} {g} {b} at {x}, {y}", design.name);
             }
+        }
+    }
+
+    #[test]
+    fn every_day_sky_is_light_enough_for_dark_writing() {
+        for day in &DAYS {
+            let places = (0..SIZE.1).step_by(4).flat_map(|row| (0..SIZE.0).step_by(4).map(move |column| (column as f32 / (SIZE.0 - 1) as f32, row as f32 / (SIZE.1 - 1) as f32)));
+            let mut tinted = false;
+            for (x, y) in places {
+                let [r, g, b] = day_colour(day, x, y);
+                assert!(0.3 * r + 0.6 * g + 0.1 * b > 150.0, "{}: {r} {g} {b} at {x}, {y}", day.name);
+                tinted |= r.max(g).max(b) - r.min(g).min(b) > 40.0;
+            }
+            assert!(tinted, "{}: there is colour in it", day.name);
+            // The top left, where the heading stands, is nearly white.
+            let [r, g, b] = day_colour(day, 0.1, 0.06);
+            assert!(r > 240.0 && g > 236.0 && b > 245.0, "{}: {r} {g} {b}", day.name);
+        }
+    }
+
+    #[test]
+    fn the_clouds_are_white_on_top_lie_along_the_whole_foot_and_leave_the_sky_clear() {
+        let (wide, high) = MOUNTAINS;
+        for day in &DAYS {
+            let picture = clouds(day);
+            let at = |column: usize, row: usize| &picture[(row * wide + column) * 4..(row * wide + column) * 4 + 4];
+            for column in (0..wide).step_by(10) {
+                // At the foot there is cloud everywhere, light, and from its top down nothing is clear again.
+                let foot = at(column, high - 1);
+                assert!(foot[3] == 255 && foot.iter().take(3).all(|part| *part > 180), "{}, {column}: {foot:?}", day.name);
+                let top = (0..high).find(|row| at(column, *row)[3] > 0).expect("a cloud");
+                assert!((top + 6..high).all(|row| at(column, row)[3] == 255), "{}, {column}", day.name);
+                // A cloud's top is white, or nearly.
+                let white = at(column, top + 6);
+                assert!(white.iter().take(3).all(|part| *part > 215), "{}, {column}: {white:?}", day.name);
+            }
+            // Nothing reaches the picture's top edge, and there is sky between the heads.
+            assert!((0..wide).all(|column| at(column, 0)[3] == 0));
+            assert!((0..wide).any(|column| at(column, high / 3)[3] == 0) && (0..wide).any(|column| at(column, high / 3)[3] == 255), "{}", day.name);
         }
     }
 

@@ -6,7 +6,7 @@
 //!                                                   keeps how wide its side panel was dragged)
 //!                                                   (NEUTRON_GLASS_FRAMES=1: it says on standard error how many
 //!                                                   frames it draws in each second)
-//!   neutron-glass --picture <state.json> <out.png> [--page overview|settings] [--dark|--light] [--texts <catalog.json>] [--size 1060x720] [--side 235] [--seamless] [--pointer 900,700] [--aurora 4]
+//!   neutron-glass --picture <state.json> <out.png> [--page overview|settings] [--dark|--light] [--texts <catalog.json>] [--size 1060x720] [--side 235] [--seamless] [--pointer 900,700] [--aurora 4] [--day 2]
 //!                                                   a picture of the window showing that state, without a window
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
@@ -43,6 +43,14 @@ fn main() {
             encoder.set_depth(png::BitDepth::Eight);
             encoder.write_header().and_then(|mut writer| writer.write_image_data(&aurora::picture(design))).expect("the picture written");
             println!("{}: {}", number + 1, design.name);
+        }
+        for (number, day) in aurora::DAYS.iter().enumerate() {
+            let file = std::fs::File::create(format!("{folder}/day-{:02}.png", number + 1)).expect("a file for the picture");
+            let mut encoder = png::Encoder::new(std::io::BufWriter::new(file), aurora::SIZE.0 as u32, aurora::SIZE.1 as u32);
+            encoder.set_color(png::ColorType::Rgba);
+            encoder.set_depth(png::BitDepth::Eight);
+            encoder.write_header().and_then(|mut writer| writer.write_image_data(&aurora::day_picture(day))).expect("the picture written");
+            println!("day {}: {}", number + 1, day.name);
         }
         return;
     }
@@ -123,6 +131,10 @@ fn picture(words: &[String]) -> Result<(), String> {
     // (another of the night skies: `--aurora 4`, counted from 1)
     if let Some(number) = after("--aurora").and_then(|number| number.parse::<usize>().ok()) {
         app.aurora = number.saturating_sub(1);
+    }
+    // (the light window on another of the day skies: `--day 2`, counted from 1)
+    if let Some(number) = after("--day").and_then(|number| number.parse::<usize>().ok()) {
+        app.day = number.saturating_sub(1);
     }
     // (as on the Mac, where the window has no title bar of its own: `--seamless`)
     app.seamless = words.iter().any(|word| word == "--seamless");
