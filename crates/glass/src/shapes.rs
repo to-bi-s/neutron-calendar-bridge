@@ -19,6 +19,10 @@ pub struct Names {
     pub layer: &'static str,
     /// It, or something it stands in, is blurred: a glow, not a thing.
     pub blurred: bool,
+    /// What a click on it means: the thing around him it belongs to, which he can tell about (`data-tell` on it or
+    /// on something it stands in), and the part of him it belongs to (`data-part`).
+    pub tell: Option<std::sync::Arc<str>>,
+    pub part: Option<std::sync::Arc<str>>,
     shape: bool,
 }
 
@@ -113,7 +117,8 @@ impl Writer<'_> {
         let _ = write!(self.out, "</{}>", node.tag_name().name());
     }
 
-    fn element(&mut self, node: Node, parent: &Resolved, chain: &[String], layer: &'static str, blurred: bool, depth: usize) {
+    #[allow(clippy::too_many_arguments)]
+    fn element(&mut self, node: Node, parent: &Resolved, chain: &[String], layer: &'static str, blurred: bool, touch: (&Option<std::sync::Arc<str>>, &Option<std::sync::Arc<str>>), depth: usize) {
         let tag = node.tag_name().name();
         if DEFINITIONS.contains(&tag) {
             return self.verbatim(node);
@@ -148,7 +153,9 @@ impl Writer<'_> {
             },
             str::to_string,
         );
-        self.names.insert(id.clone(), Names { chain: chain_here.clone(), layer, blurred, shape: SHAPES.contains(&tag) });
+        let tell = node.attribute("data-tell").map(std::sync::Arc::from).or_else(|| touch.0.clone());
+        let part = node.attribute("data-part").map(std::sync::Arc::from).or_else(|| touch.1.clone());
+        self.names.insert(id.clone(), Names { chain: chain_here.clone(), layer, blurred, tell: tell.clone(), part: part.clone(), shape: SHAPES.contains(&tag) });
 
         if let Some(animation) = self.sheet.animation(&resolved) {
             self.animated.push((id.clone(), animation, origin(&resolved)));
@@ -157,7 +164,7 @@ impl Writer<'_> {
         let css_transform = resolved.values.contains_key("css-transform");
         for attribute in node.attributes() {
             let name = attribute.name();
-            if matches!(name, "id" | "style" | "class" | "display") || WRITTEN.contains(&name) || (name == "transform" && css_transform) {
+            if matches!(name, "id" | "style" | "class" | "display" | "data-tell" | "data-part") || WRITTEN.contains(&name) || (name == "transform" && css_transform) {
                 continue;
             }
             let _ = write!(self.out, r#" {name}="{}""#, escaped(attribute.value()));
@@ -195,7 +202,7 @@ impl Writer<'_> {
         }
         self.out.push('>');
         for child in node.children().filter(Node::is_element) {
-            self.element(child, &resolved, &chain_here, layer, blurred, depth + 1);
+            self.element(child, &resolved, &chain_here, layer, blurred, (&tell, &part), depth + 1);
         }
         let _ = write!(self.out, "</{tag}>");
     }
@@ -294,7 +301,7 @@ pub fn of_card(classes: &str, layers: &[&str], sheets: &[&str]) -> Result<(Vec<S
     // Twice where a shape grows or turns round a part of its own box: its box has to be known first.
     for _ in 0..2 {
         let mut writer = Writer { sheet: &sheet, out: String::with_capacity(source.len() * 2), names: HashMap::new(), next: 0, pending: Vec::new(), settled: &settled, animated: Vec::new() };
-        writer.element(document.root_element(), &Resolved::default(), &[], "back", false, 0);
+        writer.element(document.root_element(), &Resolved::default(), &[], "back", false, (&None, &None), 0);
         let tree = usvg::Tree::from_str(&writer.out, &options).map_err(|error| format!("the drawing's shapes cannot be read: {error}"))?;
         let pending = std::mem::take(&mut writer.pending);
         let names = std::mem::take(&mut writer.names);

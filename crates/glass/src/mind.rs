@@ -5,9 +5,13 @@
 //! his lines are the same (reactions.rs, texts.rs). What is written here anew is small: his mood and the reaction
 //! that plays, as the words his drawing wears; and his speech bubble, typed letter by letter.
 //!
+//! Touches are here too, as in the simple window (mod.rs: `on_pointer_down`, `touch`; nature.rs: `tell`): a short
+//! touch on a part of him, a long one (petting), a double click (he dances), the pointer resting on him (he gets
+//! shy), and a click on a thing around him, about which he then tells something.
+//!
 //! Not here yet, of what his own code does in the simple window: his small life between events (stretching,
-//! coffee, looking around), what he says about his garden and about what is clicked in it, his eyes following the
-//! pointer, the person's name in his lines, how talkative he is set to be, and the statistics.
+//! coffee, looking around), what he says about his garden by himself, what flies and falls across his card, the
+//! person's name in his lines, how talkative he is set to be, and the statistics.
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -38,6 +42,12 @@ impl Clock for Now {
 enum Asked {
     React(&'static str),
     Mood(State, bool),
+    /// A short touch on a part of him ("nose", "ear", "horn", "bag", "tail", "belly", "face").
+    Touch(String),
+    /// A click on a thing around him: he tells about it.
+    Tell(String),
+    /// The long touch is over.
+    PetEnds,
 }
 
 #[derive(Default)]
@@ -94,13 +104,15 @@ pub struct Mind {
     bags: HashMap<String, Vec<&'static str>>,
     greeted: bool,
     seed: u64,
+    /// Since when the pointer rests on him, and whether he has become shy of it already.
+    hovered: Option<(f64, bool)>,
 }
 
 impl Default for Mind {
     fn default() -> Mind {
         let heard = Rc::new(Heard::default());
         let seed = chrono::Utc::now().timestamp_nanos_opt().unwrap_or(1) as u64 | 1;
-        Mind { events: Bridge::with_clock(Ear(heard.clone()), Now), heard, mood: State::Idle, reaction: None, bubble: None, bags: HashMap::new(), greeted: false, seed }
+        Mind { events: Bridge::with_clock(Ear(heard.clone()), Now), heard, mood: State::Idle, reaction: None, bubble: None, bags: HashMap::new(), greeted: false, seed, hovered: None }
     }
 }
 
@@ -153,6 +165,16 @@ impl Mind {
     }
 
     fn react(&mut self, name: &str, now: f64, texts: &Texts) {
+        self.react_with(name, None, now, texts);
+    }
+
+    /// The time of day as he reads it off the sun: hours and minutes.
+    fn clock() -> String {
+        chrono::Local::now().format("%H:%M").to_string()
+    }
+
+    /// A reaction, with words of somebody else's choosing instead of one of its own lines.
+    fn react_with(&mut self, name: &str, says: Option<String>, now: f64, texts: &Texts) {
         let Some(reaction) = reactions::reaction(name) else { return };
         if self.mood == State::Asleep {
             if reaction.wakes {
@@ -162,7 +184,11 @@ impl Mind {
             }
         }
         let count = if name == "bagPeek" { format!("{:.0}", self.heard.pending.get()) } else { "0".to_string() };
-        let text = if reaction.quiet { String::new() } else { self.line(&format!("reactions.{name}"), &[("n", count)], texts) };
+        let text = match says {
+            Some(says) => says,
+            None if reaction.quiet => String::new(),
+            None => self.line(&format!("reactions.{name}"), &[("n", count)], texts),
+        };
         let lasts = reaction.duration.map(|ms| ms / 1000.0).unwrap_or_else(|| if text.is_empty() { 3.2 } else { stays(&text) });
         self.reaction = Some((reaction, now + lasts));
         self.say(text, now, Some(lasts));
@@ -183,9 +209,41 @@ impl Mind {
         was
     }
 
-    /// He was clicked.
-    pub fn poke(&mut self) {
-        self.play("poke");
+    /// A short touch on a part of him.
+    pub fn touch(&mut self, part: &str) {
+        self.heard.asked.borrow_mut().push(Asked::Touch(part.to_string()));
+    }
+
+    /// A click on a thing around him.
+    pub fn tell(&mut self, thing: &str) {
+        self.heard.asked.borrow_mut().push(Asked::Tell(thing.to_string()));
+    }
+
+    /// A touch that has lasted half a second: he is being petted. And its end.
+    pub fn pet(&mut self) {
+        if self.mood != State::Asleep {
+            self.play("pet");
+        }
+    }
+
+    pub fn pet_ends(&mut self) {
+        self.heard.asked.borrow_mut().push(Asked::PetEnds);
+    }
+
+    /// A double click on him.
+    pub fn dance(&mut self) {
+        if self.mood != State::Asleep {
+            self.play("dance");
+        }
+    }
+
+    /// The pointer is on him, or no longer.
+    pub fn hover(&mut self, on: bool, now: f64) {
+        match (on, self.hovered) {
+            (true, None) => self.hovered = Some((now, false)),
+            (false, Some(_)) => self.hovered = None,
+            _ => {}
+        }
     }
 
     /// One of his reactions, by its name (nothing, if he knows none of that name).
@@ -219,10 +277,53 @@ impl Mind {
                 self.say(line, now, None);
             }
         }
+        // (five seconds under the pointer with nothing else going on: he gets shy, once)
+        if let Some((since, false)) = self.hovered
+            && now - since >= 5.0
+            && self.reaction.is_none()
+            && self.bubble.is_none()
+            && matches!(self.mood, State::Idle | State::Content | State::Curious)
+        {
+            self.hovered = Some((since, true));
+            self.react("shy", now, texts);
+        }
         let asked: Vec<Asked> = self.heard.asked.borrow_mut().drain(..).collect();
         for one in asked {
             match one {
                 Asked::React(name) => self.react(name, now, texts),
+                Asked::Touch(part) => {
+                    if self.mood == State::Asleep {
+                        // (the internet is gone, so he cannot tell you how amazing you are. Unless you poke him.)
+                        let says = (self.thrown(2) == 0).then(|| format!("Mmh… {} …zzz.", self.line("encouragements", &[], texts)));
+                        self.react_with("sleepyLove", says, now, texts);
+                    } else {
+                        let reaction = match part.as_str() {
+                            "nose" => "boop",
+                            "ear" => "earTickle",
+                            "horn" => "hornTap",
+                            "bag" => "bagPeek",
+                            "tail" => "tailPull",
+                            "belly" => "belly",
+                            _ => "poke",
+                        };
+                        self.react(reaction, now, texts);
+                    }
+                }
+                Asked::Tell(thing) => {
+                    if self.mood == State::Asleep {
+                        self.react_with("sleepyLove", None, now, texts);
+                    } else {
+                        // (asked about the sun, he reads the time off it)
+                        let says = self.line(&format!("tell.{thing}"), &[("n", if thing == "sun" { Mind::clock() } else { String::new() })], texts);
+                        if says.is_empty() { self.react("poke", now, texts) } else { self.react_with("tell", Some(says), now, texts) }
+                    }
+                }
+                Asked::PetEnds => {
+                    if self.reaction.is_some_and(|(reaction, _)| reaction.name == "pet") {
+                        self.reaction = None;
+                        self.bubble = None;
+                    }
+                }
                 Asked::Mood(mood, quiet) => {
                     let before = std::mem::replace(&mut self.mood, mood);
                     self.reaction = None;
@@ -263,6 +364,9 @@ impl Mind {
         }
         if self.bubble.is_some() && self.mood != State::Asleep {
             classes.push("is-speaking".into());
+        }
+        if self.hovered.is_some() {
+            classes.push("is-hovered".into());
         }
         classes.join(" ")
     }
@@ -313,12 +417,76 @@ mod tests {
         assert!(!mind.classes().contains("is-worried"), "{}", mind.classes());
     }
 
+    /// Touches: each part of him has its own reaction; a thing around him makes him tell about it; a long touch
+    /// is petting and ends with the touch; a double click makes him dance; the pointer resting on him makes him
+    /// shy, once.
+    #[test]
+    fn touches_mean_what_they_mean_in_the_simple_window() {
+        let (mut mind, texts) = (Mind::default(), Texts::from(&json!({ "language": "en", "catalog": {} })));
+        let mut now = 100.0;
+        let mut after = |mind: &mut Mind, seconds: f64| {
+            now += seconds;
+            mind.tick(now, 12, &texts);
+            now
+        };
+        after(&mut mind, 0.0);
+        after(&mut mind, 30.0);
+        for (part, reaction) in [("nose", "boop"), ("ear", "earTickle"), ("horn", "hornTap"), ("bag", "bagPeek"), ("tail", "tailPull"), ("belly", "belly"), ("face", "poke"), ("anything", "poke")] {
+            mind.touch(part);
+            after(&mut mind, 0.1);
+            assert!(mind.classes().contains(&format!("react-{reaction}")), "{part}: {}", mind.classes());
+            after(&mut mind, 30.0);
+            assert_eq!(mind.classes(), "is-idle", "after {part}");
+        }
+        // A thing around him: one of his lines about it, and no reaction's own line.
+        mind.tell("bee");
+        after(&mut mind, 0.1);
+        let said = mind.bubble.as_ref().expect("he tells about the bee").text.clone();
+        assert!(matches!(texts::lookup("tell.bee"), Some(Entry::Many(lines)) if lines.contains(&said.as_str())), "{said}");
+        assert!(mind.classes().contains("react-tell"));
+        after(&mut mind, 30.0);
+        // About the sun he says the time.
+        mind.tell("sun");
+        after(&mut mind, 0.1);
+        assert!(mind.bubble.as_ref().is_some_and(|bubble| bubble.text.contains(':') && !bubble.text.contains("{n}")), "{:?}", mind.bubble.as_ref().map(|bubble| bubble.text.clone()));
+        after(&mut mind, 30.0);
+        // A thing he has no line for: a poke.
+        mind.tell("no such thing");
+        after(&mut mind, 0.1);
+        assert!(mind.classes().contains("react-poke"));
+        after(&mut mind, 30.0);
+        // Petting lasts as long as the touch.
+        mind.pet();
+        after(&mut mind, 0.1);
+        assert!(mind.classes().contains("react-pet"));
+        mind.pet_ends();
+        after(&mut mind, 0.1);
+        assert_eq!(mind.classes(), "is-idle");
+        mind.dance();
+        after(&mut mind, 0.1);
+        assert!(mind.classes().contains("react-dance"));
+        after(&mut mind, 30.0);
+        // The pointer on him: he wears it at once, and after five seconds he is shy, once.
+        let since = after(&mut mind, 0.0);
+        mind.hover(true, since);
+        after(&mut mind, 1.0);
+        assert_eq!(mind.classes(), "is-idle is-hovered");
+        after(&mut mind, 4.5);
+        assert!(mind.classes().contains("react-shy"), "{}", mind.classes());
+        after(&mut mind, 30.0);
+        after(&mut mind, 30.0);
+        assert_eq!(mind.classes(), "is-idle is-hovered", "not shy a second time");
+        let gone = after(&mut mind, 0.0);
+        mind.hover(false, gone);
+        assert_eq!(mind.classes(), "is-idle");
+    }
+
     /// A click on him: the reaction "poke", with its face and its line, for as long as it lasts.
     #[test]
     fn a_poke_plays_its_reaction() {
         let (mut mind, texts) = (Mind::default(), Texts::from(&json!({ "language": "en", "catalog": {} })));
         mind.tick(0.0, 12, &texts);
-        mind.poke();
+        mind.touch("face");
         mind.tick(1.0, 12, &texts);
         let poke = reactions::reaction("poke").expect("he knows a poke");
         assert!(poke.classes().iter().all(|class| mind.classes().contains(class.as_str())), "{}", mind.classes());

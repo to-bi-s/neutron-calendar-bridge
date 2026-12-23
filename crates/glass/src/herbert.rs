@@ -103,7 +103,7 @@ const BLINKING: &str = ".herbert .lid { animation: herbert-blink 180ms ease-in-o
 /// Where his glass drawing differs from the simple window's on purpose. His happy face: in the simple window he
 /// shuts his eyes and smiles; in glass, eyes that are shut look blind, so here they stay open and shine, their
 /// highlights larger (Tobi's choice of two, 2026-12-23: "Open, shining eyes").
-const IN_GLASS: &str = ".hn-hit { fill: none; stroke: none; } .herbert.is-content .lid { transform: translateY(-21px); } .herbert.is-content .eye-happy { opacity: 0; } .herbert.is-content .glint { transform-box: fill-box; transform-origin: center; transform: scale(1.7); }";
+const IN_GLASS: &str = ".hn-hit { fill: #000000; fill-opacity: 0.02; stroke: none; } .herbert.is-content .lid { transform: translateY(-21px); } .herbert.is-content .eye-happy { opacity: 0; } .herbert.is-content .glint { transform-box: fill-box; transform-origin: center; transform: scale(1.7); }";
 
 /// One drawing of a card as things to paint, under the words the card's root wears.
 fn part(moment: &Moment, classes: &str, drawing: &str) -> Result<Part, String> {
@@ -146,7 +146,7 @@ fn by_night(back: &mut Part, front: &mut Part) {
             match &mut thing.item {
                 Item::Body { pieces, .. } => pieces.iter_mut().for_each(|piece| tinted(&mut piece.colour)),
                 Item::Halo { colour, .. } | Item::Line { colour, .. } | Item::Dot { colour, .. } => tinted(colour),
-                Item::Wash { .. } => {}
+                Item::Wash { .. } | Item::Hit { .. } => {}
             }
         }
     }
@@ -154,7 +154,7 @@ fn by_night(back: &mut Part, front: &mut Part) {
     back.things.extend(tints);
     let none: Arc<[usize]> = Arc::from(Vec::new());
     for (y, w, h, alpha) in [(84.0, 96.0, 112.0, SHINE), (128.0, 84.0, 60.0, SHINE * 0.6)] {
-        back.things.push(Thing { item: Item::Halo { x: 100.0, y, w, h, colour: [226.0, 214.0, 255.0], alpha, soft: 20.0 }, moves: none.clone(), cut: None, pupil: false });
+        back.things.push(Thing { item: Item::Halo { x: 100.0, y, w, h, colour: [226.0, 214.0, 255.0], alpha, soft: 20.0 }, moves: none.clone(), cut: None, pupil: false, tell: None, part: None });
     }
 }
 
@@ -198,7 +198,25 @@ pub struct Herbert {
     looks: std::cell::Cell<((f32, f32), f32)>,
     /// Where the pointer was last seen, and when it last moved.
     pointer: std::cell::Cell<Option<(Vec2, f32)>>,
+    /// What the last frame showed: the card's parts from the back to the front, each with the moment of its
+    /// movements, and where the card stood and how large.
+    shown: std::cell::RefCell<Option<Shown>>,
 }
+
+type Shown = (Vec<(Arc<Part>, f32)>, Rect, f32);
+
+/// What a point of his card lies on.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum Under {
+    /// A thing around him that he can tell about: its name in his lines (`tell.<thing>`).
+    Thing(String),
+    /// A part of him ("nose", "ear", "horn", "bag", "tail", "belly", "face").
+    Part(String),
+}
+
+/// Things that drift over him or lie about his hooves: under one of them, a part of him takes the touch.
+/// (nature.rs: `LIGHT`)
+const LIGHT: [&str; 6] = ["snow", "leaf", "rain", "seed", "colours", "petal"];
 
 /// How long after the pointer's last move he still looks at it, in seconds; then he looks ahead again. (The simple
 /// window's numbers, here and below: crates/ui/src/herbert/mod.rs, `look` and `refresh_gaze`.)
@@ -230,8 +248,9 @@ impl Herbert {
     /// another, his garden is built anew in the background, and whenever his mood is, he is; what was there
     /// before stays until the new is.
     ///
-    /// His eyes follow the pointer wherever it is in the window, for a few seconds after it last moved; while a
-    /// reaction turns them somewhere (`glance`: a point in his own drawing), they look there.
+    /// While nothing else is going on, his eyes follow the pointer wherever it is in the window, for a few seconds
+    /// after it last moved. While he speaks he looks straight ahead; in a reaction without words they look where
+    /// it turns them (`glance`: a point in his own drawing).
     pub fn card(&self, ui: &mut Ui, place: Rect, mood: &str, glance: Option<(f32, f32)>) {
         let card = place.shrink2(vec2(0.0, 8.0));
         let scale = card.height() / HEIGHT;
@@ -327,6 +346,18 @@ impl Herbert {
         }
         let look = self.look(ui, card, scale, mood, glance, time);
         paint(ui, card, &parts, scale, look);
+        // (what is shown and where, for whoever asks what lies under a point of it)
+        let mut shown: Vec<(Arc<Part>, f32)> = Vec::new();
+        if let Some((back, front)) = &garden {
+            shown.push((back.clone(), time));
+            if let Some(him) = &him {
+                shown.push((him.clone(), time - self.him_since.get()));
+            }
+            shown.push((front.clone(), time));
+        } else if let Some(him) = &him {
+            shown.push((him.clone(), time - self.him_since.get()));
+        }
+        *self.shown.borrow_mut() = Some((shown, card, scale));
         // (what moves is painted again: thirty times a second is enough for wind and breath)
         if self.frozen.is_none() && parts.iter().any(|(part, _)| !part.motions.is_empty()) {
             ui.ctx.request_repaint_after(std::time::Duration::from_millis(33));
@@ -334,7 +365,66 @@ impl Herbert {
     }
 }
 
+/// Whether a thing, moved as it is at the moment, covers a point of the card (in his units).
+fn covers(thing: &Thing, over: &Option<tiny_skia::Transform>, x: f32, y: f32) -> bool {
+    let point = |px: f32, py: f32| over.map_or((px, py), |over| (over.sx * px + over.kx * py + over.tx, over.ky * px + over.sy * py + over.ty));
+    let size = |w: f32, h: f32| over.map_or((w, h), |over| (w * over.sx.hypot(over.ky), h * over.kx.hypot(over.sy)));
+    let oval = |cx: f32, cy: f32, w: f32, h: f32| {
+        let ((cx, cy), (w, h)) = (point(cx, cy), size(w, h));
+        w > 0.0 && h > 0.0 && ((x - cx) / (w / 2.0)).powi(2) + ((y - cy) / (h / 2.0)).powi(2) <= 1.0
+    };
+    match &thing.item {
+        Item::Body { pieces, .. } => pieces.iter().any(|piece| match piece.form {
+            Form::Oval => oval(piece.x, piece.y, piece.w, piece.h),
+            Form::Bar(_) => {
+                let ((cx, cy), (w, h)) = (point(piece.x, piece.y), size(piece.w, piece.h));
+                (x - cx).abs() <= w / 2.0 && (y - cy).abs() <= h / 2.0
+            }
+        }),
+        Item::Dot { x: cx, y: cy, w, h, .. } | Item::Hit { x: cx, y: cy, w, h } => oval(*cx, *cy, *w, *h),
+        Item::Line { from, to, width, .. } => {
+            let (a, b, (width, _)) = (point(from.0, from.1), point(to.0, to.1), size(*width, *width));
+            let (along, across) = ((b.0 - a.0, b.1 - a.1), (x - a.0, y - a.1));
+            let long = along.0 * along.0 + along.1 * along.1;
+            let t = if long > 0.0 { ((across.0 * along.0 + across.1 * along.1) / long).clamp(0.0, 1.0) } else { 0.0 };
+            (x - a.0 - along.0 * t).hypot(y - a.1 - along.1 * t) <= width / 2.0 + 0.8
+        }
+        Item::Halo { .. } | Item::Wash { .. } => false,
+    }
+}
+
 impl Herbert {
+    /// What a point of the window lies on, from the top down: the first thing around him that he can tell about,
+    /// or the first part of him. What only drifts by (a snowflake) and a constellation's wide patch of sky give
+    /// way to whatever else lies there: a part of him under the flake, the moon in the constellation. `None`:
+    /// the point is not on his card, or on nothing of either. (nature.rs: `under`)
+    pub fn under(&self, at: Vec2) -> Option<Under> {
+        let shown = self.shown.borrow();
+        let (parts, card, scale) = shown.as_ref()?;
+        if !card.contains(at) {
+            return None;
+        }
+        let (x, y) = (100.0 + (at.x - card.center().x) / scale, TOP + (at.y - card.min.y) / scale);
+        let mut faint = None;
+        for (part, time) in parts.iter().rev() {
+            for thing in part.things.iter().rev().filter(|thing| thing.tell.is_some() || thing.part.is_some()) {
+                let (over, shows) = moved(thing, &part.motions, *time);
+                if shows < 0.05 || !covers(thing, &over, x, y) {
+                    continue;
+                }
+                match (&thing.tell, &thing.part) {
+                    (Some(thing), _) if LIGHT.contains(&&**thing) || sky::CONSTELLATIONS.iter().any(|one| one.name == &**thing) => {
+                        faint.get_or_insert_with(|| thing.to_string());
+                    }
+                    (Some(thing), _) => return Some(Under::Thing(thing.to_string())),
+                    (None, Some(part)) => return Some(Under::Part(part.to_string())),
+                    (None, None) => {}
+                }
+            }
+        }
+        faint.map(Under::Thing)
+    }
+
     /// How far his pupils are moved at this moment, in his units: towards the pointer or the place a reaction
     /// turns them to, and there in a sixth of a second, not at once.
     fn look(&self, ui: &mut Ui, card: Rect, scale: f32, mood: &str, glance: Option<(f32, f32)>, time: f32) -> (f32, f32) {
@@ -349,10 +439,14 @@ impl Herbert {
             (None, _) => None,
         };
         self.pointer.set(seen);
-        let towards = if is("is-asleep") {
+        // He follows the pointer only while nothing else is going on. While he says something (an announcement,
+        // an explanation) he looks straight at whoever reads it; in a reaction without words his eyes go where the
+        // reaction turns them, if it turns them. (Tobi, 2026-12-25: "Herbert shall only follow the cursor when in
+        // idle, but when he is announcing or explaining something, he looks straight".)
+        let towards = if is("is-asleep") || is("is-speaking") {
             None
-        } else if let Some((x, y)) = glance {
-            Some(vec2(card.center().x + (x - 100.0) * scale, card.min.y + (y - TOP) * scale))
+        } else if is("is-reacting") {
+            glance.map(|(x, y)| vec2(card.center().x + (x - 100.0) * scale, card.min.y + (y - TOP) * scale))
         } else {
             seen.filter(|(_, since)| time - since < LOOKS_FOR).map(|(at, _)| at)
         };
@@ -363,7 +457,7 @@ impl Herbert {
         let now = (x + (wanted.0 - x) * near, y + (wanted.1 - y) * near);
         let there = (now.0 - wanted.0).abs() < 0.004 && (now.1 - wanted.1).abs() < 0.004;
         self.looks.set((if there { wanted } else { now }, time));
-        if !there || towards.is_some() && glance.is_none() {
+        if !there || towards.is_some() && !is("is-reacting") {
             // (his eyes are on their way; or the moment comes at which he looks ahead again)
             ui.ctx.request_repaint_after(std::time::Duration::from_millis(if there { 500 } else { 33 }));
         }
@@ -557,6 +651,7 @@ pub fn paint(ui: &mut Ui, card: Rect, parts: &[(&Part, f32)], scale: f32, look: 
                     let rect = place(x, y, w, h);
                     painter.fill(rect, oval(rect), colour(*rgb, alpha * shows));
                 }
+                Item::Hit { .. } => {}
                 Item::Wash { x, y, w, h, top, bottom } => painter.gradient(place(x + w / 2.0, y + h / 2.0, *w, *h), 0.0, colour(top.0, top.1), colour(bottom.0, bottom.1), vec2(0.0, 1.0)),
             };
             match thing.cut {

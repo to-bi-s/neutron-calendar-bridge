@@ -85,6 +85,9 @@ pub struct Window {
     /// The window has no title bar of its own (the Mac): its three buttons stand in the side panel's top, and
     /// everything begins a little lower.
     pub seamless: bool,
+    /// A press on Herbert's card that has not been let go: what it lies on, when it began, whether it has
+    /// become petting, and whether it is the second of a double click.
+    press: Option<(crate::herbert::Under, f64, bool, bool)>,
     /// The night sky with its aurora, the dark window's ground (aurora.rs): made when the window opens. And
     /// which of the skies there are it is.
     sky: Option<rust_glass::paint::ImageId>,
@@ -130,7 +133,7 @@ impl Hurry {
 
 impl Window {
     pub fn new(link: Link) -> Window {
-        Window { link, state: Json::Null, texts: Texts::default(), page: Page::Overview, asked: HashMap::new(), started: false, system_dark: false, forced_dark: None, problem: None, herbert: crate::herbert::Herbert::default(), mind: crate::mind::Mind::default(), side: SIDE, keep: None, dragging: None, seamless: false, sky: None, aurora: crate::aurora::CHOSEN, mountains: None, day_sky: None, clouds: None, day: crate::aurora::DAY, hurry: Hurry::default(), counted: (0, 0) }
+        Window { link, state: Json::Null, texts: Texts::default(), page: Page::Overview, asked: HashMap::new(), started: false, system_dark: false, forced_dark: None, problem: None, herbert: crate::herbert::Herbert::default(), mind: crate::mind::Mind::default(), side: SIDE, keep: None, dragging: None, seamless: false, press: None, sky: None, aurora: crate::aurora::CHOSEN, mountains: None, day_sky: None, clouds: None, day: crate::aurora::DAY, hurry: Hurry::default(), counted: (0, 0) }
     }
 
     /// The window's own things are kept in this file: so far the side panel's width.
@@ -348,9 +351,35 @@ impl Window {
             let now = ui.ctx.time;
             self.mind.tick(now, self.herbert.hour(), &self.texts);
             self.herbert.card(ui, card, &self.mind.classes(), self.mind.glance());
-            // (a click on him)
-            if ui.interact(Id::new("herbert"), card, Sense::Click).clicked {
-                self.mind.poke();
+            // Touches, as in the simple window. A press on his card is remembered with what it lies on: a thing
+            // around him that he can tell about, or a part of him (his face, where it lies on nothing else). Let
+            // go within half a second it is a touch; held longer on him it is petting, for as long as it is held.
+            // A double click on him makes him dance. And the pointer resting on him is something he notices.
+            let touched = ui.interact(Id::new("herbert"), card, Sense::Click);
+            self.mind.hover(touched.hovered, now);
+            let pointer = ui.ctx.input.pointer;
+            if touched.pressed {
+                let what = pointer.and_then(|at| self.herbert.under(at)).unwrap_or(crate::herbert::Under::Part("face".into()));
+                self.press = Some((what, now, false, touched.double_clicked));
+            }
+            if let Some((what, since, petting, second)) = &mut self.press {
+                if touched.held && !*petting && now - *since >= 0.5 && matches!(what, crate::herbert::Under::Part(_)) {
+                    *petting = true;
+                    self.mind.pet();
+                }
+                if touched.held {
+                    ui.ctx.request_repaint_after(std::time::Duration::from_millis(50));
+                } else {
+                    match (std::mem::replace(petting, false), &*what) {
+                        (true, _) => self.mind.pet_ends(),
+                        (false, _) if !touched.clicked && !touched.released => {} // (let go beside him: no touch)
+                        (false, crate::herbert::Under::Thing(thing)) => self.mind.tell(thing),
+                        // (the second click of a double click on him: he dances)
+                        (false, crate::herbert::Under::Part(_)) if *second => self.mind.dance(),
+                        (false, crate::herbert::Under::Part(part)) => self.mind.touch(part),
+                    }
+                    self.press = None;
+                }
             }
             // A double click anywhere in the window but on him calms him down: whatever reaction he is in the
             // middle of (wiggling for joy after a sync, say) is over, and he is his quiet self again. (Tobi,
@@ -1046,13 +1075,92 @@ mod tests {
         // A double click beside him: he is calm, and quiet.
         click(&mut app, page, 2);
         assert!(!app.mind.classes().contains("is-reacting") && app.mind.bubble.is_none(), "{}", app.mind.classes());
-        // A double click on him is not that: it pokes him.
+        // A double click on him is not that: he dances.
         click(&mut app, him, 2);
-        assert!(app.mind.classes().contains("react-poke"), "{}", app.mind.classes());
+        assert!(app.mind.classes().contains("react-dance"), "{}", app.mind.classes());
         // With nothing going on, a double click beside him does nothing.
         click(&mut app, page, 2);
         click(&mut app, page, 2);
         assert!(!app.mind.classes().contains("is-reacting"));
+    }
+
+    #[test]
+    fn a_click_on_his_card_finds_what_lies_there() {
+        use crate::herbert::Under;
+        let Ok(mut host) = Headless::new(1060, 820, 1.0) else { return };
+        let mut app = window(None);
+        app.state["accounts"][0]["proUnlocked"] = json!(true);
+        // (a summer morning: the sun is up, bees are about, flowers stand beside him)
+        app.herbert.pinned = Some(((2027, 8, 8), 11));
+        app.texts = Texts::from(&json!({ "language": "en", "catalog": {} }));
+        app.setup(&mut host.ctx);
+        for _ in 0..12 {
+            host.step(&mut app, 0.5, &[]);
+        }
+        // What lies where on his card, looked up point by point.
+        let mut places: std::collections::HashMap<Under, Vec<Vec2>> = std::collections::HashMap::new();
+        for y in (300..810).step_by(3) {
+            for x in (16..336).step_by(3) {
+                let at = vec2(x as f32, y as f32);
+                if let Some(under) = app.herbert.under(at) {
+                    places.entry(under).or_default().push(at);
+                }
+            }
+        }
+        // (for each, the place of it that is nearest to the middle of all its places: well inside it)
+        let found: std::collections::HashMap<Under, Vec2> = places
+            .into_iter()
+            .map(|(under, at)| {
+                let middle = at.iter().fold(vec2(0.0, 0.0), |sum, one| sum + *one) / at.len() as f32;
+                let nearest = at.iter().copied().min_by(|a, b| (*a - middle).length().total_cmp(&(*b - middle).length())).unwrap_or(middle);
+                (under, nearest)
+            })
+            .collect();
+        let parts: Vec<&str> = found.keys().filter_map(|under| if let Under::Part(part) = under { Some(part.as_str()) } else { None }).collect();
+        for part in ["nose", "ear", "horn", "bag", "tail", "belly", "face"] {
+            assert!(parts.contains(&part), "{part} is not found on him: {parts:?}");
+        }
+        let things: Vec<&str> = found.keys().filter_map(|under| if let Under::Thing(thing) = under { Some(thing.as_str()) } else { None }).collect();
+        assert!(things.contains(&"sun") && things.len() >= 4, "{things:?}");
+        assert_eq!(app.herbert.under(vec2(700.0, 400.0)), None, "the page is not his card");
+        fn click(host: &mut Headless, app: &mut Window, at: Vec2, held: f64) -> String {
+            host.step(app, 0.02, &[Event::PointerMoved(at)]);
+            host.step(app, 0.02, &[Event::PointerDown]);
+            if held > 0.0 {
+                for _ in 0..(held / 0.05) as usize {
+                    host.step(app, 0.05, &[]);
+                }
+            }
+            let during = app.mind.classes();
+            host.step(app, 0.02, &[Event::PointerUp]);
+            for _ in 0..3 {
+                host.step(app, 0.033, &[]);
+            }
+            during
+        }
+        fn rest(host: &mut Headless, app: &mut Window) {
+            // (away from him, until what he was doing is over)
+            host.step(app, 0.02, &[Event::PointerMoved(vec2(700.0, 400.0))]);
+            for _ in 0..24 {
+                host.step(app, 0.5, &[]);
+            }
+        }
+        rest(&mut host, &mut app);
+        // A click on his nose: a boop. On the sun: he tells the time.
+        click(&mut host, &mut app, found[&Under::Part("nose".into())], 0.0);
+        assert!(app.mind.classes().contains("react-boop"), "{}", app.mind.classes());
+        rest(&mut host, &mut app);
+        click(&mut host, &mut app, found[&Under::Thing("sun".into())], 0.0);
+        assert!(app.mind.classes().contains("react-tell") && app.mind.bubble.as_ref().is_some_and(|bubble| bubble.text.contains(':')), "{}", app.mind.classes());
+        rest(&mut host, &mut app);
+        // A long press on his belly: petting while it lasts, over when it ends, and no touch after it.
+        let during = click(&mut host, &mut app, found[&Under::Part("belly".into())], 0.8);
+        assert!(during.contains("react-pet"), "{during}");
+        assert!(!app.mind.classes().contains("is-reacting"), "{}", app.mind.classes());
+        // A long press on the sun is no petting: a thing is told about when it is let go.
+        let during = click(&mut host, &mut app, found[&Under::Thing("sun".into())], 0.8);
+        assert!(!during.contains("react-pet"), "{during}");
+        assert!(app.mind.classes().contains("react-tell"));
     }
 
     #[test]

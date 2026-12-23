@@ -58,6 +58,9 @@ pub enum Item {
     Dot { x: f32, y: f32, w: f32, h: f32, colour: [f32; 3], alpha: f32 },
     /// A painted area, top colour to bottom colour: the sky's wash.
     Wash { x: f32, y: f32, w: f32, h: f32, top: ([f32; 3], f32), bottom: ([f32; 3], f32) },
+    /// Nothing to see: the room round a small thing in which a click still counts as a click on it (the
+    /// drawing's unseen discs, `.hn-hit`). An oval.
+    Hit { x: f32, y: f32, w: f32, h: f32 },
 }
 
 /// The outline something is cut to while it is painted (what moves behind a cut that stands still: an eyelid
@@ -79,6 +82,9 @@ pub struct Thing {
     pub cut: Option<Cut>,
     /// It is part of a pupil: it goes where he looks.
     pub pupil: bool,
+    /// What a click on it means: a thing around him that he can tell about, or a part of him.
+    pub tell: Option<std::sync::Arc<str>>,
+    pub part: Option<std::sync::Arc<str>>,
 }
 
 /// Points of the picture a shape is measured in, to one unit of the card.
@@ -444,7 +450,7 @@ pub fn of(shapes: &[Shape], card: (f32, f32, f32, f32), glass_from: f32) -> Vec<
     let lens = |eye: &mut Option<(f32, f32, f32, f32)>, moves: &std::sync::Arc<[usize]>, things: &mut Vec<Thing>| {
         if let Some((x, y, w, h)) = eye.take() {
             let item = Item::Body { pieces: vec![Piece { x, y, w, h, form: Form::Oval, colour: [255.0; 3], strength: 0.0 }], glass: Glassy::Clear, fuse: 0.0 };
-            things.push(Thing { item, moves: moves.clone(), cut: None, pupil: false });
+            things.push(Thing { item, moves: moves.clone(), cut: None, pupil: false, tell: None, part: None });
         }
     };
     for shape in shapes {
@@ -465,6 +471,13 @@ pub fn of(shapes: &[Shape], card: (f32, f32, f32, f32), glass_from: f32) -> Vec<
             let bounds = outline.bounds();
             Cut { x: bounds.x() + bounds.width() / 2.0, y: bounds.y() + bounds.height() / 2.0, w: bounds.width(), h: bounds.height(), oval: outline.segments().any(|segment| matches!(segment, tiny_skia::PathSegment::QuadTo(..) | tiny_skia::PathSegment::CubicTo(..))) }
         });
+        // (the unseen disc round a small thing: kept for clicks, never painted)
+        if shape.names.is("hn-hit") {
+            let bounds = shape.path.bounds();
+            let item = Item::Hit { x: bounds.x() + bounds.width() / 2.0, y: bounds.y() + bounds.height() / 2.0, w: bounds.width(), h: bounds.height() };
+            things.push(Thing { item, moves, cut: None, pupil: false, tell: shape.names.tell.clone(), part: None });
+            continue;
+        }
         // What this shape becomes, in the order it is painted.
         let mut items: Vec<Item> = Vec::new();
         let mut became_glass = false;
@@ -523,7 +536,9 @@ pub fn of(shapes: &[Shape], card: (f32, f32, f32, f32), glass_from: f32) -> Vec<
             }
         }
         let pupil = shape.names.within("pupil");
-        things.extend(items.into_iter().map(|item| Thing { item, moves: moves.clone(), cut, pupil }));
+        // (everything of him is a part of him: where the drawing names none, his face)
+        let part = if shape.names.layer == "herbert" { shape.names.part.clone().or_else(|| Some(std::sync::Arc::from("face"))) } else { None };
+        things.extend(items.into_iter().map(|item| Thing { item, moves: moves.clone(), cut, pupil, tell: shape.names.tell.clone(), part: part.clone() }));
     }
     lens(&mut eye, &eye_moves, &mut things);
     things
