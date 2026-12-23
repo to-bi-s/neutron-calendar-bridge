@@ -25,6 +25,8 @@ Thank You & Stay Amazing ❤️
 
 ## Install
 
+> **2.0.0 is not released yet.** This page already describes it; until its release, the downloads below give 1.0.7.
+
 <p align="center">
 <a href="https://github.com/to-bi-s/neutron-calendar-bridge/releases/latest/download/neutron-calendar-bridge-arm64.dmg"><img src="docs/images/download-apple-silicon.svg" width="340" alt="Download for macOS — Apple silicon (M1 and later)"></a>
 &nbsp;&nbsp;
