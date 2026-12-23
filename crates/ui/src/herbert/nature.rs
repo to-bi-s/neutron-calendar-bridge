@@ -673,12 +673,13 @@ struct Hog {
     caught: bool,
 }
 
-/// How fast the hedgehog trots, in his frame's units a second; and where it is off his card on either side, however
-/// wide the side panel is.
+/// How fast the hedgehog trots, in his frame's units a second; and the two ends of its way: off his card at the
+/// left, however wide the side panel is, and its hole at the foot of the walnut tree at the right.
 const HEDGEHOG_PACE: f64 = 20.0;
-const OFF_THE_CARD: (f64, f64) = (-104.0, 304.0);
+const OFF_THE_CARD: (f64, f64) = (-104.0, art::HEDGEHOG_HOLE);
 
-/// A hedgehog trots across his card, from one side to the other, and is gone, unless somebody catches it.
+/// A hedgehog trots across his card, out of its hole and away or from its round back home, and is gone, unless
+/// somebody catches it.
 fn trot_hedgehog(inner: &Rc<Inner>, nature: &Rc<Nature>) {
     let way = if js_sys::Math::random() < 0.5 { OFF_THE_CARD } else { (OFF_THE_CARD.1, OFF_THE_CARD.0) };
     let seconds = (way.1 - way.0).abs() / HEDGEHOG_PACE;
@@ -696,8 +697,8 @@ fn trot_hedgehog(inner: &Rc<Inner>, nature: &Rc<Nature>) {
 }
 
 /// Somebody caught the hedgehog (a click on it while it trots): it rolls up where it is. He offers it a nut, which
-/// he puts down at his side; it uncurls, fetches the nut, stands a moment with it, and runs off to the right, to the
-/// walnut tree. Says whether there was one to catch.
+/// he puts down at his side; it uncurls, fetches the nut, stands a moment with it, and runs home with it, to its hole
+/// at the foot of the walnut tree. Says whether there was one to catch.
 fn catch_hedgehog(inner: &Rc<Inner>, nature: &Rc<Nature>) -> bool {
     let caught = {
         let mut hedgehog = nature.hedgehog.borrow_mut();
@@ -767,9 +768,9 @@ fn put(nature: &Nature, markup: &str) -> Option<Element> {
 }
 
 /// Something falls from the trees and lies there, and then it goes, one way or the other. An apple or a plum he eats
-/// himself, when he has the leisure. Everything else (and fruit he had no time for) the squirrel fetches: it comes running
-/// from the right, takes it, runs back to its seat beyond his frame and sits there chewing for a few minutes. Only a
-/// side panel pulled wide shows that part.
+/// himself, when he has the leisure. Everything else (and fruit he had no time for) the squirrel fetches: it comes down
+/// the walnut tree's trunk from its hole, runs over, takes it, runs back to its seat under the tree and sits there with
+/// it for a few minutes; then it carries it up the trunk into its hole. Only a side panel pulled wide shows that part.
 fn drop_windfall(inner: &Rc<Inner>, nature: &Rc<Nature>, kind: Windfall) {
     nature.squirrel_busy.set(true);
     // (an apple under the branch it hung on; a plum or a nut wherever there is ground to see)
@@ -796,40 +797,57 @@ fn drop_windfall(inner: &Rc<Inner>, nature: &Rc<Nature>, kind: Windfall) {
                 nature.squirrel_busy.set(false);
                 return herbert.react("snack", ReactOptions::default());
             }
-            let (pace, seat, far) = (48.0, art::SQUIRREL_SEAT, 270.0);
+            // (down the trunk first, a second's climb; then it runs)
+            let (pace, seat, far, ground) = (48.0, art::SQUIRREL_SEAT, art::TRUNK_SIDE, art::GROUND + 1.0);
             let (there, back) = ((far - x - 9.0) / pace, (seat - x - 9.0) / pace);
-            let coming = put(&nature, &art::runner(&art::telling("squirrel", 0.0, &art::squirrel(false, None)), far, x + 9.0, there));
-            if herbert.calm() && herbert.may_speak_up() {
-                herbert.react("squirrel", ReactOptions { duration: Some(((there + back) * 1000.0).max(4000.0)), ..ReactOptions::default() });
-                for step in 1..((there + back) / 0.4) as u32 {
-                    let after = f64::from(step) * 0.4;
-                    let at = if after < there { far - (far - x - 9.0) * after / there } else { x + 9.0 + (seat - x - 9.0) * (after - there) / back };
-                    herbert.later(after * 1000.0, move |herbert| {
-                        if herbert.reaction.get().is_some_and(|playing| playing.name == "squirrel") {
-                            herbert.look_at_svg(at.clamp(4.0, 196.0), 156.0, 700.0);
-                        }
-                    });
-                }
-            }
-            herbert.later(there * 1000.0 + 500.0, move |herbert| {
+            let climbing = put(&nature, &art::climber(&art::telling("squirrel", 0.0, &art::squirrel(false, None)), art::SQUIRREL_HOLE.1, ground, 1.0));
+            herbert.later(1000.0, move |herbert| {
                 let Some(nature) = with(herbert) else { return };
-                for gone in [&lying, &coming].into_iter().flatten() {
-                    gone.remove();
+                if let Some(climbing) = &climbing {
+                    climbing.remove();
                 }
-                let going = put(&nature, &art::runner(&art::telling("squirrel", 0.0, &art::squirrel(false, Some(kind))), x + 9.0, seat, back));
-                herbert.later(back * 1000.0, move |herbert| {
-                    let Some(nature) = with(herbert) else { return };
-                    if let Some(going) = &going {
-                        going.remove();
+                let coming = put(&nature, &art::runner(&art::telling("squirrel", 0.0, &art::squirrel(false, None)), far, x + 9.0, there));
+                if herbert.calm() && herbert.may_speak_up() {
+                    herbert.react("squirrel", ReactOptions { duration: Some(((there + back) * 1000.0).max(4000.0)), ..ReactOptions::default() });
+                    for step in 1..((there + back) / 0.4) as u32 {
+                        let after = f64::from(step) * 0.4;
+                        let at = if after < there { far - (far - x - 9.0) * after / there } else { x + 9.0 + (seat - x - 9.0) * (after - there) / back };
+                        herbert.later(after * 1000.0, move |herbert| {
+                            if herbert.reaction.get().is_some_and(|playing| playing.name == "squirrel") {
+                                herbert.look_at_svg(at.clamp(4.0, 196.0), 156.0, 700.0);
+                            }
+                        });
                     }
-                    let sitting = put(&nature, &art::placed(seat, art::GROUND + 1.0, &art::telling("squirrel", 0.0, &art::squirrel(true, Some(kind)))));
-                    herbert.later(between(150_000.0, 260_000.0), move |herbert| {
+                }
+                herbert.later(there * 1000.0 + 500.0, move |herbert| {
+                    let Some(nature) = with(herbert) else { return };
+                    for gone in [&lying, &coming].into_iter().flatten() {
+                        gone.remove();
+                    }
+                    let going = put(&nature, &art::runner(&art::telling("squirrel", 0.0, &art::squirrel(false, Some(kind))), x + 9.0, seat, back));
+                    herbert.later(back * 1000.0, move |herbert| {
                         let Some(nature) = with(herbert) else { return };
-                        if let Some(sitting) = &sitting {
-                            sitting.remove();
+                        if let Some(going) = &going {
+                            going.remove();
                         }
-                        release(herbert, &nature.front_moving, &art::runner(&art::telling("squirrel", 0.0, &art::squirrel(false, None)), seat, far + 20.0, 1.2), 1.2, false);
-                        nature.squirrel_busy.set(false);
+                        let sitting = put(&nature, &art::placed(seat, art::GROUND + 1.0, &art::telling("squirrel", 0.0, &art::squirrel(true, Some(kind)))));
+                        herbert.later(between(150_000.0, 260_000.0), move |herbert| {
+                            let Some(nature) = with(herbert) else { return };
+                            if let Some(sitting) = &sitting {
+                                sitting.remove();
+                            }
+                            // (to the trunk with it, and up into its hole)
+                            let (to_the_trunk, up) = ((far - seat) / pace, 1.1);
+                            let running = put(&nature, &art::runner(&art::telling("squirrel", 0.0, &art::squirrel(false, Some(kind))), seat, far, to_the_trunk));
+                            herbert.later(to_the_trunk * 1000.0, move |herbert| {
+                                let Some(nature) = with(herbert) else { return };
+                                if let Some(running) = &running {
+                                    running.remove();
+                                }
+                                release(herbert, &nature.front_moving, &art::climber(&art::telling("squirrel", 0.0, &art::squirrel(false, Some(kind))), ground, art::SQUIRREL_HOLE.1, up), up, false);
+                                nature.squirrel_busy.set(false);
+                            });
+                        });
                     });
                 });
             });

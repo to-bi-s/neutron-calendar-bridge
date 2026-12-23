@@ -610,7 +610,8 @@ fn filling(shape: &Shape, picture: &Picture, card: (f32, f32, f32, f32), glass_f
     let thick = 2.0 * deep.iter().copied().fold(0.0, f32::max) / FINE;
     let area = core.len() as f32 / FINE / FINE;
     let limit = if shape.names.layer == "herbert" { 2.0 } else { glass_from.max(2.0) };
-    let glass = thick >= limit && area >= limit * limit && !in_eye && level > 0.5;
+    // (the hedgehog's pile is dry leaves, laid flat: painted, not glass)
+    let glass = thick >= limit && area >= limit * limit && !in_eye && level > 0.5 && !shape.names.within("hn-leafpile");
     let shine = shape.names.is("hn-bee-body");
     let whole = if shine { None } else { one_shape(&mask, width, height) };
     let pieces: Vec<Piece> = match whole {

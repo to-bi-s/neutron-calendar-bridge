@@ -109,8 +109,12 @@ g:nth-of-type(3n) > .hn-plant { animation-duration: 4.6s; animation-delay: -1.2s
     100% { transform: translate(calc(var(--x, 0px) + var(--drift, 10px)), var(--land, 164px)); opacity: 0; }
 }
 /* (his walnut tree: the crown that reaches in from the right, young, green or golden; and a tuber) */
-.hn-wood.hn-walnut-limb { stroke: #7a5236; stroke-width: 5.6; }
 .hn-wood.hn-walnut-bough { stroke: #7a5236; stroke-width: 3; }
+/* (its bare crown: boughs, branches, twigs, fine twigs) */
+.hn-wood.hn-walnut-limb { stroke: #7a5236; stroke-width: 4.8; }
+.hn-wood.hn-walnut-branch { stroke: #7a5236; stroke-width: 1.9; }
+.hn-walnut-tree .hn-wood.hn-twig { stroke: #7a5236; }
+.hn-wood.hn-walnut-fine { stroke: #7a5236; stroke-width: 0.8; }
 .hn-walnut-crown { fill: #4a9450; }
 .hn-walnut-light { fill: #6dbb62; opacity: 0.7; }
 .hn-walnut-young .hn-walnut-crown { fill: #86b85a; opacity: 0.85; }
@@ -121,7 +125,24 @@ g:nth-of-type(3n) > .hn-plant { animation-duration: 4.6s; animation-delay: -1.2s
 .hn-walnut-husk { fill: #8fbf4a; stroke: #5e8a2a; stroke-width: 0.4; }
 .hn-walnut-husk.hn-ripe { fill: #a8a35a; stroke: #6e6a2a; }
 .hn-walnut-split { fill: none; stroke: #5e3d1f; stroke-width: 0.6; stroke-linecap: round; }
-.hn-walnut-tree { transform-origin: 308px 130px; animation: hn-bough 10s ease-in-out infinite alternate; }
+.hn-walnut-tree { transform-origin: 271px 112px; animation: hn-bough 10s ease-in-out infinite alternate; }
+/* its trunk, which only a side panel pulled all the way out shows, with the squirrel's hole and the hedgehog's;
+   the hedgehog's winter pile before it */
+.hn-walnut-trunk { fill: #7a5236; stroke: #5e3d26; stroke-width: 0.6; stroke-linejoin: round; }
+.hn-walnut-bark { fill: none; stroke: #5e3d26; stroke-width: 0.8; stroke-linecap: round; opacity: 0.7; }
+.hn-walnut-ridge { fill: none; stroke: #9a7050; stroke-width: 0.9; stroke-linecap: round; opacity: 0.55; }
+.hn-walnut-hole { fill: #2a1a10; }
+.hn-walnut-hole-rim { fill: #5e3d26; }
+.hn-pile-branch { fill: none; stroke: #6e4a30; stroke-width: 1.5; stroke-linecap: round; }
+.hn-pile-branch.hn-pile-twig { stroke-width: 1.1; }
+.hn-pile-leaf { stroke: #7a4a22; stroke-width: 0.35; }
+.hn-pile-leaf-0 { fill: #b8732e; }
+.hn-pile-leaf-1 { fill: #d6a93a; }
+.hn-pile-leaf-2 { fill: #9a5a2a; }
+.herbert.sky-dark :is(.hn-walnut-home, .hn-leafpile) { filter: brightness(0.72) saturate(0.8); }
+/* (what climbs the trunk: the squirrel, to its hole and from it) */
+.hn-climb { animation: hn-climb var(--dur, 1s) linear forwards; }
+@keyframes hn-climb { from { transform: translate(var(--x, 265px), var(--from, 131px)); } to { transform: translate(var(--x, 265px), var(--to, 163px)); } }
 .herbert.sky-dark .hn-walnut-tree { filter: brightness(0.72) saturate(0.8); }
 .hn-tuber { fill: #dcb48e; stroke: #a8784e; stroke-width: 0.35; }
 .hn-tuber-eye { fill: none; stroke: #a8784e; stroke-width: 0.7; stroke-linecap: round; }

@@ -711,6 +711,11 @@ pub struct WalnutTree {
     pub nuts: usize,
     /// The husks are splitting: the nuts are ripe.
     pub ripe: bool,
+    /// At its foot lies the pile of leaves and branches the hedgehog sleeps the winter in: he heaps it up when
+    /// the leaves are down, and clears it away when the hedgehog wakes, on the first of April.
+    pub pile: bool,
+    /// Nettles stand before the hedgehog's hole at its foot (their season, as in his beds).
+    pub nettles: bool,
 }
 
 pub fn walnut_tree(date: Date) -> WalnutTree {
@@ -731,7 +736,7 @@ pub fn walnut_tree(date: Date) -> WalnutTree {
     } else {
         0
     };
-    WalnutTree { leafing, nuts, ripe }
+    WalnutTree { leafing, nuts, ripe, pile: date.within((10, 25), (3, 31)), nettles: date.within((6, 1), (10, 10)) }
 }
 
 /// How his plum tree stands in leaf.
@@ -1612,6 +1617,12 @@ mod tests {
         assert_eq!((walnut(1, 15).leafing, walnut(4, 25).leafing, walnut(7, 15).leafing, walnut(10, 20).leafing, walnut(11, 20).leafing), (Leafing::Bare, Leafing::Catkins, Leafing::Green, Leafing::Autumn, Leafing::Bare));
         assert_eq!((walnut(6, 1).nuts, walnut(7, 15).nuts, walnut(9, 19).nuts, walnut(10, 26).nuts), (0, 8, 8, 0));
         assert!(!walnut(8, 1).ripe && walnut(9, 25).ripe && walnut(10, 5).nuts < 8 && walnut(10, 5).nuts > 0);
+        // (at its foot the hedgehog's winter pile, from when the leaves are down to the day it wakes; nettles
+        // before its hole in their season; and the hedgehog is out only while there is no pile, but for the first
+        // days of the pile, in which it moves in)
+        assert!(walnut(10, 25).pile && walnut(1, 15).pile && walnut(3, 31).pile && !walnut(4, 1).pile && !walnut(10, 24).pile);
+        assert!(walnut(6, 1).nettles && walnut(10, 10).nettles && !walnut(5, 31).nettles && !walnut(10, 11).nettles);
+        assert!(air(d(2027, 4, 1), 20).hedgehogs > 0.0 && air(d(2027, 3, 31), 20).hedgehogs == 0.0);
         assert!(stock(d(2027, 10, 21)).contains(&(Stored::Pumpkin, 14)) && stock(d(2028, 2, 26)) == [(Stored::Pumpkin, 0)] && lies(d(2028, 2, 27)) == 0);
         for day in 0..105 {
             let (today, tomorrow) = (lies(d(2027, 11, 16).plus(day)), lies(d(2027, 11, 16).plus(day + 1)));

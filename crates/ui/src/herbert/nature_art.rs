@@ -385,7 +385,15 @@ pub fn runner(inner: &str, from: f64, to: f64, seconds: f64) -> String {
 
 /// Where the squirrel sits and chews: beyond his frame, where only a side panel pulled wide shows it, under his
 /// walnut tree.
-pub const SQUIRREL_SEAT: f64 = 262.0;
+pub const SQUIRREL_SEAT: f64 = 240.0;
+
+/// Something that climbs the walnut tree's trunk, from one height to another, its head first: the squirrel on its
+/// way down from its hole, and back up with what it fetched.
+pub fn climber(inner: &str, from: f64, to: f64, seconds: f64) -> String {
+    // (drawn running to the left with its feet down: turned so that its head leads and its feet hold the trunk)
+    let turned = if to < from { "rotate(90) scale(1 -1)" } else { "rotate(-90)" };
+    format!(r#"<g class="hn-climb" style="--x:{TRUNK_SIDE:.0}px;--from:{from:.0}px;--to:{to:.0}px;--dur:{seconds:.2}s"><g transform="{turned}">{inner}</g></g>"#)
+}
 
 fn forget_me_not() -> String {
     // a low cushion: many small flowers of five sky-blue petals round a yellow eye, a few buds still pink
@@ -774,19 +782,125 @@ fn tuber() -> String {
     r#"<path class="hn-tuber" d="M-3.6 -1.4 C-4.4 -3.4 -2 -4.6 -0.4 -3.6 C0.6 -5 3 -4.6 3.2 -3 C4.8 -2.6 4.6 -0.4 3 -0.2 C2 0.6 -0.4 0.4 -1.2 -0.2 C-2.4 0.6 -3.6 0 -3.6 -1.4 Z"/><path class="hn-tuber-eye" d="M-1.6 -2.2 h0.01 M1.4 -2.8 h0.01 M2.6 -1.4 h0.01"/>"#.to_string()
 }
 
-/// His walnut tree, in his frame's units: a giant that stands beyond the right edge of his card, with what reaches in
-/// of its crown: a limb with boughs, and on them, as the season has it, nothing, young leaves with long catkins, a
-/// green crown with so many nuts in their husks, or a golden one.
-pub fn walnut_tree(tree: &WalnutTree) -> String {
-    let wood = r#"<path class="hn-wood hn-walnut-limb" d="M308 130 C294 120 284 108 274 92"/><path class="hn-wood hn-walnut-bough" d="M286 110 C278 102 264 98 252 98 M276 96 C272 82 270 70 262 56 M282 104 C292 92 296 78 294 62 M268 84 C260 78 250 76 240 70"/><path class="hn-wood hn-twig" d="M252 98 C246 98 242 102 238 106 M262 56 C258 50 256 44 256 38 M264 62 C270 54 274 48 274 40 M240 70 C236 66 232 66 228 62 M294 62 C292 54 294 48 292 42 M258 78 C252 82 246 82 242 86 M270 74 C262 70 258 64 250 62"/>"#;
-    if tree.leafing == Leafing::Bare {
-        return format!(r#"<g class="hn-walnut-tree">{wood}</g>"#);
+/// Where the hedgehog's hole is, at the foot of the walnut tree's trunk; and the squirrel's, further up it.
+pub const HEDGEHOG_HOLE: f64 = 262.0;
+pub const SQUIRREL_HOLE: (f64, f64) = (270.0, 131.0);
+/// Where the squirrel climbs: the trunk's left side.
+pub const TRUNK_SIDE: f64 = 265.0;
+
+/// The walnut tree's trunk, which only a side panel pulled all the way out shows (it stands at 257 to 286 of his
+/// frame's units, broad and old, on roots; the card ends at 277 then in the simple window, a little further out in
+/// the one of glass): the trunk with its bark, the squirrel's hole half way up (under
+/// the crown, which hides the trunk further up), and the hedgehog's at its foot. Before it, in winter, the pile of leaves and branches the hedgehog sleeps in, half of
+/// it in view; in summer the nettles that hide the hedgehog's door. (Tobi, 2026-12-25.)
+fn walnut_home(tree: &WalnutTree) -> (String, String) {
+    let trunk = concat!(
+        r#"<path class="hn-walnut-trunk" d="M241 167.4 C250 165.6 255 158 257 147 C259 135 258 124 257 114 C256 107 254 102 250 98 L262 92 L271 88 L281 90 L293 97 C289 103 286 109 286 118 C286 134 287 148 290 157 C292 163 297 166.4 305 167.4 Z"/>"#,
+        r#"<path class="hn-walnut-bark" d="M250 166 C254 162 257 156 259 149 M296 166 C292 162 289 156 288 148 M265 160 C266 152 266 144 265 139 M273 164 C273 155 274 148 274 143 M280 160 C280 152 280 146 279 141 M262 126 C262 119 262 112 263 105 M277 124 C278 116 278 108 278 101 M270 116 C270 110 271 104 271 97"/>"#,
+        r#"<path class="hn-walnut-ridge" d="M260.4 150 C261.6 139 261.4 127 260.6 116 M282.6 150 C282.4 139 282.4 129 282.6 119 M268 154 C268.6 148 268.6 144 268.2 141"/>"#,
+        r#"<ellipse class="hn-walnut-hole-rim" cx="279" cy="147.4" rx="1.9" ry="2.5"/>"#,
+    );
+    let squirrel = telling("squirrelHole", 4.0, &format!(r#"<g transform="translate({} {})"><ellipse class="hn-walnut-hole-rim" rx="5" ry="6"/><ellipse class="hn-walnut-hole" rx="3.7" ry="4.7"/></g>"#, SQUIRREL_HOLE.0, SQUIRREL_HOLE.1));
+    let hedgehog = telling("hedgehogHole", 0.0, &format!(r#"<path class="hn-walnut-hole-rim" d="M{} 166.6 C{} 153 {} 153 {} 166.6 Z"/><path class="hn-walnut-hole" d="M{} 166.6 C{} 155.4 {} 155.4 {} 166.6 Z"/>"#, HEDGEHOG_HOLE - 6.0, HEDGEHOG_HOLE - 6.0, HEDGEHOG_HOLE + 6.0, HEDGEHOG_HOLE + 6.0, HEDGEHOG_HOLE - 4.8, HEDGEHOG_HOLE - 4.8, HEDGEHOG_HOLE + 4.8, HEDGEHOG_HOLE + 4.8));
+    // The pile: branches laid across, and leaves heaped over them in rows, neat as he is.
+    let pile = if tree.pile {
+        let leaves = [(-11.0, -2.0, 0), (-5.0, -2.6, 1), (1.0, -2.2, 2), (7.0, -2.6, 0), (12.5, -2.0, 1), (-8.0, -6.6, 2), (-2.0, -7.2, 0), (4.0, -7.0, 1), (9.5, -6.2, 2), (-4.6, -11.0, 1), (1.4, -11.6, 2), (6.6, -10.6, 0), (1.0, -15.0, 0)]
+            .iter()
+            .fold(String::new(), |mut all, (x, y, tone)| {
+                let _ = write!(all, r#"<ellipse class="hn-pile-leaf hn-pile-leaf-{tone}" cx="{x}" cy="{y}" rx="4.6" ry="2.9"/>"#);
+                all
+            });
+        telling("leafPile", 0.0, &at(HEDGEHOG_HOLE + 9.0, GROUND + 4.0, &format!(r#"<g class="hn-leafpile"><path class="hn-pile-branch" d="M-21 -0.6 L20 -1.6 M-19 -4.6 L21 -3.8 M-15 -8.6 L16 -8 M-11 -12.4 L12 -11.8"/>{leaves}<path class="hn-pile-branch hn-pile-twig" d="M-9 -13.6 L8 -17.4 M-5 -18 L10 -13.2 M-13 -9.4 L-7 -12.6 M15 -8.6 L10 -12"/></g>"#)))
+    } else {
+        String::new()
+    };
+    let nettles = if tree.nettles {
+        telling("nettle", 0.0, &format!("{}{}", at(HEDGEHOG_HOLE - 7.0, GROUND + 3.0, &format!(r#"<g class="hn-plant" transform="scale(0.8)">{}</g>"#, nettle())), at(HEDGEHOG_HOLE + 5.0, GROUND + 3.0, &format!(r#"<g class="hn-plant" transform="scale(0.66)">{}</g>"#, nettle()))))
+    } else {
+        String::new()
+    };
+    // (the trunk with its holes, which stands behind the tree's boughs and leaves; and what stands before all of it)
+    (format!(r#"<g class="hn-walnut-home">{trunk}{squirrel}{hedgehog}</g>"#), format!("{pile}{nettles}"))
+}
+
+/// The walnut tree's wood above the trunk: seven limbs leave the trunk's head and fork four times, into boughs,
+/// branches, twigs and fine twigs. A crown as wide to the left as the one of leaves, taller, and running out far
+/// beyond his card's edge at the right. `levels`: how much of it is drawn (all five in winter and under the young
+/// leaves; under a full crown only limbs and boughs, of which one sees what reaches out under the leaves).
+/// (Tobi, 2026-12-25: a tree with four boughs "looks very sad in winter"; then: bigger, "and despite its age and
+/// its hole a little more majestic", the width to the left as it is, extended to the right beyond the tile.)
+/// The walnut tree's crown, as circles (x, y, radius): the leaves fill them, and the bare wood grows to their
+/// outline, so that the tree has one shape through the year. To the left it reaches as far into his card as it
+/// always did; up and to the right it is the giant it is, out beyond his card.
+const WALNUT_CROWN: [(f64, f64, f64); 10] = [(270.0, 42.0, 29.0), (246.0, 74.0, 19.0), (292.0, 74.0, 27.0), (262.0, 96.0, 20.0), (240.0, 98.0, 13.0), (290.0, 102.0, 20.0), (249.0, 47.0, 16.0), (297.0, 34.0, 24.0), (318.0, 60.0, 25.0), (314.0, 96.0, 21.0)];
+
+fn walnut_wood(levels: usize) -> String {
+    // (where a limb leaves the trunk's head, and its direction in degrees from straight up; it is half as long as
+    // the crown has room that way, and what grows from it fills the rest)
+    const LIMBS: [(f64, f64, f64); 7] = [(252.0, 100.0, -76.0), (257.0, 95.0, -50.0), (264.0, 91.0, -24.0), (271.0, 89.0, 2.0), (279.0, 91.0, 26.0), (287.0, 95.0, 50.0), (291.0, 100.0, 74.0)];
+    // (how thick the wood of each kind is, nature.css)
+    const THICK: [f64; 5] = [4.8, 3.0, 1.9, 1.3, 0.8];
+    // Whether the crown's outline has room for wood so thick at a place.
+    fn within(at: (f64, f64), thick: f64) -> bool {
+        WALNUT_CROWN.iter().any(|(x, y, radius)| (at.0 - x).hypot(at.1 - y) <= radius - thick / 2.0 - 0.4)
     }
-    let crown = [(268.0, 52.0, 24.0), (246.0, 74.0, 19.0), (288.0, 72.0, 24.0), (262.0, 96.0, 20.0), (240.0, 98.0, 13.0), (288.0, 100.0, 18.0), (250.0, 50.0, 14.0)].iter().fold(String::new(), |mut all, (x, y, radius)| {
+    const CLASSES: [&str; 5] = ["hn-walnut-limb", "hn-walnut-bough", "hn-walnut-branch", "hn-twig", "hn-walnut-fine"];
+    const LAST: usize = CLASSES.len() - 1;
+    fn grow(paths: &mut [String; 5], from: (f64, f64), angle: f64, length: f64, level: usize, which: usize) {
+        // It grows where the crown's outline leaves it room: the way it set out if it can, else turned a little, or
+        // shorter; and a piece that would be a stub is not grown at all.
+        let end = |angle: f64, length: f64| (from.0 + length * angle.to_radians().sin(), from.1 - length * angle.to_radians().cos());
+        let ways = [1.0, 0.8, 0.62].into_iter().flat_map(|share| [0.0, 14.0, -14.0, 28.0, -28.0, 42.0, -42.0].into_iter().map(move |turn| (angle + turn, length * share)));
+        let Some((angle, length)) = ways.into_iter().find(|(angle, length)| within(end(*angle, *length), THICK[level])) else { return };
+        let (sin, cos) = angle.to_radians().sin_cos();
+        let to = (from.0 + length * sin, from.1 - length * cos);
+        // (each piece bends a little, to one side and the next to the other)
+        let bend = length * 0.13 * if (which + level).is_multiple_of(2) { 1.0 } else { -1.0 };
+        let middle = ((from.0 + to.0) / 2.0 + cos * bend, (from.1 + to.1) / 2.0 + sin * bend);
+        let _ = write!(paths[level], "M{:.1} {:.1} Q{:.1} {:.1} {:.1} {:.1} ", from.0, from.1, middle.0, middle.1, to.0, to.1);
+        if level == LAST {
+            return;
+        }
+        // Two grow on from its end, and one leaves it half way.
+        let wide = [27.0, 34.0, 22.0][(which * 2 + level) % 3];
+        let narrow = [19.0, 14.0, 24.0][(which + level * 2) % 3];
+        let outward = if angle < 0.0 { -1.0 } else { 1.0 };
+        for (index, (turn, share)) in [(-outward * narrow, 0.64), (outward * wide, 0.58)].into_iter().enumerate() {
+            grow(paths, to, (angle + turn).clamp(-100.0, 104.0), length * share, level + 1, which * 2 + index + 1);
+        }
+        let half = ((from.0 + middle.0 * 2.0 + to.0) / 4.0, (from.1 + middle.1 * 2.0 + to.1) / 4.0);
+        let side = if which.is_multiple_of(2) { -1.0 } else { 1.0 };
+        grow(paths, half, (angle + side * 42.0).clamp(-100.0, 104.0), length * 0.5, (level + 2).min(LAST), which * 3 + 1);
+    }
+    let mut all = String::new();
+    for (which, (x, y, angle)) in LIMBS.into_iter().enumerate() {
+        // (limb by limb, so that no piece of the drawing gets too long to be made of glass)
+        let mut paths = [String::new(), String::new(), String::new(), String::new(), String::new()];
+        let (sin, cos) = angle.to_radians().sin_cos();
+        let room = (1..160).map(f64::from).take_while(|far| within((x + far * sin, y - far * cos), THICK[0])).last().unwrap_or(0.0);
+        // (the two lowest, which have the least room, are boughs)
+        grow(&mut paths, (x, y), angle, room * 0.46, usize::from(which == 0 || which == LIMBS.len() - 1), which);
+        for (path, class) in paths.iter().zip(CLASSES).take(levels) {
+            let _ = write!(all, r#"<path class="hn-wood {class}" d="{}"/>"#, path.trim_end());
+        }
+    }
+    all
+}
+
+/// His walnut tree, in his frame's units: a giant at the right edge of his card. Of its crown, what reaches in:
+/// a limb with boughs, and on them, as the season has it, nothing, young leaves with long catkins, a green crown
+/// with so many nuts in their husks, or a golden one. Its trunk and who lives in it: `walnut_home`.
+pub fn walnut_tree(tree: &WalnutTree) -> String {
+    let (trunk, before) = walnut_home(tree);
+    if tree.leafing == Leafing::Bare {
+        return format!(r#"{trunk}<g class="hn-walnut-tree">{}</g>{before}"#, walnut_wood(5));
+    }
+    let wood = walnut_wood(if tree.leafing == Leafing::Catkins { 5 } else { 2 });
+    let crown = WALNUT_CROWN.iter().fold(String::new(), |mut all, (x, y, radius)| {
         let _ = write!(all, r#"<circle class="hn-walnut-crown" cx="{x}" cy="{y}" r="{radius}"/>"#);
         all
     });
-    let light = [(262.0, 46.0, 10.0), (243.0, 70.0, 8.0), (282.0, 66.0, 9.0), (258.0, 92.0, 8.0), (248.0, 48.0, 5.0)].iter().fold(String::new(), |mut all, (x, y, radius)| {
+    let light = [(263.0, 35.0, 11.0), (243.0, 70.0, 8.0), (285.0, 66.0, 10.0), (258.0, 92.0, 8.0), (247.0, 44.0, 6.0), (291.0, 27.0, 9.0)].iter().fold(String::new(), |mut all, (x, y, radius)| {
         let _ = write!(all, r#"<circle class="hn-walnut-light" cx="{x}" cy="{y}" r="{radius}"/>"#);
         all
     });
@@ -807,7 +921,7 @@ pub fn walnut_tree(tree: &WalnutTree) -> String {
         Leafing::Autumn => " hn-walnut-autumn",
         _ => "",
     };
-    format!(r#"<g class="hn-walnut-tree{class}">{wood}{crown}{light}{catkins}{nuts}</g>"#)
+    format!(r#"{trunk}<g class="hn-walnut-tree{class}">{wood}{crown}{light}{catkins}{nuts}</g>{before}"#)
 }
 
 /// One of the big, lobed leaves of the zucchini and the pumpkin, growing from (x, y).
@@ -2237,7 +2351,7 @@ pub(super) mod tests {
         for kind in [Butterfly::Brimstone, Butterfly::Tortoiseshell, Butterfly::Peacock, Butterfly::OrangeTip, Butterfly::White, Butterfly::Blue, Butterfly::Swallowtail, Butterfly::PaintedLady, Butterfly::Admiral] {
             sound(&butterfly(kind));
         }
-        for piece in [bee(false), bee(true), firefly(), cranes(), bat(), flake(0), flake(1), flake(2), leaf(0), leaf(1), leaf(2), snow_behind(), snow_in_front(), snowman(), leaves_on_the_ground(), egg(0), egg(1), egg(2), bunny_ears().to_string(), held_things().to_string(), ladybird(), acorn(), seed(), squirrel(true, Some(Windfall::Acorn)), squirrel(false, Some(Windfall::Apple)), squirrel(false, None), runner(&squirrel(false, None), 260.0, 40.0, 3.0), vine(2), vase(&[Plant::Tulip, Plant::Narcissus]), vase(&[]), harvest_crate(&[Plant::Tomato, Plant::Carrot]), harvest_crate(&[]), vine_escape(1), vine_escape(0), nasturtium_escape(), hedgehog(Hedgehog::Trotting), hedgehog(Hedgehog::Rolled), hedgehog(Hedgehog::WithNut), walnut_tree(&WalnutTree { leafing: Leafing::Bare, nuts: 0, ripe: false }), walnut_tree(&WalnutTree { leafing: Leafing::Catkins, nuts: 0, ripe: false }), walnut_tree(&WalnutTree { leafing: Leafing::Green, nuts: 8, ripe: false }), walnut_tree(&WalnutTree { leafing: Leafing::Autumn, nuts: 3, ripe: true }), watering_can().to_string(), pile(&almanac::stock(almanac::Date::new(2027, 11, 20)), &PLACES), pile(&almanac::stock(almanac::Date::new(2027, 9, 25)), &PLACES), shooting_star(100.0, -30.0, 30.0), windfall(Windfall::Apple), windfall(Windfall::Plum), windfall(Windfall::Hazelnut), windfall(Windfall::Walnut), windfall(Windfall::Chestnut), branch(Plant::Apples, false, 8), swallow(), stork(), drop(40.0, 1.0), calavera(), serape().to_string(), visiting_bees()] {
+        for piece in [bee(false), bee(true), firefly(), cranes(), bat(), flake(0), flake(1), flake(2), leaf(0), leaf(1), leaf(2), snow_behind(), snow_in_front(), snowman(), leaves_on_the_ground(), egg(0), egg(1), egg(2), bunny_ears().to_string(), held_things().to_string(), ladybird(), acorn(), seed(), squirrel(true, Some(Windfall::Acorn)), squirrel(false, Some(Windfall::Apple)), squirrel(false, None), runner(&squirrel(false, None), 260.0, 40.0, 3.0), vine(2), vase(&[Plant::Tulip, Plant::Narcissus]), vase(&[]), harvest_crate(&[Plant::Tomato, Plant::Carrot]), harvest_crate(&[]), vine_escape(1), vine_escape(0), nasturtium_escape(), hedgehog(Hedgehog::Trotting), hedgehog(Hedgehog::Rolled), hedgehog(Hedgehog::WithNut), walnut_tree(&WalnutTree { leafing: Leafing::Bare, nuts: 0, ripe: false, pile: false, nettles: false }), walnut_tree(&WalnutTree { leafing: Leafing::Catkins, nuts: 0, ripe: false, pile: false, nettles: false }), walnut_tree(&WalnutTree { leafing: Leafing::Green, nuts: 8, ripe: false, pile: false, nettles: false }), walnut_tree(&WalnutTree { leafing: Leafing::Autumn, nuts: 3, ripe: true, pile: false, nettles: false }), watering_can().to_string(), pile(&almanac::stock(almanac::Date::new(2027, 11, 20)), &PLACES), pile(&almanac::stock(almanac::Date::new(2027, 9, 25)), &PLACES), shooting_star(100.0, -30.0, 30.0), windfall(Windfall::Apple), windfall(Windfall::Plum), windfall(Windfall::Hazelnut), windfall(Windfall::Walnut), windfall(Windfall::Chestnut), branch(Plant::Apples, false, 8), swallow(), stork(), drop(40.0, 1.0), calavera(), serape().to_string(), visiting_bees()] {
             sound(&piece);
         }
         for one in ALL_SYMBOLS {

@@ -1123,6 +1123,21 @@ pub static TEXTS: &[(&str, Entry)] = &[
             "Walnut trees stand for a hundred years and more. I’m only passing through.",
             "Green catkins in spring, walnuts in autumn. A generous tree.",
         ])),
+        ("leafPile", Many(&[
+            "That pile is the hedgehog’s winter bed. Leaves and branches, stacked with care.",
+            "A tidy pile of leaves keeps a hedgehog warm until spring. I leave it alone.",
+            "Shh. Somebody is asleep in there until April.",
+        ])),
+        ("hedgehogHole", Many(&[
+            "The hedgehog lives down there, at the foot of the walnut tree.",
+            "A front door at ground level. The hedgehog likes it that way.",
+            "In summer the nettles hide its door. Nobody knocks.",
+        ])),
+        ("squirrelHole", Many(&[
+            "That hole is the squirrel’s. Every nut it finds ends up in there.",
+            "The squirrel’s pantry. I’m not allowed to look inside.",
+            "High up, dry, and full of nuts. A good address.",
+        ])),
         ("jerusalemArtichoke", Many(&[
             "Jerusalem artichoke: a sunflower’s cousin with its treasure underground.",
             "Not from Jerusalem, and not an artichoke. It tastes good anyway.",
@@ -1580,7 +1595,7 @@ mod tests {
         things.extend(sky::CONSTELLATIONS.iter().map(|one| one.name));
         things.extend(sky::PLANETS.iter().map(|planet| planet.name()));
         things.extend(almanac::TIMES.iter().map(|time| art::plant_thing(time.0)));
-        things.extend(["porcini", "parasol", "champignon", "petal", "walnutTree", "hedgehog"]);
+        things.extend(["porcini", "parasol", "champignon", "petal", "walnutTree", "hedgehog", "leafPile", "hedgehogHole", "squirrelHole"]);
         things.extend(almanac::WINDFALL.iter().map(|falling| art::windfall_thing(falling.0)));
         things.extend(art::tests::ALL_SYMBOLS.iter().map(|symbol| art::symbol_thing(*symbol)));
         things.extend([Butterfly::Brimstone, Butterfly::Tortoiseshell, Butterfly::Peacock, Butterfly::OrangeTip, Butterfly::White, Butterfly::Blue, Butterfly::Swallowtail, Butterfly::PaintedLady, Butterfly::Admiral].map(art::butterfly_thing));

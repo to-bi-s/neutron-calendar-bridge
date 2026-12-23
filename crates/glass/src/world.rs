@@ -23,9 +23,10 @@ const BREATH: f64 = 4.0;
 const BETWEEN_REMARKS: f64 = 20.0 * 60.0;
 /// At most so many bees and butterflies at once.
 const ALOFT: usize = 3;
-/// How fast the hedgehog trots, in his frame's units a second; and where it is off his card on either side.
+/// How fast the hedgehog trots, in his frame's units a second; and the two ends of its way: off his card at the
+/// left, and its hole at the foot of the walnut tree at the right.
 const HEDGEHOG_PACE: f64 = 20.0;
-const OFF_THE_CARD: (f64, f64) = (-104.0, 304.0);
+const OFF_THE_CARD: (f64, f64) = (-104.0, art::HEDGEHOG_HOLE);
 
 /// Something on his card that is not part of the hour's standing garden.
 pub struct Visitor {
@@ -45,14 +46,18 @@ pub struct Visitor {
 enum Step {
     /// What fell has landed: it lies there now.
     Landed { kind: Windfall, x: f64 },
-    /// It has lain there a while: he eats it, or the squirrel comes for it.
+    /// It has lain there a while: he eats it, or the squirrel comes down its tree for it.
     Fetch { kind: Windfall, x: f64, lying: u64 },
+    /// The squirrel is down the trunk: it runs over.
+    Comes { kind: Windfall, x: f64, lying: u64, climbing: u64 },
     /// The squirrel is there: it takes it and runs to its seat.
     Taken { kind: Windfall, x: f64, lying: u64, coming: u64 },
     /// It is at its seat, and sits down to chew.
     Seated { kind: Windfall, going: u64 },
-    /// It has finished and runs off.
-    Leaves { sitting: u64 },
+    /// It has sat long enough: to the trunk with it.
+    Leaves { kind: Windfall, sitting: u64 },
+    /// And up the trunk, into its hole.
+    Up { kind: Windfall, running: u64 },
     /// A hedgehog that nobody caught has left the card.
     HogLeft { key: u64 },
     /// Somebody caught it: he puts a nut down for it.
@@ -485,6 +490,10 @@ impl World {
     /// A hedgehog trots across his card, from one side to the other, and is gone, unless somebody catches it.
     fn trot_hedgehog(&mut self, now: f64) {
         let way = if self.random() < 0.5 { OFF_THE_CARD } else { (OFF_THE_CARD.1, OFF_THE_CARD.0) };
+        self.trot_along(way, now);
+    }
+
+    fn trot_along(&mut self, way: (f64, f64), now: f64) {
         let seconds = (way.1 - way.0).abs() / HEDGEHOG_PACE;
         let key = self.put(&art::runner(&art::telling("hedgehog", 7.0, &art::hedgehog(Hedgehog::Trotting)), way.0, way.1, seconds), false, now, None, false);
         self.hedgehog = Some(Hog { key, way, since: now, seconds, caught: false });
@@ -492,8 +501,9 @@ impl World {
     }
 
     /// Somebody caught the hedgehog (a click on it while it trots): it rolls up where it is. He offers it a nut,
-    /// which he puts down at his side; it uncurls, fetches the nut, stands a moment with it, and runs off to the
-    /// right, to the walnut tree. Says whether there was one to catch. (nature.rs: `catch_hedgehog`)
+    /// which he puts down at his side; it uncurls, fetches the nut, stands a moment with it, and runs home with
+    /// it, to its hole at the foot of the walnut tree. Says whether there was one to catch. (nature.rs:
+    /// `catch_hedgehog`)
     pub fn catch_hedgehog(&mut self, now: f64, mind: &mut Mind) -> bool {
         let Some(hog) = self.hedgehog.as_mut().filter(|hog| !hog.caught) else { return false };
         hog.caught = true;
@@ -528,10 +538,27 @@ impl World {
         self.later(now, falling, Step::Landed { kind, x });
     }
 
+    /// For a picture of one of the two errands, without waiting for chance (`--rehearse`): a walnut lies at the
+    /// right and the squirrel sets out for it at once, or the hedgehog leaves its hole. Nothing else comes meanwhile.
+    pub fn rehearse(&mut self, what: &str, now: f64) {
+        self.next_breath = f64::MAX;
+        match what {
+            "squirrel" => {
+                self.squirrel_busy = true;
+                let (kind, x) = (Windfall::Walnut, 180.0);
+                let lying = self.put(&art::placed(x, art::GROUND + 2.0, &art::telling(art::windfall_thing(kind), 4.0, &art::windfall(kind))), false, now, None, false);
+                self.later(now, 0.0, Step::Fetch { kind, x, lying });
+            }
+            "hedgehog" => self.trot_along((OFF_THE_CARD.1, OFF_THE_CARD.0), now),
+            _ => {}
+        }
+    }
+
     fn step(&mut self, step: Step, now: f64, mind: &mut Mind) {
         let ground = art::GROUND + 1.0;
         let hedgehog = |how: Hedgehog| art::telling("hedgehog", 7.0, &art::hedgehog(how));
-        let (pace, seat, far) = (48.0, art::SQUIRREL_SEAT, 270.0);
+        let (pace, seat, far) = (48.0, art::SQUIRREL_SEAT, art::TRUNK_SIDE);
+        let squirrel = |taken: Option<Windfall>| art::telling("squirrel", 0.0, &art::squirrel(false, taken));
         match step {
             Step::Landed { kind, x } => {
                 let lying = self.put(&art::placed(x, art::GROUND + 2.0, &art::telling(art::windfall_thing(kind), 4.0, &art::windfall(kind))), false, now, None, false);
@@ -547,8 +574,14 @@ impl World {
                     mind.react_for("snack", None, None);
                     return;
                 }
+                // (down the trunk from its hole first, a second's climb; then it runs)
+                let climbing = self.put(&art::climber(&squirrel(None), art::SQUIRREL_HOLE.1, ground, 1.0), false, now, None, false);
+                self.later(now, 1.0, Step::Comes { kind, x, lying, climbing });
+            }
+            Step::Comes { kind, x, lying, climbing } => {
+                self.take(climbing);
                 let (there, back) = ((far - x - 9.0) / pace, (seat - x - 9.0) / pace);
-                let coming = self.put(&art::runner(&art::telling("squirrel", 0.0, &art::squirrel(false, None)), far, x + 9.0, there), false, now, None, false);
+                let coming = self.put(&art::runner(&squirrel(None), far, x + 9.0, there), false, now, None, false);
                 if mind.at_rest() && mind.may_speak() {
                     mind.react_for("squirrel", None, Some((there + back).max(4.0)));
                     // (his eyes go with it: to where it fetches, and back to its seat)
@@ -570,11 +603,17 @@ impl World {
                 self.take(going);
                 let sitting = self.put(&art::placed(seat, ground, &art::telling("squirrel", 0.0, &art::squirrel(true, Some(kind)))), false, now, None, false);
                 let chews = self.between(150.0, 260.0);
-                self.later(now, chews, Step::Leaves { sitting });
+                self.later(now, chews, Step::Leaves { kind, sitting });
             }
-            Step::Leaves { sitting } => {
+            Step::Leaves { kind, sitting } => {
                 self.take(sitting);
-                self.put(&art::runner(&art::telling("squirrel", 0.0, &art::squirrel(false, None)), seat, far + 20.0, 1.2), false, now, Some(1.2), false);
+                let to_the_trunk = (far - seat) / pace;
+                let running = self.put(&art::runner(&squirrel(Some(kind)), seat, far, to_the_trunk), false, now, None, false);
+                self.later(now, to_the_trunk, Step::Up { kind, running });
+            }
+            Step::Up { kind, running } => {
+                self.take(running);
+                self.put(&art::climber(&squirrel(Some(kind)), ground, art::SQUIRREL_HOLE.1, 1.1), false, now, Some(1.1), false);
                 self.squirrel_busy = false;
             }
             Step::HogLeft { key } => {

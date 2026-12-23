@@ -168,6 +168,18 @@ fn picture(words: &[String]) -> Result<(), String> {
         host.step(&mut app, 0.05, &[]);
         println!("{} things have come and are on his card", app.world.visitors.len());
     }
+    // (one of the two errands, so many seconds in: `--rehearse squirrel 0.6`, `--rehearse hedgehog 2`)
+    if let Some(at) = words.iter().position(|word| word == "--rehearse") {
+        let (what, seconds) = (words.get(at + 1).map_or("", String::as_str), words.get(at + 2).and_then(|seconds| seconds.parse::<f64>().ok()).unwrap_or(1.0));
+        let frozen = app.herbert.frozen.take();
+        host.step(&mut app, 0.05, &[]);
+        app.world.rehearse(what, host.ctx.time);
+        for _ in 0..(seconds * 20.0) as usize {
+            host.step(&mut app, 0.05, &[]);
+        }
+        app.herbert.frozen = frozen;
+        host.step(&mut app, 0.01, &[]);
+    }
     // (the pointer at a place in the window, for his eyes to follow: `--pointer 900,700`)
     if let Some((x, y)) = after("--pointer").and_then(|at| at.split_once(',')).and_then(|(x, y)| Some((x.parse::<f32>().ok()?, y.parse::<f32>().ok()?))) {
         host.step(&mut app, 0.02, &[rust_glass::input::Event::PointerMoved(vec2(x, y))]);
