@@ -52,7 +52,8 @@ impl Page {
 /// A page in the side panel's list: one the glass window has (`page`), or one that opens in the simple window.
 struct NavRow {
     icon: Icon,
-    /// The account's number, for the Calendars rows: their icon is the app's own mark with that number in it.
+    /// For the Calendars rows, whose icon is a calendar's page: the account's number on it, or none (0) where
+    /// there is one account only, or none yet.
     number: Option<usize>,
     label: String,
     /// A second, smaller line: the account's address under "Calendars".
@@ -450,10 +451,11 @@ impl Window {
         let mut rows = vec![row(Icon::Home, self.t("Overview"), None, Some(Page::Overview), "overview", None)];
         for account in &accounts {
             let address = account["username"].as_str().filter(|name| !name.is_empty() && accounts.len() > 1).map(str::to_string);
-            rows.push(NavRow { number: Some(rows.len()), ..row(Icon::Calendar, self.t("Calendars"), address, Some(Page::Calendars), "calendars", account["accountId"].as_str().map(str::to_string)) });
+            // (one account needs no number: Tobi, 2026-12-23)
+            rows.push(NavRow { number: Some(if accounts.len() > 1 { rows.len() } else { 0 }), ..row(Icon::Calendar, self.t("Calendars"), address, Some(Page::Calendars), "calendars", account["accountId"].as_str().map(str::to_string)) });
         }
         if accounts.is_empty() {
-            rows.push(row(Icon::Calendar, self.t("Calendars"), None, Some(Page::Calendars), "calendars", None));
+            rows.push(NavRow { number: Some(0), ..row(Icon::Calendar, self.t("Calendars"), None, Some(Page::Calendars), "calendars", None) });
         }
         rows.push(row(Icon::Layers, self.t("Setup"), None, Some(Page::Setup), "setup", None));
         rows.push(row(Icon::Gear, self.t("Settings"), None, Some(Page::Settings), "settings", None));
@@ -832,14 +834,18 @@ fn fitted(ui: &mut Ui, text: &str, style: &TextStyle, width: f32) -> std::rc::Rc
 /// The icon of an account's calendars: a calendar's page in outline, with its two rings, and on its lower right
 /// corner a small rounded square with the account's number. (Tobi, 2026-12-23, of four designs: "Design 2, but use
 /// a rounded square to show the number instead of a circle". Before it was the app's menu-bar mark with the
-/// number in it, which he did not like: what he had meant was only "an icon that displays a number".) Drawn in
-/// a box of twenty-four units, as the other icons are.
+/// number in it, which he did not like: what he had meant was only "an icon that displays a number".) Without a
+/// number (0: there is one account only) it is the page alone, in the middle. Drawn in a box of twenty-four
+/// units, as the other icons are.
 ///
 /// `lit`: how much lighter than the panel the row is that the icon stands on (the chosen row, a row under the
 /// pointer): the square is set off from the page by a rim of the row's own colour.
 fn account_icon(ui: &mut Ui, middle: Vec2, size: f32, number: usize, ink: Color, lit: f32) {
     let unit = size / 24.0;
-    let at = |x: f32, y: f32| vec2(middle.x + (x - 12.0) * unit, middle.y + (y - 12.0) * unit);
+    // (the page alone stands in the middle of the box; with the square on its corner it makes room for it)
+    // (and a little larger, as large as the icons of the other pages)
+    let (shift, grown) = if number == 0 { ((2.0, 1.5), 1.2) } else { ((0.0, 0.0), 1.0) };
+    let at = |x: f32, y: f32| vec2(middle.x + (x + shift.0 - 12.0) * unit * grown, middle.y + (y + shift.1 - 12.0) * unit * grown);
     let digits = ui.layout_text(&number.to_string(), &TextStyle::new(if number < 10 { 8.8 } else { 6.8 } * size / 21.0).weight(Weight::Bold));
     // (pieces lie over each other, and the number is cut out of its square: the ink is mixed with the panel's
     // purple into one solid colour first, and what is cut out is the row's own colour)
@@ -849,10 +855,13 @@ fn account_icon(ui: &mut Ui, middle: Vec2, size: f32, number: usize, ink: Color,
     let width = 1.7 * unit;
     let mut painter = ui.painter();
     // The page, the line under its head, and the two rings.
-    painter.stroke(Rect { min: at(2.4, 4.4), max: at(17.6, 18.6) }, 3.0 * unit, width, ink);
+    painter.stroke(Rect { min: at(2.4, 4.4), max: at(17.6, 18.6) }, 3.0 * unit * grown, width, ink);
     painter.line(at(2.8, 8.6), at(17.2, 8.6), width, ink);
     painter.line(at(6.6, 2.4), at(6.6, 6.0), width, ink);
     painter.line(at(13.4, 2.4), at(13.4, 6.0), width, ink);
+    if number == 0 {
+        return;
+    }
     // The number's square on the corner, with a rim of the row's colour round it.
     let square = Rect::from_center_size(at(17.5, 17.7), vec2(10.8 * unit, 10.8 * unit));
     painter.fill(square.expand(1.5 * unit), 4.2 * unit, ground);
