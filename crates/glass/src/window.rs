@@ -472,7 +472,7 @@ impl Window {
             }
             let ink = if here { Color::WHITE } else { white.alpha(if touched.hovered { 0.9 } else { 0.65 }) };
             match one.number {
-                Some(number) => account_icon(ui, vec2(place.min.x + 25.0, place.center().y), 21.0, number, ink),
+                Some(number) => account_icon(ui, vec2(place.min.x + 25.0, place.center().y), 21.0, number, ink, if here { 0.15 } else if touched.hovered { 0.08 } else { 0.0 }),
                 None => ui.painter().icon(vec2(place.min.x + 25.0, place.center().y), 21.0, one.icon, ink),
             }
             let (from, room) = (place.min.x + 48.0, place.width() - 48.0 - 12.0);
@@ -829,27 +829,35 @@ fn fitted(ui: &mut Ui, text: &str, style: &TextStyle, width: f32) -> std::rc::Rc
     ui.layout_text(&shown, style)
 }
 
-/// The icon of an account's calendars: the app's mark as the menu bar has it, with the account's number where
-/// the mark has its "31". The mark is one solid piece: an arch with its opening, a bar under the opening, and a
-/// block down the left; the number stands in the room at the lower right. (Tobi, 2026-12-25: "inspired by menu
-/// bar icon", "the number will be displayed in a corner down right".) Drawn in a box of twenty-four units, as the
-/// other icons are.
-fn account_icon(ui: &mut Ui, middle: Vec2, size: f32, number: usize, ink: Color) {
+/// The icon of an account's calendars: a calendar's page in outline, with its two rings, and on its lower right
+/// corner a small rounded square with the account's number. (Tobi, 2026-12-23, of four designs: "Design 2, but use
+/// a rounded square to show the number instead of a circle". Before it was the app's menu-bar mark with the
+/// number in it, which he did not like: what he had meant was only "an icon that displays a number".) Drawn in
+/// a box of twenty-four units, as the other icons are.
+///
+/// `lit`: how much lighter than the panel the row is that the icon stands on (the chosen row, a row under the
+/// pointer): the square is set off from the page by a rim of the row's own colour.
+fn account_icon(ui: &mut Ui, middle: Vec2, size: f32, number: usize, ink: Color, lit: f32) {
     let unit = size / 24.0;
     let at = |x: f32, y: f32| vec2(middle.x + (x - 12.0) * unit, middle.y + (y - 12.0) * unit);
-    let digits = ui.layout_text(&number.to_string(), &TextStyle::new(if number < 10 { 11.0 } else { 8.5 } * size / 21.0).weight(Weight::Bold));
-    // (the mark's pieces lie over each other: see-through ink would be denser where they do, so the ink is
-    // mixed with the panel's purple into one solid colour first)
-    let ink = Color::rgb(0.157, 0.075, 0.33).lerp(Color::rgb(ink.r, ink.g, ink.b), ink.a);
+    let digits = ui.layout_text(&number.to_string(), &TextStyle::new(if number < 10 { 8.8 } else { 6.8 } * size / 21.0).weight(Weight::Bold));
+    // (pieces lie over each other, and the number is cut out of its square: the ink is mixed with the panel's
+    // purple into one solid colour first, and what is cut out is the row's own colour)
+    let panel = Color::rgb(0.157, 0.075, 0.33);
+    let ink = panel.lerp(Color::rgb(ink.r, ink.g, ink.b), ink.a);
+    let ground = panel.lerp(Color::WHITE, lit);
+    let width = 1.7 * unit;
     let mut painter = ui.painter();
-    // The arch over its opening: a broad band over the top.
-    painter.arc(at(12.0, 11.4), 7.2 * unit, 3.6 * unit, std::f32::consts::PI, std::f32::consts::PI, ink, ink);
-    // The bar under the opening, from side to side, and the block down the left.
-    painter.fill(Rect { min: at(3.2, 10.8), max: at(20.8, 13.4) }, 0.6 * unit, ink);
-    painter.fill(Rect { min: at(3.2, 10.8), max: at(10.6, 21.4) }, 1.3 * unit, ink);
-    // The number, in the room at the lower right.
-    let room = Rect { min: at(11.8, 14.0), max: at(21.6, 22.0) };
-    painter.text(vec2(room.center().x - digits.size.x / 2.0, room.center().y - digits.size.y / 2.0), &digits, ink);
+    // The page, the line under its head, and the two rings.
+    painter.stroke(Rect { min: at(2.4, 4.4), max: at(17.6, 18.6) }, 3.0 * unit, width, ink);
+    painter.line(at(2.8, 8.6), at(17.2, 8.6), width, ink);
+    painter.line(at(6.6, 2.4), at(6.6, 6.0), width, ink);
+    painter.line(at(13.4, 2.4), at(13.4, 6.0), width, ink);
+    // The number's square on the corner, with a rim of the row's colour round it.
+    let square = Rect::from_center_size(at(17.5, 17.7), vec2(10.8 * unit, 10.8 * unit));
+    painter.fill(square.expand(1.5 * unit), 4.2 * unit, ground);
+    painter.fill(square, 3.0 * unit, ink);
+    painter.text(vec2(square.center().x - digits.size.x / 2.0, square.center().y - digits.size.y / 2.0 - 0.1 * unit), &digits, ground);
 }
 
 /// The icons of the three buttons at the side panel's foot, as the simple window draws them (index.html: twenty
