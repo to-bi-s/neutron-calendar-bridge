@@ -89,6 +89,8 @@ pub struct Window {
     /// which of the skies there are it is.
     sky: Option<rust_glass::paint::ImageId>,
     pub aurora: usize,
+    /// The black mountains at the sky's foot.
+    mountains: Option<rust_glass::paint::ImageId>,
     /// Frames that come faster than any screen shows them.
     hurry: Hurry,
     /// The second that is being counted, and its frames so far (NEUTRON_GLASS_FRAMES).
@@ -124,7 +126,7 @@ impl Hurry {
 
 impl Window {
     pub fn new(link: Link) -> Window {
-        Window { link, state: Json::Null, texts: Texts::default(), page: Page::Overview, asked: HashMap::new(), started: false, system_dark: false, forced_dark: None, problem: None, herbert: crate::herbert::Herbert::default(), mind: crate::mind::Mind::default(), side: SIDE, keep: None, dragging: None, seamless: false, sky: None, aurora: crate::aurora::CHOSEN, hurry: Hurry::default(), counted: (0, 0) }
+        Window { link, state: Json::Null, texts: Texts::default(), page: Page::Overview, asked: HashMap::new(), started: false, system_dark: false, forced_dark: None, problem: None, herbert: crate::herbert::Herbert::default(), mind: crate::mind::Mind::default(), side: SIDE, keep: None, dragging: None, seamless: false, sky: None, aurora: crate::aurora::CHOSEN, mountains: None, hurry: Hurry::default(), counted: (0, 0) }
     }
 
     /// The window's own things are kept in this file: so far the side panel's width.
@@ -833,6 +835,7 @@ impl App for Window {
     fn setup(&mut self, ctx: &mut Context) {
         let design = &crate::aurora::DESIGNS[self.aurora.min(crate::aurora::DESIGNS.len() - 1)];
         self.sky = Some(ctx.add_image(crate::aurora::SIZE.0 as u32, crate::aurora::SIZE.1 as u32, crate::aurora::picture(design)));
+        self.mountains = Some(ctx.add_image(crate::aurora::MOUNTAINS.0 as u32, crate::aurora::MOUNTAINS.1 as u32, crate::aurora::mountains()));
     }
 
     fn window_created(&mut self, window: &rust_glass::winit::window::Window) {
@@ -885,6 +888,13 @@ impl App for Window {
                 for (x, y, size, bright) in crate::aurora::stars() {
                     let at = vec2(page.min.x + x * page.width(), page.min.y + y * page.height());
                     ctx.background().fill(Rect::from_center_size(at, vec2(size, size)), Corner::Capsule, Color::hex(0xe9e4ff).alpha(bright));
+                }
+                // The mountains along the page's foot, over sky and stars: as wide as the page, and as high as
+                // their picture is for that width (within bounds, so a very wide or a narrow page keeps peaks).
+                if let Some(mountains) = self.mountains {
+                    let high = (page.width() * crate::aurora::MOUNTAINS.1 as f32 / crate::aurora::MOUNTAINS.0 as f32).clamp(84.0, 170.0);
+                    let foot = Rect { min: vec2(page.min.x, page.max.y - high), max: page.max };
+                    ctx.background().image(foot, 0.0, mountains, Rect { min: vec2(0.0, 0.0), max: vec2(1.0, 1.0) }, Color::WHITE);
                 }
             }
             // The light window's ground, with a breath of the app's violet in it for the tiles of glass to catch.

@@ -3,7 +3,8 @@
 //! The picture is worked out here, point by point, when the window opens: nothing is loaded and nothing is taken
 //! from anybody's photograph. An aurora is a curtain: a lower rim that swings across the sky, bright where the
 //! light is densest, and rays that rise from it and fade. A sky has two or three of them over each other. The
-//! picture is small and soft and is stretched over the page; the stars are drawn sharp by the window itself.
+//! picture is small and soft and is stretched over the page; the stars are drawn sharp by the window itself. At
+//! the sky's foot stands a front of black mountains, a picture of its own.
 
 /// The picture's size in points of its own. (It has no fine detail: it is drawn larger than this.)
 pub const SIZE: (usize, usize) = (960, 600);
@@ -241,6 +242,53 @@ pub fn picture(design: &Design) -> Vec<u8> {
     out
 }
 
+/// The mountains' picture: a strip for the sky's foot, much wider than high, and sharper than the sky (a ridge
+/// has an edge, an aurora has none).
+pub const MOUNTAINS: (usize, usize) = (2000, 270);
+
+/// How high a range stands at a place across the picture, 0 to 1 of the strip: a few large peaks with sharp
+/// ridges, and small ones on their flanks.
+fn ridge(x: f32, seed: u32, low: f32, high: f32) -> f32 {
+    let peaks = (1.0 - (2.0 * uneven(x, seed, 5, 2) - 1.0).abs()).powf(1.7);
+    // (the flanks are ridged too: small sharp crests, not waves)
+    let flanks = (1.0 - (2.0 * uneven(x, seed + 1, 26, 3) - 1.0).abs()) - 0.5;
+    low + (high - low) * peaks + 0.12 * flanks
+}
+
+/// The mountains: a far range, nearly black with a little of the night's blue, and a black one in front of it.
+/// Red, green, blue and cover for each point, row by row; clear above the ridges. They stand high at the left,
+/// where the page meets the side panel: black beside the panel's purple. (Tobi, 2026-12-25: "a black mountain
+/// front … so that there is a clear colour gradient on the very bottom between side bar and tab".)
+pub fn mountains() -> Vec<u8> {
+    let (wide, high) = MOUNTAINS;
+    let mut out = vec![0u8; wide * high * 4];
+    for column in 0..wide {
+        let x = column as f32 / (wide - 1) as f32;
+        // (towards the left edge both ranges rise a little)
+        let lift = 0.16 * (1.0 - x * 4.0).clamp(0.0, 1.0);
+        // (the far one stays below the strip's top edge: a peak cut off there would be a table)
+        let ranges = [(ridge(x, 301, 0.40, 0.80) + lift * 0.5, [13.0, 11.0, 30.0]), (ridge(x, 307, 0.20, 0.64) + lift, [4.0, 3.0, 9.0])];
+        for row in 0..high {
+            // (how far up the strip this point is, 0 at its foot)
+            let up = (high - 1 - row) as f32 / (high - 1) as f32;
+            let (mut colour, mut cover) = ([0.0f32; 3], 0.0f32);
+            for (top, of) in ranges {
+                // (soft over one point of the picture, so the ridge has no steps)
+                let here = ((top.min(1.0) - up) * high as f32 + 0.5).clamp(0.0, 1.0);
+                // (a range is a shade lighter at its ridge than at its foot)
+                let lit = 1.0 + 0.5 * (up / top.max(0.01)).clamp(0.0, 1.0).powi(3);
+                colour = [0, 1, 2].map(|part| colour[part] * (1.0 - here) + of[part] * lit * here);
+                cover = cover * (1.0 - here) + here;
+            }
+            let at = (row * wide + column) * 4;
+            // (colours as they are: the cover is kept beside them, not multiplied in)
+            let unmixed = if cover > 0.0 { colour.map(|part| part / cover) } else { colour };
+            out[at..at + 4].copy_from_slice(&[unmixed[0] as u8, unmixed[1] as u8, unmixed[2] as u8, (cover * 255.0) as u8]);
+        }
+    }
+    out
+}
+
 /// The stars: where each stands in the page (0 to 1 each way), how large it is in points, and how bright. More of
 /// them high in the sky than near the aurora, and none where the page's heading stands (a star beside it reads as
 /// a full stop).
@@ -285,5 +333,29 @@ mod tests {
         assert_eq!(picture(chosen), picture(chosen));
         assert_eq!(picture(chosen).len(), SIZE.0 * SIZE.1 * 4);
         assert!(stars().len() > 120 && stars().iter().all(|(x, y, ..)| !(*x < 0.5 && *y < 0.14)));
+    }
+
+    #[test]
+    fn the_mountains_are_black_stand_along_the_whole_foot_and_leave_the_sky_clear() {
+        let (wide, high) = MOUNTAINS;
+        let picture = mountains();
+        let at = |column: usize, row: usize| &picture[(row * wide + column) * 4..(row * wide + column) * 4 + 4];
+        for column in (0..wide).step_by(10) {
+            // At the foot there is mountain everywhere, and it is black.
+            let foot = at(column, high - 1);
+            assert!(foot[3] == 255 && foot[0] < 12 && foot[1] < 12 && foot[2] < 20, "{column}: {foot:?}");
+            // And from the ridge down nothing is clear again.
+            let ridge = (0..high).find(|row| at(column, *row)[3] > 0).expect("a ridge");
+            assert!((ridge + 2..high).all(|row| at(column, row)[3] == 255), "{column}");
+        }
+        // The sky above is clear somewhere in every part of the picture: these are peaks, not a wall.
+        for part in 0..8 {
+            assert!((part * wide / 8..(part + 1) * wide / 8).any(|column| at(column, high / 6)[3] == 0), "part {part}");
+        }
+        // No peak is cut off at the picture's top edge.
+        assert!((0..wide).all(|column| at(column, 0)[3] == 0 && at(column, 4)[3] == 0));
+        // Beside the side panel they stand high.
+        let left = (0..high).find(|row| at(4, *row)[3] > 0).expect("a ridge");
+        assert!(left < high * 3 / 4, "{left}");
     }
 }
