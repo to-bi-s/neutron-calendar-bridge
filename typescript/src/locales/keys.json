@@ -1610,7 +1610,7 @@
   "Liquid Glass": [
     "index.html"
   ],
-  "Liquid Glass is drawn by the graphics card. Automatic opens the simple window for now; so does Liquid Glass on a computer that cannot draw it.": [
+  "Liquid Glass is drawn by the graphics card. Automatic opens it where the computer can draw it, and the simple window elsewhere.": [
     "index.html"
   ],
   "Live": [

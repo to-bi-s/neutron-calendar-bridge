@@ -65,10 +65,19 @@ fn running() -> MutexGuard<'static, Option<Running>> {
     RUNNING.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-/// Liquid Glass is chosen, and nothing has shown yet that it cannot be drawn here. ("Automatic" is the simple window
-/// for now.)
+/// The glass window is the one to open: Liquid Glass is chosen, or Automatic, which means the glass window where
+/// it can be drawn (Tobi, 2026-12-23, when it had every page: "Glass where it can draw"; until then Automatic was
+/// the simple window), and nothing has shown yet that it cannot be drawn here. With Automatic it is also not
+/// tried where its program is not beside the app (an app built without it): nobody asked for it there.
 pub fn chosen(app: &AppHandle) -> bool {
-    !CANNOT.load(Ordering::SeqCst) && app.try_state::<Arc<Shell>>().is_some_and(|shell| shell.manager.settings.load().interface == Interface::Glass)
+    if CANNOT.load(Ordering::SeqCst) {
+        return false;
+    }
+    match app.try_state::<Arc<Shell>>().map(|shell| shell.manager.settings.load().interface) {
+        Some(Interface::Glass) => true,
+        Some(Interface::Automatic) => program().is_some(),
+        _ => false,
+    }
 }
 
 /// For checks/app.mjs: is its program running, has it drawn, did it turn out that it cannot draw here.

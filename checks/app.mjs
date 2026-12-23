@@ -94,7 +94,9 @@ async function main() {
     if (!live) {
         // (a port of its own: an installed app has the usual one)
         mkdirSync(dataDir, { recursive: true });
-        writeFileSync(path.join(dataDir, 'config.json'), JSON.stringify({ caldavPort: PORT }));
+        // (and the simple window, which most of this check looks at: left to itself, "Automatic", the app opens the
+        // window of glass where it can be drawn)
+        writeFileSync(path.join(dataDir, 'config.json'), JSON.stringify({ caldavPort: PORT, interface: 'simple' }));
     }
     const port = JSON.parse(readFileSync(path.join(dataDir, 'config.json'), 'utf8')).caldavPort;
     let app = start();
@@ -222,6 +224,14 @@ async function main() {
                 const gone = await glass((status) => !status.running);
                 await sleep(600);
                 check('Simple again: the glass window is gone, the simple one is back', !gone.running && (await simpleShown()), JSON.stringify(gone));
+                // (Automatic: the glass window too, where it can be drawn, as here)
+                await app.ask({ interface: 'automatic' });
+                const again = await glass((status) => status.ready || status.cannot);
+                await sleep(600);
+                check('Automatic: the glass window, where it can be drawn', again.ready && again.running && !(await simpleShown()), JSON.stringify(again));
+                await app.ask({ interface: 'simple' });
+                await glass((status) => !status.running);
+                await sleep(600);
             } else {
                 await sleep(600);
                 check('Liquid Glass cannot be drawn on this computer: the simple window stays', drawn.cannot && (await simpleShown()), JSON.stringify(drawn));
@@ -249,6 +259,9 @@ async function main() {
             await app.ask({ menu: 'app:settings' });
             await sleep(400);
             check('and its pages go on opening in it', await simpleShown());
+            await app.ask({ interface: 'automatic' });
+            await sleep(600);
+            check('Automatic there: the simple window too', await simpleShown());
             await app.ask({ interface: 'simple' });
             since = log().length;
             await app.ask({ menu: 'app:quit' });

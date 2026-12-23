@@ -1168,5 +1168,5 @@
   "Automatic": "Automatique",
   "Liquid Glass": "Liquid Glass",
   "Simple": "Simple",
-  "Liquid Glass is drawn by the graphics card. Automatic opens the simple window for now; so does Liquid Glass on a computer that cannot draw it.": "Liquid Glass est dessiné par la carte graphique. « Automatique » ouvre pour l’instant la fenêtre simple ; Liquid Glass aussi sur un ordinateur qui ne peut pas le dessiner."
+  "Liquid Glass is drawn by the graphics card. Automatic opens it where the computer can draw it, and the simple window elsewhere.": "Liquid Glass est dessiné par la carte graphique. « Automatique » l’ouvre là où l’ordinateur peut le dessiner, et la fenêtre simple ailleurs."
 }

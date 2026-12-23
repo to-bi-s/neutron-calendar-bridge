@@ -804,7 +804,7 @@ impl Window {
                 ui.secondary(&self.t(hints[index]));
             }
         });
-        ui.secondary(&self.t("Liquid Glass is drawn by the graphics card. Automatic opens the simple window for now; so does Liquid Glass on a computer that cannot draw it."));
+        ui.secondary(&self.t("Liquid Glass is drawn by the graphics card. Automatic opens it where the computer can draw it, and the simple window elsewhere."));
         ui.space(10.0);
 
         self.settings_pro(ui);

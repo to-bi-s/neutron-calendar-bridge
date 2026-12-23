@@ -1694,7 +1694,7 @@
   "Automatic": "Automatique",
   "Liquid Glass": "Liquid Glass",
   "Simple": "Simple",
-  "Liquid Glass is drawn by the graphics card. Automatic opens the simple window for now; so does Liquid Glass on a computer that cannot draw it.": "Liquid Glass est dessiné par la carte graphique. « Automatique » ouvre pour l’instant la fenêtre simple ; Liquid Glass aussi sur un ordinateur qui ne peut pas le dessiner.",
+  "Liquid Glass is drawn by the graphics card. Automatic opens it where the computer can draw it, and the simple window elsewhere.": "Liquid Glass est dessiné par la carte graphique. « Automatique » l’ouvre là où l’ordinateur peut le dessiner, et la fenêtre simple ailleurs.",
   "That pile is the hedgehog’s winter bed. Leaves and branches, stacked with care.": "Ce tas, c’est le lit d’hiver du hérisson. Des feuilles et des branches, empilées avec soin.",
   "A tidy pile of leaves keeps a hedgehog warm until spring. I leave it alone.": "Un tas de feuilles bien rangé tient un hérisson au chaud jusqu’au printemps. Je n’y touche pas.",
   "Shh. Somebody is asleep in there until April.": "Chut. Quelqu’un dort là-dedans jusqu’en avril.",

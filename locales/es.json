@@ -1694,7 +1694,7 @@
   "Automatic": "Automática",
   "Liquid Glass": "Liquid Glass",
   "Simple": "Sencilla",
-  "Liquid Glass is drawn by the graphics card. Automatic opens the simple window for now; so does Liquid Glass on a computer that cannot draw it.": "Liquid Glass lo dibuja la tarjeta gráfica. «Automática» abre por ahora la ventana sencilla; también Liquid Glass en un ordenador que no puede dibujarlo.",
+  "Liquid Glass is drawn by the graphics card. Automatic opens it where the computer can draw it, and the simple window elsewhere.": "Liquid Glass lo dibuja la tarjeta gráfica. «Automática» lo abre donde el ordenador puede dibujarlo, y la ventana sencilla en los demás.",
   "That pile is the hedgehog’s winter bed. Leaves and branches, stacked with care.": "Ese montón es la cama de invierno del erizo. Hojas y ramas, apiladas con cuidado.",
   "A tidy pile of leaves keeps a hedgehog warm until spring. I leave it alone.": "Un montón de hojas bien hecho mantiene caliente a un erizo hasta la primavera. Yo no lo toco.",
   "Shh. Somebody is asleep in there until April.": "Chis. Ahí dentro duerme alguien hasta abril.",
