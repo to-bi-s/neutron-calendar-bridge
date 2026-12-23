@@ -205,8 +205,13 @@ pub struct Herbert {
 const LOOKS_FOR: f32 = 4.0;
 /// How far the pointer is from his eyes when they are turned all the way, in points across and down.
 const FAR: (f32, f32) = (240.0, 180.0);
-/// How far his pupils go, in his units across and down.
-const PUPILS_GO: (f32, f32) = (3.2, 2.6);
+/// How far his pupils go, in his units across and down, and the farthest they are ever from the eye's middle. The
+/// simple window lets them go 3.2 and 2.6 (and a fifth more when he is eager); in glass that looked creepy: the
+/// black of the eye slid to the white's very rim and left a bare white eye (Tobi, 2026-12-25: "decrease the max
+/// radius for how far his eyes can roll"). Here the pupil stays well inside the white: the black has a radius of
+/// 5.6 in a white of 8.5.
+const PUPILS_GO: (f32, f32) = (1.6, 1.3);
+const PUPILS_FARTHEST: f32 = 1.7;
 
 impl Herbert {
     /// Where his eyes are turned at the moment, -1 to 1 across and down.
@@ -364,8 +369,16 @@ impl Herbert {
         }
         // (curious, or with the pointer on him, he looks harder; worried, less)
         let eager = if is("is-curious") || pointer.is_some_and(|at| card.contains(at)) { 1.2 } else if is("is-worried") { 0.6 } else { 1.0 };
-        (now.0 * PUPILS_GO.0 * eager, now.1 * PUPILS_GO.1 * eager)
+        pupils(now, eager)
     }
+}
+
+/// How far his pupils are moved, in his units, when his eyes are turned so far (-1 to 1 each way) and he looks
+/// so hard: never farther from the eye's middle than the farthest, whichever way he looks.
+fn pupils(turned: (f32, f32), eager: f32) -> (f32, f32) {
+    let (x, y) = (turned.0 * PUPILS_GO.0 * eager, turned.1 * PUPILS_GO.1 * eager);
+    let far = x.hypot(y);
+    if far > PUPILS_FARTHEST { (x * PUPILS_FARTHEST / far, y * PUPILS_FARTHEST / far) } else { (x, y) }
 }
 
 /// One colour (0 to 1 each) after Tobi's correction.
@@ -732,6 +745,21 @@ mod moving {
         let day = Moment { hour: 12, ..night };
         let (back, _) = garden(&day).expect("a garden by day");
         assert!(!back.night && !matches!(back.things.last().map(|thing| &thing.item), Some(Item::Halo { alpha, .. }) if *alpha == SHINE * 0.6));
+    }
+
+    #[test]
+    fn his_pupils_stay_well_inside_the_white_of_his_eyes() {
+        // (the white has a radius of 8.5, the black of 5.6: the black's edge keeps more than a unit from the rim)
+        for turned in [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0), (1.0, 1.0), (-1.0, 1.0), (1.0, -1.0), (0.4, -0.9)] {
+            for eager in [0.6, 1.0, 1.2] {
+                let (x, y) = pupils(turned, eager);
+                assert!(x.hypot(y) <= PUPILS_FARTHEST + 1e-4 && 5.6 + x.hypot(y) < 8.5 - 1.0, "{turned:?} {eager}: {x} {y}");
+            }
+        }
+        // Straight ahead is straight ahead, and a small turn is a small move the same way.
+        assert_eq!(pupils((0.0, 0.0), 1.2), (0.0, 0.0));
+        let (x, y) = pupils((0.25, -0.25), 1.0);
+        assert!(x > 0.0 && y < 0.0 && x.hypot(y) < 1.0);
     }
 
     #[test]
