@@ -157,7 +157,11 @@ impl Writer<'_> {
         let part = node.attribute("data-part").map(std::sync::Arc::from).or_else(|| touch.1.clone());
         self.names.insert(id.clone(), Names { chain: chain_here.clone(), layer, blurred, tell: tell.clone(), part: part.clone(), shape: SHAPES.contains(&tag) });
 
+        // (an animation that says how much of the element shows: the still drawing has all of it, and the
+        // animation says at each moment how much there is, also while it rests)
+        let mut fades = false;
         if let Some(animation) = self.sheet.animation(&resolved) {
+            fades = animation.steps.iter().any(|step| step.2.is_some());
             self.animated.push((id.clone(), animation, origin(&resolved)));
         }
         let _ = write!(self.out, r#"<{tag} id="{}""#, escaped(&id));
@@ -170,7 +174,7 @@ impl Writer<'_> {
             let _ = write!(self.out, r#" {name}="{}""#, escaped(attribute.value()));
         }
         for name in WRITTEN {
-            if let Some(value) = resolved.values.get(name) {
+            if let Some(value) = resolved.values.get(name).filter(|_| !(fades && name == "opacity")) {
                 let _ = write!(self.out, r#" {name}="{}""#, escaped(value));
             }
         }

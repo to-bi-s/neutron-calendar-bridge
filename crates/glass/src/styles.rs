@@ -488,6 +488,13 @@ impl Sheet {
 fn number(text: &str) -> Option<f64> {
     let text = text.trim();
     if let Some(inside) = text.strip_prefix("calc(").and_then(|rest| rest.strip_suffix(')')) {
+        // (a sum or a difference: its signs stand between spaces, as CSS wants them; `40px + 10px`)
+        for sign in [" + ", " - "] {
+            if let Some((a, b)) = inside.rsplit_once(sign) {
+                let (a, b) = (number(&format!("calc({a})"))?, number(&format!("calc({b})"))?);
+                return Some(if sign == " + " { a + b } else { a - b });
+            }
+        }
         for sign in ['*', '/'] {
             if let Some((a, b)) = inside.split_once(sign) {
                 let (a, b) = (number(a)?, number(b)?);
@@ -574,15 +581,28 @@ pub struct Animation {
     pub every: Option<f32>,
     /// The element's pose while nothing runs.
     pub rest: Pose,
+    /// When its runs are over it stays as its last step left it (`forwards`): what flew across is gone, not back
+    /// at its start.
+    pub stays: bool,
+    /// How much of the element shows while nothing runs, where the animation itself says how much shows (a thing
+    /// that fades in and out: nothing of it before it comes, as its own style says). All of it otherwise.
+    pub rest_shows: f32,
 }
 
 impl Animation {
     /// The pose and how much shows, so many seconds after the card was made.
     pub fn at(&self, time: f32) -> (Pose, f32) {
         let since = time - self.delay;
-        let resting = (self.rest, 1.0);
+        let resting = (self.rest, self.rest_shows);
         if since < 0.0 || self.lasts <= 0.0 {
             return resting;
+        }
+        // (over, and it stays: as its last step left it)
+        if self.stays
+            && self.runs.is_some_and(|runs| since / self.lasts >= runs)
+            && let Some(last) = self.steps.iter().rev().find(|step| step.0 >= 1.0)
+        {
+            return (last.1.unwrap_or(self.rest), last.2.unwrap_or(1.0));
         }
         let (run, mut part) = match self.every {
             Some(every) => {
@@ -595,26 +615,29 @@ impl Animation {
             None => ((since / self.lasts).floor(), (since / self.lasts).fract()),
         };
         if self.runs.is_some_and(|runs| since / self.lasts >= runs) {
-            // (over: it stays as its last step left it only where the sheet says `forwards`, which a still card's
-            // animations do not; back to rest)
+            // (over, and the sheet does not say `forwards`: back to rest)
             return resting;
         }
         if self.there_and_back && run as i64 % 2 == 1 {
             part = 1.0 - part;
         }
-        // The steps on either side of this moment; where the first or the last is missing, the rest stands in.
-        let before = self.steps.iter().rev().find(|step| step.0 <= part);
-        let after = self.steps.iter().find(|step| step.0 > part);
-        let (from, to) = (before.map_or(0.0, |step| step.0), after.map_or(1.0, |step| step.0));
-        let mut local = if to > from { (part - from) / (to - from) } else { 0.0 };
-        local = match self.pace {
-            Pace::Even => local,
-            Pace::Eased => local * local * (3.0 - 2.0 * local),
-            Pace::Held => 0.0,
+        // The steps on either side of this moment, for the pose and for how much shows each by itself: a step that
+        // says nothing about one of them is passed over for it (a flight's steps at 6% and 94% only say how much
+        // shows; its way goes from the first step to the last). Where there is none before or none after, the
+        // rest stands in.
+        let eased = |from: f32, to: f32| {
+            let local = if to > from { (part - from) / (to - from) } else { 0.0 };
+            match self.pace {
+                Pace::Even => local,
+                Pace::Eased => local * local * (3.0 - 2.0 * local),
+                Pace::Held => 0.0,
+            }
         };
-        let pose = |step: Option<&(f32, Option<Pose>, Option<f32>)>| step.and_then(|step| step.1).unwrap_or(self.rest);
-        let shows = |step: Option<&(f32, Option<Pose>, Option<f32>)>| step.and_then(|step| step.2).unwrap_or(1.0);
-        (pose(before).between(pose(after), local), shows(before) + (shows(after) - shows(before)) * local)
+        let poses = (self.steps.iter().rev().find(|step| step.0 <= part && step.1.is_some()), self.steps.iter().find(|step| step.0 > part && step.1.is_some()));
+        let shown = (self.steps.iter().rev().find(|step| step.0 <= part && step.2.is_some()), self.steps.iter().find(|step| step.0 > part && step.2.is_some()));
+        let pose = poses.0.and_then(|step| step.1).unwrap_or(self.rest).between(poses.1.and_then(|step| step.1).unwrap_or(self.rest), eased(poses.0.map_or(0.0, |step| step.0), poses.1.map_or(1.0, |step| step.0)));
+        let (from, to) = (shown.0.and_then(|step| step.2).unwrap_or(1.0), shown.1.and_then(|step| step.2).unwrap_or(1.0));
+        (pose, from + (to - from) * eased(shown.0.map_or(0.0, |step| step.0), shown.1.map_or(1.0, |step| step.0)))
     }
 }
 
@@ -629,6 +652,7 @@ impl Sheet {
             runs: Option<f32>,
             there_and_back: bool,
             pace: Pace,
+            stays: bool,
         }
         impl Said {
             fn word(&mut self, word: &str, shorthand: bool) {
@@ -637,7 +661,8 @@ impl Sheet {
                     "alternate" => self.there_and_back = true,
                     "linear" => self.pace = Pace::Even,
                     "ease" | "ease-in" | "ease-out" | "ease-in-out" => self.pace = Pace::Eased,
-                    "normal" | "forwards" | "backwards" | "both" | "running" | "paused" | "reverse" => {}
+                    "forwards" | "both" => self.stays = true,
+                    "normal" | "backwards" | "running" | "paused" | "reverse" => {}
                     word if word.starts_with("steps(") => self.pace = Pace::Held,
                     word if word.starts_with("cubic-bezier(") => self.pace = Pace::Eased,
                     word => match (seconds(word), word.parse::<f32>()) {
@@ -649,7 +674,7 @@ impl Sheet {
                 }
             }
         }
-        let mut said = Said { name: None, times: Vec::new(), runs: Some(1.0), there_and_back: false, pace: Pace::Eased };
+        let mut said = Said { name: None, times: Vec::new(), runs: Some(1.0), there_and_back: false, pace: Pace::Eased, stays: false };
         for part in value("animation").map(|all| split_top(all, ' ')).unwrap_or_default() {
             said.word(part.trim(), true);
         }
@@ -660,10 +685,10 @@ impl Sheet {
         }
         lasts = value("animation-duration").and_then(seconds).or(lasts);
         delay = value("animation-delay").and_then(seconds).or(delay);
-        for part in ["animation-iteration-count", "animation-direction", "animation-timing-function"].into_iter().filter_map(value) {
+        for part in ["animation-iteration-count", "animation-direction", "animation-timing-function", "animation-fill-mode"].into_iter().filter_map(value) {
             said.word(part.trim(), false);
         }
-        let Said { name, runs, there_and_back, pace, .. } = said;
+        let Said { name, runs, there_and_back, pace, stays, .. } = said;
         let name = name.filter(|name| name != "none")?;
         let rest = value("transform").map_or(Pose::REST, Pose::of);
         let steps: Vec<(f32, Option<Pose>, Option<f32>)> = self
@@ -684,7 +709,9 @@ impl Sheet {
         if every.is_some() && steps.first().and_then(|step| step.1).is_some_and(|first| first != rest) {
             return None;
         }
-        Some(Animation { steps, lasts: lasts.filter(|lasts| *lasts > 0.0)?, delay: delay.unwrap_or(0.0), runs, there_and_back, pace, every, rest })
+        // (where the steps say how much shows, the element's own opacity is what shows while nothing runs)
+        let rest_shows = if steps.iter().any(|step| step.2.is_some()) { value("opacity").and_then(|opacity| opacity.trim().parse().ok()).unwrap_or(1.0) } else { 1.0 };
+        Some(Animation { steps, lasts: lasts.filter(|lasts| *lasts > 0.0)?, delay: delay.unwrap_or(0.0), runs, there_and_back, pace, every, rest, stays, rest_shows })
     }
 }
 
