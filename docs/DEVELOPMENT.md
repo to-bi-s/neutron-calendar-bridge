@@ -17,6 +17,7 @@ From 2.0.0 the app is written in Rust. Up to 1.0.8 it was Electron and TypeScrip
 | `crates/live` | The library as a program that scripts can talk to: the live tests and comparisons use it |
 | `locales/` | The five translations (`de`, `nl`, `fr`, `es`, `it`); English is the text in the code |
 | `resources/icons` | The app's icons for the three systems |
+| `resources/fonts` | Inter 4.001 in four weights as TrueType, for the glass window where the system's own typeface is not used (Linux, Windows; `NEUTRON_GLASS_FONT=inter` tries it on the Mac), with its licence (`OFL.txt`). The simple window has the same four as WOFF2 in `crates/ui/page/assets/fonts` (and the old window in `typescript/src/renderer/assets/fonts`, so that the comparison compares like with like). The licence is part of Info → Third-Party Licenses (`scripts/notices.mjs`) |
 | `scripts/` | `check.mjs`, the Mac app for trying (`rust-app.mjs`), the packages (`rust-package.mjs`, `rust-release-files.mjs`), the list of third-party licences (`notices.mjs`), the icon tools |
 | `checks/` | The app driven by script (`app.mjs`), and the Linux package trials (`packages/`) |
 | `typescript/` | The old code that judges the new, and the comparisons (`typescript/compare`) |

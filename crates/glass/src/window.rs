@@ -894,6 +894,18 @@ mod seamless {
 
 impl App for Window {
     fn setup(&mut self, ctx: &mut Context) {
+        // The writing. On the Mac rust-glass takes the system's own typeface (San Francisco), which is what the
+        // window was drawn and measured with. Everywhere else it would take whatever of a list of its own happens to
+        // be installed (Segoe UI, Cantarell, Noto Sans, …): there the window is written in Inter, which comes with
+        // the app (resources/fonts, its licence beside it), so that it looks the same on every computer.
+        // NEUTRON_GLASS_FONT=inter tries that on a Mac. (Tobi, 2026-12-25: Inter everywhere, "on mac, SF Pro is
+        // perfectly fine".)
+        if cfg!(not(target_os = "macos")) || std::env::var("NEUTRON_GLASS_FONT").is_ok_and(|font| font == "inter") {
+            for face in [&include_bytes!("../../../resources/fonts/Inter-Regular.ttf")[..], include_bytes!("../../../resources/fonts/Inter-Medium.ttf"), include_bytes!("../../../resources/fonts/Inter-SemiBold.ttf"), include_bytes!("../../../resources/fonts/Inter-Bold.ttf")] {
+                ctx.text.add_font(face.to_vec());
+            }
+            ctx.text.sans = "Inter".into();
+        }
         let design = &crate::aurora::DESIGNS[self.aurora.min(crate::aurora::DESIGNS.len() - 1)];
         self.sky = Some(ctx.add_image(crate::aurora::SIZE.0 as u32, crate::aurora::SIZE.1 as u32, crate::aurora::picture(design)));
         let foot = (crate::aurora::MOUNTAINS.0 as u32, crate::aurora::MOUNTAINS.1 as u32);

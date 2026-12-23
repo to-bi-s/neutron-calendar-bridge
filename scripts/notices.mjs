@@ -11,6 +11,7 @@
  * accepted, for which systems). Where a package ships no licence file that it recognises, it gives the licence's
  * standard text without the copyright line; for those, and for the libraries compiled in with a package (SQLCipher,
  * libtomcrypt, OpenSSL), the package's own licence files are added word for word.
+ * The typeface that comes with the app (Inter, resources/fonts) is no package: its licence is added from its own file.
  */
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -117,6 +118,10 @@ pre { white-space: pre-wrap; font-size: 12px; padding: 1em; border: 1px solid #8
 <p>The encrypted local copy of your calendars uses SQLCipher (with SQLite and libtomcrypt) and OpenSSL, compiled in with the packages sqlcipher-src and openssl-src. Their own licenses follow first.</p>
 <section><h2>SQLCipher, libtomcrypt and OpenSSL</h2>
 ${bundled.map(({ from, text }) => `<p>${escaped(from)}:</p><pre>${escaped(text)}</pre>`).join('\n')}
+</section>
+<section><h2>Inter</h2>
+<p>The windows are written in the typeface Inter, four weights of which come with the app (resources/fonts).</p>
+<pre>${escaped(readFileSync(path.join(root, 'resources/fonts/OFL.txt'), 'utf8').trimEnd())}</pre>
 </section>
 ${parts.join('\n')}
 </body>
