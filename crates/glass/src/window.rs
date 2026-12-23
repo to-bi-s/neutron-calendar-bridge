@@ -913,10 +913,12 @@ impl App for Window {
         let corner = ctx.background().add_mask(ground, 0.0, false, rust_glass::paint::Feather { left: 0.0, top: 0.0, right: 0.0, bottom: 0.0 });
         ctx.background().with_mask(corner, |painter| painter.shadow(Rect::from_center_size(side.min, vec2(40.0, 40.0)), Corner::Capsule, 150.0, Color::WHITE.alpha(0.12)));
         ctx.background().fill(Rect { min: vec2(side.max.x - 1.0, -64.0), max: vec2(side.max.x, screen.max.y + 64.0) }, 0.0, Color::WHITE.alpha(0.07));
-        let main = Rect { min: vec2(side.max.x + 24.0, 0.0), max: vec2(screen.max.x - 24.0, screen.max.y) };
+        // The page reaches to the window's right edge, so that its scroll bar stands there and not on the tiles;
+        // what is on it keeps a margin on both sides.
+        let main = Rect { min: vec2(side.max.x, 0.0), max: screen.max };
         let page = self.page;
         region(ctx, "page", main, |ui| {
-            ScrollArea::new().insets(if self.seamless { 44.0 } else { 18.0 }, 24.0).content_width(main.width().min(720.0)).show(ui, |ui| match page {
+            ScrollArea::new().insets(if self.seamless { 44.0 } else { 18.0 }, 24.0).content_width((main.width() - 48.0).clamp(1.0, 720.0)).show(ui, |ui| match page {
                 Page::Overview => self.overview(ui),
                 Page::Settings => self.settings(ui),
             });
