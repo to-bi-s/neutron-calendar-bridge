@@ -488,8 +488,11 @@ const runs = [
     ...LANGUAGES.flatMap((language) => ['light', 'dark'].map((theme) => ({ name: `pages ${language} ${theme}`, platform: 'darwin', language, theme, steps: tour }))),
     { name: 'pages linux', platform: 'linux', language: 'en', theme: 'light', steps: tour },
     { name: 'pages win32', platform: 'win32', language: 'de', theme: 'dark', steps: tour },
-    { name: 'flows', platform: 'darwin', language: 'en', theme: 'light', steps: flows },
-    { name: 'flows linux', platform: 'linux', language: 'en', theme: 'system', steps: flows }
+    // (The flows unlock the Pro Version, and Herbert's card needs its full room to be the same in both windows: in
+    // a short side panel today's window has two sizes for it and then none, the new one makes it smaller step by
+    // step (2.0.0, on purpose). In a window of 720 he was hidden in both, and never compared at all.)
+    { name: 'flows', platform: 'darwin', language: 'en', theme: 'light', steps: flows, height: 900 },
+    { name: 'flows linux', platform: 'linux', language: 'en', theme: 'system', steps: flows, height: 900 }
 ].filter((run) => !only || run.name.includes(only));
 
 // ── Running them ─────────────────────────────────────────────────────────────
@@ -552,7 +555,7 @@ async function walk(side, run, base, dir) {
     const preloadFile = join(dir, `preload-${side}-${run.platform}.js`);
     writeFileSync(preloadFile, preload(run.platform));
     await session.defaultSession.clearStorageData();
-    const window = new BrowserWindow({ show: process.argv.includes('--show'), width: 1060, height: Number(argument('--height')) || 720, webPreferences: { contextIsolation: false, nodeIntegration: false, sandbox: false, backgroundThrottling: false, preload: preloadFile } });
+    const window = new BrowserWindow({ show: process.argv.includes('--show'), width: 1060, height: Number(argument('--height')) || run.height || 720, webPreferences: { contextIsolation: false, nodeIntegration: false, sandbox: false, backgroundThrottling: false, preload: preloadFile } });
     const errors = [];
     window.webContents.on('console-message', (event) => {
         if (event.level === 'error') errors.push(event.message);

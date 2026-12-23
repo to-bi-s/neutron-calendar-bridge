@@ -14,7 +14,7 @@ mod with_herbert {
 
     use crate::{
         dom::{Short, first_in, maybe, on, window},
-        herbert::{Herbert, Options, Size, bridge::Bridge},
+        herbert::{Herbert, Options, bridge::Bridge},
         json::Read,
     };
 
@@ -22,6 +22,11 @@ mod with_herbert {
         static HERBERT: RefCell<Option<(Herbert, Rc<Bridge>)>> = const { RefCell::new(None) };
         static LISTENING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     }
+
+    /// His card's full height, the least it is shown with, and the margins above and below it (styles.css).
+    const FULL: f64 = 250.0;
+    const LEAST: f64 = 60.0;
+    const MARGINS: i32 = 18;
 
     fn herbert() -> Option<(Herbert, Rc<Bridge>)> {
         HERBERT.with_borrow(Clone::clone)
@@ -35,16 +40,12 @@ mod with_herbert {
         let _ = list.style().set_property("flex", "0 0 auto"); // its content height, not the stretched box
         let room = sidebar.client_height() - top.offset_height() - list.offset_height() - footer.offset_height();
         let _ = list.style().set_property("flex", "");
-        let size = if room >= 270 {
-            Some(Size::Normal)
-        } else if room >= 170 {
-            Some(Size::Compact)
-        } else {
-            None
-        };
-        home.hide(size.is_none());
-        if let Some(size) = size {
-            herbert.set_size(size);
+        // His card takes the room there is, up to its 250 px (and its 18 px of margin), and he becomes smaller
+        // with it; with less than 60 px for the card he is gone for now. (The glass window does the same.)
+        let high = f64::from(room - MARGINS).min(FULL);
+        home.hide(high < LEAST);
+        if high >= LEAST {
+            herbert.set_fit(high / FULL);
         }
     }
 
@@ -105,7 +106,8 @@ pub fn update(_accounts: &Json) {
     with_herbert::update(_accounts);
 }
 
-/// His frame takes the room the pages and the accounts leave: full (250 px), compact (150 px), or none for now.
+/// His frame takes the room the pages and the accounts leave: up to its full 250 px, smaller with less room, and
+/// none for now with less than 60 px.
 pub fn fit() {
     #[cfg(feature = "herbert")]
     with_herbert::fit();

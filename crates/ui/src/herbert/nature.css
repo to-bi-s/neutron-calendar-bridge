@@ -244,8 +244,8 @@ g:nth-of-type(3n) > .hn-plant { animation-duration: 4.6s; animation-delay: -1.2s
     .herbert-nature-home .herbert > svg.herbert-escape-nasturtium { top: auto; bottom: 0; right: auto; left: calc((100% - 100cqw) / 2); }
 }
 .herbert.is-hidden > svg.herbert-escape { opacity: 0; }
-.herbert.is-compact > svg.herbert-escape { transform: scale(0.6); transform-origin: 100% 0; }
-.herbert.is-compact > svg.herbert-escape-nasturtium { transform-origin: 0 100%; }
+.herbert.is-fitted > svg.herbert-escape { transform: scale(var(--herbert-fit, 1)); transform-origin: 100% 0; }
+.herbert.is-fitted > svg.herbert-escape-nasturtium { transform-origin: 0 100%; }
 .herbert-escape [data-tell] { pointer-events: auto; cursor: pointer; }
 .herbert.sky-dark .herbert-escape { filter: brightness(0.72) saturate(0.8); }
 .hn-nasturtium-out { transform-origin: 0 0; animation: hn-bough 9s ease-in-out infinite alternate; }

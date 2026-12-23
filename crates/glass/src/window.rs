@@ -1014,21 +1014,35 @@ fn row(ui: &mut Ui, name: &str, value: &str) {
     });
 }
 
-/// The glass window is a program of its own, without an app around it: in the Dock it would stand with the
-/// picture of a bare program. It is given the app's icon.
+/// The glass window is a program of its own, and it stands in the Dock while it is open, as the simple window
+/// does. Inside the app's package macOS counts it as the app, and the app is a menu-bar app (Info.plist,
+/// LSUIElement), which the window library leaves as the package says: so the glass window had no place in the
+/// Dock at all and was not among the apps to switch to. (Tobi, 2026-12-23: "Only when in 'Simple' appearance, the
+/// Neutron app icon pops up in the doc, but not when in 'Glass'.") It says itself that it is a regular app. The
+/// Dock then shows the package's icon and name; outside a package (a developer's run) it would show the picture
+/// of a bare program, and is given the app's icon.
 #[cfg(target_os = "macos")]
-fn dock_icon() {
+fn in_the_dock() {
     use objc2::{AnyThread, MainThreadMarker};
+    use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy, NSImage};
     let Some(main) = MainThreadMarker::new() else { return };
-    let data = objc2_foundation::NSData::with_bytes(include_bytes!("../../../resources/icons/app-icon.icns"));
-    if let Some(icon) = objc2_app_kit::NSImage::initWithData(objc2_app_kit::NSImage::alloc(), &data) {
-        #[allow(unsafe_code)]
-        // SAFETY: on the main thread (the marker says so), with an image that lives through the call; the
-        // application keeps its own reference.
-        unsafe {
-            objc2_app_kit::NSApplication::sharedApplication(main).setApplicationIconImage(Some(&icon));
+    let app = NSApplication::sharedApplication(main);
+    app.setActivationPolicy(NSApplicationActivationPolicy::Regular);
+    if objc2_foundation::NSBundle::mainBundle().bundleIdentifier().is_none() {
+        let data = objc2_foundation::NSData::with_bytes(include_bytes!("../../../resources/icons/app-icon.icns"));
+        if let Some(icon) = NSImage::initWithData(NSImage::alloc(), &data) {
+            #[allow(unsafe_code)]
+            // SAFETY: on the main thread (the marker says so), with an image that lives through the call; the
+            // application keeps its own reference.
+            unsafe {
+                app.setApplicationIconImage(Some(&icon));
+            }
         }
     }
+    // (an app that has just become a regular one is put in front once more: its window is there, and so is its
+    // name in the menu bar)
+    #[allow(deprecated)]
+    app.activateIgnoringOtherApps(true);
 }
 
 /// The window without a title bar of its own, as the simple window is on the Mac (crates/app/src/window.rs: the
@@ -1130,7 +1144,7 @@ impl App for Window {
         self.system_dark = window.theme() == Some(rust_glass::winit::window::Theme::Dark);
         #[cfg(target_os = "macos")]
         {
-            dock_icon();
+            in_the_dock();
             self.seamless = seamless::made(window);
         }
     }

@@ -36,5 +36,5 @@ regex = "1"
 # bar of its own, the window's buttons standing in the side panel as in the simple window)
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
-objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSImage", "NSResponder", "NSView", "NSWindow", "NSButton", "NSControl"] }
-objc2-foundation = { version = "0.3", features = ["NSData", "NSGeometry"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSRunningApplication", "NSImage", "NSResponder", "NSView", "NSWindow", "NSButton", "NSControl"] }
+objc2-foundation = { version = "0.3", features = ["NSBundle", "NSData", "NSGeometry", "NSString"] }

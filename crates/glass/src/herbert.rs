@@ -848,7 +848,13 @@ fn paint_from(ui: &mut Ui, origin: Vec2, card: Option<Rect>, parts: &[(&Part, f3
                     painter.fill(rect, oval(rect), colour(*rgb, alpha * shows));
                 }
                 Item::Hit { .. } => {}
-                Item::Wash { x, y, w, h, top, bottom } => painter.gradient(place(x + w / 2.0, y + h / 2.0, *w, *h), 0.0, colour(top.0, top.1), colour(bottom.0, bottom.1), vec2(0.0, 1.0)),
+                // (a wash is the sky's colour: it reaches from one edge of the card to the other, however much wider
+                // than the drawing the card is)
+                Item::Wash { x, y, w, h, top, bottom } => {
+                    let rect = place(x + w / 2.0, y + h / 2.0, *w, *h);
+                    let rect = card.map_or(rect, |card| Rect { min: vec2(card.min.x.min(rect.min.x), rect.min.y), max: vec2(card.max.x.max(rect.max.x), rect.max.y) });
+                    painter.gradient(rect, 0.0, colour(top.0, top.1), colour(bottom.0, bottom.1), vec2(0.0, 1.0));
+                }
             };
             match thing.cut {
                 // (what moves behind a cut that stands still: his eyelid behind the eye's opening)
@@ -975,6 +981,20 @@ mod tests {
 #[cfg(test)]
 mod moving {
     use super::*;
+
+    /// In a low card, which is much wider than his surroundings are drawn, the sky is still one wash from edge to
+    /// edge, and nothing large and round stands in it (the sky had become a block with edges, and the sun's and
+    /// the moon's glow discs on it: what looked like ghosts while the window was made lower).
+    #[test]
+    fn a_low_card_has_its_whole_sky() {
+        for width in [223, 400, 900] {
+            let card = build(&Moment { date: (2026, 12, 23), hour: 17, minute: 39, place: (50.9, 10.0), ahead: 1.0, width, glass_from: 4.8 }, "").expect("a card");
+            let things = || card.parts.iter().flat_map(|part| part.things.iter());
+            assert!(things().any(|thing| matches!(thing.item, Item::Wash { .. })), "{width}: no wash");
+            let blocks = things().filter(|thing| matches!(&thing.item, Item::Body { pieces, .. } if pieces.iter().any(|piece| piece.w > 150.0 && piece.h > 100.0))).count();
+            assert_eq!(blocks, 0, "{width}: the sky as a block");
+        }
+    }
 
     /// He blinks: for a moment each eyelid comes down over its eye (21 of his units), and is up again; it is
     /// painted cut to the eye's round opening. When, his mind says (mind.rs). And the plants beside him sway.

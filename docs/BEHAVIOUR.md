@@ -98,7 +98,8 @@ Settings → General → Interface has three choices. **Simple** is the window e
 - Where the glass cannot be drawn (its program is missing, cannot start, or finds no graphics card it can use), the simple window opens instead, on the page that was asked for, and stays the window until the app is started again. The setting keeps what was chosen. bridge.log says why (`[glass] …`).
 - The glass window draws a new picture thirty times a second while Herbert moves, and none while nothing moves. While another window covers it, it has nothing to draw on, and it then waits a thirtieth of a second between two tries instead of trying thousands of times a second.
 - Closing the glass window ends its program; the app goes on in the menu bar and starts it again when the window is opened.
-- On the Mac the glass window stands in the Dock with the app's icon, as a program of its own: its name there is `neutron-glass` for now, and quitting it from the Dock closes only the window.
+- On the Mac the glass window stands in the Dock while it is open, with the app's icon and name, as the simple window does. It is a program of its own inside the app's package: macOS counts it as the app, which is a menu-bar app, so the program says itself that it is a regular app when its window is made (`in_the_dock`, window.rs). Quitting it from the Dock closes only the window; the app goes on in the menu bar.
+- **Herbert's card in a short side panel (both windows):** the card takes the room between the pages and the accounts, up to its full 250 px, and he and his surroundings become smaller with it; with less than 60 px for the card he is gone until there is room again. (The simple window had two sizes up to here, 250 and 150 px, and showed nothing below that.) In a low card, which is much wider than his surroundings are drawn, the sky still reaches from edge to edge.
 
 ## Herbert and the Pro Version (1.0.6)
 

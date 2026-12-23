@@ -466,6 +466,10 @@ fn leaning(names: &crate::shapes::Names) -> Lean {
     }
 }
 
+/// How wide his surroundings are drawn at most, in his units (nature_art.rs: from 104 left of his frame to 104
+/// right of it).
+const DRAWN_WIDE: f32 = 408.0;
+
 /// The card's shapes as things to paint. `glass_from`: how thick (in the card's units) a thing in his surroundings
 /// has to be to be glass at the size the card is shown; Herbert's own shapes are glass from 2 units.
 pub fn of(shapes: &[Shape], card: (f32, f32, f32, f32), glass_from: f32) -> Vec<Thing> {
@@ -619,8 +623,13 @@ fn filling(shape: &Shape, picture: &Picture, card: (f32, f32, f32, f32), glass_f
     let (x0, x1) = (core.iter().map(|index| index % width).min().unwrap_or(0), core.iter().map(|index| index % width).max().unwrap_or(0) + 1);
     let (y0, y1) = (core[0] / width, core[core.len() - 1] / width + 1);
     let ((left, upper), (right, lower)) = (picture.unit(x0 as f32, y0 as f32), picture.unit(x1 as f32, y1 as f32));
-    // A wash over the whole card (the sky's colour): paint, top to bottom.
-    if (right - left) * (lower - upper) > 0.6 * card.2 * card.3 {
+    // A wash over the whole card (the sky's colour): paint, top to bottom. "The whole card" is the whole of what
+    // the drawing has: it is 408 units wide at most, and a low card is wider than that in his units (a card a
+    // third as high shows three times as many of them from side to side). Measured against such a card's own
+    // width the sky was no wash any more but a shape with edges, a lighter block behind him with the sun's and
+    // the moon's glow as discs on it. (Tobi, 2026-12-23: "when the card resizes with the height of the window,
+    // ghosting artifacts are visible".)
+    if (right - left) * (lower - upper) > 0.6 * card.2.min(DRAWN_WIDE) * card.3 {
         let middle = (x0 + x1) / 2;
         let (a, b) = (picture.at(middle, (y0 + 2).min(height - 1)), picture.at(middle, y1.saturating_sub(3)));
         items.push(Item::Wash { x: left, y: upper, w: right - left, h: lower - upper, top: (picture.colour[a], picture.cover[a] * shows), bottom: (picture.colour[b], picture.cover[b] * shows) });

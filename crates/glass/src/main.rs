@@ -98,7 +98,7 @@ fn software(adapter: &str) -> bool {
     ["llvmpipe", "lavapipe", "swiftshader", "softpipe", "basic render driver", "software rasterizer", "(cpu)"].iter().any(|known| name.contains(known))
 }
 
-/// The window's icon on Linux and Windows (the Mac has the app's icon in the Dock: window.rs, `dock_icon`).
+/// The window's icon on Linux and Windows (the Mac has the app's icon in the Dock: window.rs, `in_the_dock`).
 fn icon() -> Option<rust_glass::WindowIcon> {
     if cfg!(target_os = "macos") {
         return None;

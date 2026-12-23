@@ -8,7 +8,7 @@
 //! - `react(name, { text, duration, vars })`: a short reaction (reactions.rs)
 //! - `look_at(x, y, hold_ms)`: page coordinates
 //! - `greet(hour)`, `encourage(in_sleep)`, `hush()`, `touch(part)`, `live_a_little()`
-//! - `set_pending(n)`, `set_busy(bool)`, `set_enabled(bool)`, `set_size(Size)`
+//! - `set_pending(n)`, `set_busy(bool)`, `set_enabled(bool)`, `set_fit(scale)`
 //! - `set_chattiness(0 | 1 | 2)`, `set_quiet_hours([from, to])`, `set_user_name(name)`, `set_season(name)`
 //! - `on("state" | "say" | "react" | "milestone" | "enabled", listener)`, `off`, `stats()`, `destroy()`
 //!
@@ -117,12 +117,6 @@ pub struct Settings {
     pub typewriter: bool,
     /// Herbert's own, "MM-DD".
     pub birthday: &'static str,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Size {
-    Normal,
-    Compact,
 }
 
 /// What he has done since he appeared.
@@ -1647,8 +1641,32 @@ impl Herbert {
         self
     }
 
-    pub fn set_size(&self, size: Size) -> &Self {
-        self.inner.toggle("is-compact", size == Size::Compact);
+    /// His card as high as the side panel has room for: `scale` of its full 250 px (1: all of it), and he and
+    /// everything around him smaller by the same. (2.0.0, Tobi, 2026-12-23: as the glass window does it. Until
+    /// then there were two sizes, 250 px and 150 px, and below that he was gone: "the card disappears too fast".)
+    /// While the room changes the card follows at once, without the slow change of height it has when he is
+    /// sent away and comes back.
+    pub fn set_fit(&self, scale: f64) -> &Self {
+        thread_local! {
+            static FOLLOWING: std::cell::Cell<i32> = const { std::cell::Cell::new(0) };
+        }
+        let scale = scale.clamp(0.0, 1.0);
+        let fitted = scale < 0.999;
+        let style = self.inner.root.style();
+        // (what his card has is read from the card itself: taken away and made anew, he starts at full height)
+        let (now, before) = (if fitted { format!("{scale:.3}") } else { String::new() }, style.get_property_value("--herbert-fit").unwrap_or_default());
+        if now == before.trim() {
+            return self;
+        }
+        self.inner.toggle("is-fitted", fitted);
+        self.inner.toggle("is-small", scale < 0.8);
+        let _ = if fitted { style.set_property("--herbert-fit", &now) } else { style.remove_property("--herbert-fit").map(|_| ()) };
+        self.inner.add("is-following");
+        web::clear_timeout(FOLLOWING.get());
+        let root = self.inner.root.clone();
+        FOLLOWING.set(web::after(300, move || {
+            let _ = root.class_list().remove_1("is-following");
+        }));
         self
     }
 
