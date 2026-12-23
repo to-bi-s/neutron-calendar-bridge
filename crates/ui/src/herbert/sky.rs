@@ -596,16 +596,18 @@ pub fn heaven(days: f64, latitude: f64, longitude: f64) -> Heaven {
 pub fn spot(stand: Stand, latitude: f64) -> (f64, f64) {
     let sideways = if latitude >= 0.0 { stand.round } else { -((180.0 - stand.round + 540.0) % 360.0 - 180.0) };
     // (sixty degrees to either side fill the card of a side panel at its usual width, which shows his units from
-    // about -21 to 221: a winter sun, which rises in the south-east and stays low, then comes up well to his left
+    // about -40 to 240: a winter sun, which rises in the south-east and stays low, then comes up well to his left
     // and goes down well to his right instead of spending the day behind him; a summer sun that rises further round
-    // than that climbs at the card's edge first. The reach of 107 is Tobi's choice from five (2.0.0; 92 before, which
-    // kept the sun inside his own frame): the furthest at which the whole disc stays in view at that width, its
-    // outer rays reaching past the edge. A wider panel shows the same path with room around it.)
+    // than that climbs at the card's edge first. The reach is the furthest at which the whole disc stays in view
+    // at that width, its outer rays reaching past the edge: 125 since the panel comes 338 wide (Tobi, 2026-12-23,
+    // of a setting winter sun behind the rainbow's foot: "increase the radius of the sun's travel"); 107 while it
+    // came 283 wide, his choice from five; 92 at first, which kept the sun inside his own frame. A wider panel
+    // shows the same path with room around it.)
     (100.0 + REACH * (sideways / 60.0).clamp(-1.0, 1.0), HORIZON - stand.height / 90.0 * 216.0)
 }
 
 /// How far to either side of his middle the sun, the moon and the planets go, in his frame's units.
-pub const REACH: f64 = 107.0;
+pub const REACH: f64 = 125.0;
 
 /// The height of the horizon in his frame.
 pub const HORIZON: f64 = 150.0;
@@ -918,9 +920,11 @@ mod tests {
         assert!(across(SYDNEY, 8.0).0 > across(SYDNEY, 12.0).0 && across(SYDNEY, 12.0).0 > across(SYDNEY, 16.0).0);
         assert!((across(GERMANY, 12.0).0 - 100.0).abs() < 4.0 * REACH / 92.0 && across(GERMANY, 12.0).1 < across(GERMANY, 8.0).1);
         // at its furthest to the side the whole disc (14 units from its middle) is in view in a side panel of the
-        // usual width, which shows his units from -21 to 221
+        // usual width (338 points, his card 306 of them), which shows his units from -40 to 240; and it is clear of
+        // his rainbow, whose outer band stands on 10 and 190, its outer edge at about 4 and 196
         let furthest = spot(Stand { round: -90.0, height: 0.0 }, GERMANY.0).0;
-        assert!(furthest - 14.0 >= -21.0 && 200.0 - furthest + 14.0 <= 221.0, "{furthest}");
+        assert!(furthest - 14.0 >= -40.0 && 200.0 - furthest + 14.0 <= 240.0, "{furthest}");
+        assert!(furthest + 12.0 < 4.0, "{furthest}");
     }
 
     #[test]

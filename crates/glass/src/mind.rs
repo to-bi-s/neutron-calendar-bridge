@@ -150,6 +150,8 @@ pub struct Mind {
     /// The reaction that plays, and when it is over.
     reaction: Option<(&'static Reaction, f64)>,
     pub bubble: Option<Bubble>,
+    /// The pointer rests on his speech bubble (said anew in every frame it does): until then it stays.
+    held_until: f64,
     /// Lines waiting behind the one he is saying (at most three), each with the time it takes to say; and when
     /// the next of them comes.
     queue: VecDeque<(String, f64)>,
@@ -178,6 +180,12 @@ pub struct Mind {
     last_activity: Option<f64>,
     last_minute: Option<(u32, u32)>,
     next_life: Option<f64>,
+    /// His next blink, and when the last one began; his next glance at nothing in particular; and when the
+    /// pointer last moved.
+    next_blink: Option<f64>,
+    blinked: f64,
+    next_wander: Option<f64>,
+    pointer_moved: f64,
     next_encouragement: Option<f64>,
     milestone: Option<(f64, u32)>,
     /// Where the pointer was over him lately (across, when), for dizziness; and when he was last dizzy.
@@ -207,6 +215,7 @@ impl Default for Mind {
             mood: State::Idle,
             reaction: None,
             bubble: None,
+            held_until: 0.0,
             queue: VecDeque::new(),
             next_line: None,
             bags: HashMap::new(),
@@ -223,6 +232,10 @@ impl Default for Mind {
             last_activity: None,
             last_minute: None,
             next_life: None,
+            next_blink: None,
+            blinked: -1e9,
+            next_wander: None,
+            pointer_moved: -1e9,
             next_encouragement: None,
             milestone: None,
             swirl: Vec::new(),
@@ -507,6 +520,33 @@ impl Mind {
         was
     }
 
+    /// How long ago his last blink began, in seconds (long ago, if he has not blinked yet).
+    pub fn since_blink(&self) -> f32 {
+        (self.time - self.blinked).min(crate::herbert::NO_BLINK as f64) as f32
+    }
+
+    /// The pointer moved somewhere in the window: his eyes follow it, and do not wander meanwhile.
+    pub fn pointer_moves(&mut self, now: f64) {
+        self.pointer_moved = now;
+    }
+
+    /// The pointer rests on his speech bubble: it does not go while it does. (mod.rs: `bubble_held`)
+    pub fn hold_bubble(&mut self, now: f64) {
+        self.held_until = now + 0.3;
+    }
+
+    /// Whether the pointer rests on his speech bubble at the moment (for the tests).
+    #[cfg(test)]
+    pub fn held(&self) -> bool {
+        self.held_until > self.time
+    }
+
+    /// A click on his speech bubble: it goes at once, and what waited behind it. (mod.rs: `on_pointer_down`)
+    pub fn dismiss_bubble(&mut self) {
+        self.held_until = 0.0;
+        self.hush();
+    }
+
     /// A short touch on a part of him.
     pub fn touch(&mut self, part: &str) {
         self.heard.asked.borrow_mut().push(Asked::Touch(part.to_string()));
@@ -724,7 +764,8 @@ impl Mind {
             if now >= bubble.read {
                 self.sparkling = false;
             }
-            if now >= bubble.until || (now >= bubble.read && !self.queue.is_empty()) {
+            // (while the pointer rests on it, it stays: somebody is reading)
+            if now >= self.held_until && (now >= bubble.until || (now >= bubble.read && !self.queue.is_empty())) {
                 self.bubble = None;
                 if !self.queue.is_empty() {
                     self.next_line = Some(now + 0.35);
@@ -850,6 +891,24 @@ impl Mind {
             self.next_life = Some(now + LIFE_EVERY * (0.6 + 0.8 * self.random()));
             self.live_a_little(now, texts);
         }
+        // He blinks, at no fixed pace: every two to five seconds, more often when he is curious or somebody's
+        // pointer rests on him, seldom when his eyes are heavy; not asleep. (mod.rs: `schedule_blink`)
+        if self.next_blink.is_none_or(|at| now >= at) {
+            if self.next_blink.is_some() && self.mood != State::Asleep {
+                self.blinked = now;
+            }
+            let (least, most) = if self.drowsy { (4.0, 9.0) } else if self.mood == State::Curious || self.hovered.is_some() { (0.9, 2.6) } else { (1.8, 5.2) };
+            self.next_blink = Some(now + least + (most - least) * self.random());
+        }
+        // Every few seconds, when nothing else is going on, a small glance somewhere. (mod.rs: `schedule_wander`)
+        if self.next_wander.is_none_or(|at| now >= at) {
+            let idle = self.mood != State::Asleep && self.reaction.is_none() && self.looks_at.is_none_or(|(_, until)| now >= until) && now - self.pointer_moved > 4.0;
+            if self.next_wander.is_some() && idle {
+                let (x, y, hold) = (100.0 - 110.0 + 220.0 * self.random(), 68.0 - 60.0 + 140.0 * self.random(), 0.9 + 0.9 * self.random());
+                self.looks_at = Some(((x as f32, y as f32), now + hold));
+            }
+            self.next_wander = Some(now + 3.5 + 4.5 * self.random());
+        }
         // Something kind, every minute in which nothing else is going on.
         if self.next_encouragement.is_some_and(|at| now >= at) {
             self.next_encouragement = Some(now + ENCOURAGE_EVERY);
@@ -874,6 +933,7 @@ impl Mind {
     #[cfg(test)]
     pub fn without_small_life(&mut self) {
         (self.next_life, self.next_encouragement, self.last_activity) = (None, None, None);
+        (self.next_blink, self.next_wander) = (Some(f64::MAX), Some(f64::MAX));
         self.last_minute = Some((99, 99));
         self.wall = Some(Wall { date: (2027, 3, 3), weekday: 3, hour: 12, minute: 99 });
     }
@@ -1192,6 +1252,88 @@ mod tests {
         mind.feed(&json!({ "accounts": [unlocked] }));
         mind.tick(400.2, 12, &texts);
         assert!(mind.classes().contains("react-thanks"), "{}", mind.classes());
+    }
+
+    /// His speech bubble stays while the pointer rests on it, past the time it lingers by itself; when the pointer
+    /// has left it goes; and a click on it takes it away at once.
+    #[test]
+    fn the_pointer_holds_his_bubble_and_a_click_takes_it_away() {
+        let (mut mind, texts) = (Mind::default(), Texts::from(&json!({ "language": "en", "catalog": {} })));
+        mind.tick(0.0, 12, &texts);
+        mind.without_small_life();
+        // (what he says when the window opens, and what waits behind it, has had its time)
+        for second in 1..200 {
+            mind.tick(f64::from(second), 12, &texts);
+        }
+        mind.tick(200.0, 12, &texts);
+        mind.touch("face");
+        mind.tick(200.1, 12, &texts);
+        let said = mind.bubble.as_ref().map(|said| said.text.clone()).expect("a line");
+        // (its time is over: it has been said, and it has lingered)
+        if let Some(bubble) = &mut mind.bubble {
+            (bubble.read, bubble.until) = (200.2, 200.3);
+        }
+        for tenth in 0..20 {
+            let now = 200.4 + f64::from(tenth) * 0.1;
+            mind.hold_bubble(now);
+            mind.tick(now, 12, &texts);
+        }
+        assert_eq!(mind.bubble.as_ref().map(|said| said.text.clone()), Some(said), "its time is over, and it is still there");
+        assert!(mind.held());
+        mind.tick(203.0, 12, &texts);
+        assert!(mind.bubble.is_none() && !mind.held(), "the pointer has left: it goes");
+        mind.touch("face");
+        mind.tick(600.0, 12, &texts);
+        assert!(mind.bubble.is_some());
+        mind.hold_bubble(600.1);
+        mind.dismiss_bubble();
+        mind.tick(600.1, 12, &texts);
+        assert!(mind.bubble.is_none());
+    }
+
+    /// He blinks at no fixed pace, every two to five seconds, more often with the pointer on him; and when
+    /// nothing else is going on his eyes wander, a second or two at a time, and not while the pointer moves.
+    #[test]
+    fn he_blinks_now_and_then_and_his_eyes_wander() {
+        let (mut mind, texts) = (Mind::default(), Texts::from(&json!({ "language": "en", "catalog": {} })));
+        mind.tick(0.0, 12, &texts);
+        mind.without_small_life();
+        (mind.next_blink, mind.next_wander) = (None, None);
+        let (mut blinks, mut last, mut gaps, mut glances, mut looked) = (0, 0.0, Vec::new(), 0, false);
+        for tenth in 1..3000 {
+            let now = 300.0 + f64::from(tenth) * 0.1;
+            mind.tick(now, 12, &texts);
+            if mind.since_blink() < 0.05 {
+                if blinks > 0 {
+                    gaps.push(now - last);
+                }
+                (blinks, last) = (blinks + 1, now);
+            }
+            let looks = mind.looks_at.is_some_and(|(_, until)| now < until);
+            if looks && !looked {
+                glances += 1;
+            }
+            looked = looks;
+        }
+        assert!(blinks > 60 && blinks < 170, "{blinks} blinks in five minutes");
+        assert!(gaps.iter().all(|gap| (1.7..5.4).contains(gap)), "{gaps:?}");
+        assert!(gaps.iter().any(|gap| *gap < 3.0) && gaps.iter().any(|gap| *gap > 4.0), "no two alike");
+        assert!(glances > 25 && glances < 90, "{glances} glances in five minutes");
+        // (while the pointer moves, his eyes are on it: they do not wander)
+        mind.looks_at = None;
+        for tenth in 1..600 {
+            let now = 700.0 + f64::from(tenth) * 0.1;
+            mind.pointer_moves(now);
+            mind.tick(now, 12, &texts);
+            assert!(mind.looks_at.is_none_or(|(_, until)| now >= until), "at {now}");
+        }
+        // (asleep he does not blink)
+        mind.mood = State::Asleep;
+        let before = mind.blinked;
+        for second in 0..60 {
+            mind.tick(800.0 + f64::from(second), 12, &texts);
+        }
+        assert_eq!(mind.blinked, before);
     }
 
     #[test]

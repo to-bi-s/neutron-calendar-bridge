@@ -556,13 +556,35 @@ impl Window {
             if moved || pressed || !typed.is_empty() {
                 self.mind.activity(now);
             }
+            if moved {
+                self.mind.pointer_moves(now);
+            }
             // (what is typed into a password field is nobody's business, not even his)
             if !typed.is_empty() && self.signing_in().is_none() && !self.forms.unlocking {
                 self.mind.typed(&typed, now);
             }
+            // His speech bubble, where there is one: the pointer resting on it holds it (somebody is reading), and
+            // a click on it takes it away at once. What happens on it does not reach what lies under it.
+            let said = self.mind.bubble.as_ref().map(|said| said.text.clone());
+            let bubble = said.map(|text| crate::herbert::bubble_place(ui, card.shrink2(vec2(0.0, 8.0)), &text));
+            let on_bubble = pointer.is_some_and(|at| bubble.is_some_and(|bubble| bubble.contains(at)));
+            if on_bubble {
+                self.mind.hold_bubble(now);
+                if pressed {
+                    self.mind.dismiss_bubble();
+                }
+            }
             match pointer {
+                _ if on_bubble => {}
                 // (the pointer swirling over him makes him dizzy)
                 Some(at) if card.contains(at) && moved => self.mind.stroke(at.x, now),
+                // (a press beside his card on what has left it, a shoot of the vine or of the nasturtium: he tells
+                // about it, as about what stands on his card)
+                Some(at) if pressed && !card.contains(at) && matches!(self.herbert.under(at), Some(crate::herbert::Under::Thing(_))) => {
+                    if let Some(crate::herbert::Under::Thing(thing)) = self.herbert.under(at) {
+                        self.mind.tell(&thing);
+                    }
+                }
                 // (a press elsewhere in the window: what he said goes, and he looks there)
                 Some(at) if pressed && !card.contains(at) => {
                     let there = self.herbert.in_his_units(at).unwrap_or((100.0, 68.0));
@@ -580,12 +602,20 @@ impl Window {
             self.world.tick(now, &self.herbert.moment(card), self.herbert.night(), &mut self.mind);
             let visitors: Vec<_> = self.world.visitors.iter().map(|visitor| (visitor.part.clone(), (now - visitor.born) as f32, visitor.behind)).collect();
             let glance = self.world.glance(now, self.mind.reacting()).or(self.mind.glance());
-            self.herbert.card(ui, card, &self.mind.classes(), glance, &visitors);
+            self.herbert.card(ui, card, &self.mind.classes(), glance, self.mind.since_blink(), &visitors);
+            // The pointer is a hand over what answers a click: his speech bubble, an egg (which wobbles when the
+            // pointer comes), and everything he can tell about, on his card and beside it. (nature.css: `cursor`)
+            let on_egg = self.world.point_at(pointer.filter(|at| card.contains(*at) && !on_bubble).and_then(|at| self.herbert.in_his_units(at)).map(|(x, y)| (f64::from(x), f64::from(y))), now);
+            if on_bubble || on_egg || pointer.is_some_and(|at| matches!(self.herbert.under(at), Some(crate::herbert::Under::Thing(_)))) {
+                ui.ctx.cursor = rust_glass::context::Cursor::Pointer;
+            }
             // Touches, as in the simple window. A press on his card is remembered with what it lies on: a thing
             // around him that he can tell about, or a part of him (his face, where it lies on nothing else). Let
             // go within half a second it is a touch; held longer on him it is petting, for as long as it is held.
             // A double click on him makes him dance. And the pointer resting on him is something he notices.
             let touched = ui.interact(Id::new("herbert"), card, Sense::Click);
+            // (what happens on his speech bubble is the bubble's: no touch, and no pointer resting on him)
+            let touched = if on_bubble { Response { hovered: false, held: false, pressed: false, released: false, clicked: false, double_clicked: false, ..touched } } else { touched };
             self.mind.hover(touched.hovered, now);
             // (an egg of the Easter days, wherever it hides: found with the press, and the press is over)
             let egg = touched.pressed && pointer.and_then(|at| self.herbert.in_his_units(at)).is_some_and(|(x, y)| self.world.find_egg((f64::from(x), f64::from(y)), now, &mut self.mind));
@@ -1433,6 +1463,32 @@ mod tests {
         click(&mut app, page, 2);
         click(&mut app, page, 2);
         assert!(!app.mind.classes().contains("is-reacting"));
+    }
+
+    /// What has left his card can be asked about: a click on a shoot of the vine beside the card's corner makes
+    /// him tell about the vine.
+    #[test]
+    fn a_shoot_beside_his_card_tells() {
+        use crate::herbert::Under;
+        let Ok(mut host) = Headless::new(1060, 820, 1.0) else { return };
+        let mut app = window(None);
+        app.state["accounts"][0]["proUnlocked"] = json!(true);
+        app.herbert.pinned = Some(((2027, 8, 8), 11));
+        app.texts = Texts::from(&json!({ "language": "en", "catalog": {} }));
+        <Window as App>::setup(&mut app, &mut host.ctx);
+        app.mind.without_small_life();
+        for _ in 0..12 {
+            host.step(&mut app, 0.5, &[]);
+        }
+        // (his card ends 14 points before the panel's edge: the shoots are looked for beyond it)
+        let right = app.side - 14.0;
+        let beside = (300..560).step_by(2).flat_map(|y| (0..13).map(move |x| vec2(right + 0.5 + x as f32, y as f32))).find(|at| app.herbert.under(*at) == Some(Under::Thing("vine".into())));
+        let at = beside.expect("a shoot of the vine beside his card");
+        host.step(&mut app, 0.05, &[Event::PointerMoved(at)]);
+        host.step(&mut app, 0.05, &[Event::PointerDown]);
+        host.step(&mut app, 0.05, &[Event::PointerUp]);
+        host.step(&mut app, 0.1, &[]);
+        assert!(app.mind.classes().contains("react-tell") && app.mind.bubble.is_some(), "{}", app.mind.classes());
     }
 
     #[test]

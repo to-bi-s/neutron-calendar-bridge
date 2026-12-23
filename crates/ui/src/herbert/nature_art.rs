@@ -1356,10 +1356,16 @@ pub fn still(date: almanac::Date, hour: u32, place: (f64, f64), ahead: f64) -> S
 /// The same; `eggs`: with the eggs of the Easter days lying about (one of them found). Without them for whoever
 /// lays them out itself, to have them found (the window of glass).
 pub fn still_with(date: almanac::Date, hour: u32, place: (f64, f64), ahead: f64, eggs: bool) -> Still {
+    still_at(date, hour, 0, place, ahead, eggs)
+}
+
+/// The same at a minute of the hour: the sun, the moon and the stars stand where they stand then (what grows and
+/// what comes by goes by the hour).
+pub fn still_at(date: almanac::Date, hour: u32, minute: u32, place: (f64, f64), ahead: f64, eggs: bool) -> Still {
     let garden = almanac::garden(date);
     let air = almanac::air(date, hour);
     let occasions = almanac::occasions(date, hour);
-    let days = (date.number() - 730_120) as f64 + (f64::from(hour) - ahead - 12.0) / 24.0;
+    let days = (date.number() - 730_120) as f64 + (f64::from(hour) + f64::from(minute) / 60.0 - ahead - 12.0) / 24.0;
     let heaven = crate::herbert::sky::heaven(days, place.0, place.1);
     let night = crate::herbert::sky::light(heaven.sun.height).dark;
     static CARD: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);

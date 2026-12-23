@@ -122,7 +122,7 @@ fn card(words: &[String]) -> Result<(), String> {
     let [year, month, on] = numbers[..] else { return Err("the day as year-month-day".into()) };
     let scale = words.get(3).and_then(|scale| scale.parse::<f32>().ok()).unwrap_or(2.6);
     let width = words.get(4).and_then(|width| width.parse::<f32>().ok()).unwrap_or(374.8);
-    let moment = herbert::Moment { date: (year as i32, month, on), hour, place: (50.9, 10.0), ahead: 1.0, width: width.round() as u32, glass_from: 3.2 / scale }; // (a large picture: glass from 3.2 points)
+    let moment = herbert::Moment { date: (year as i32, month, on), hour, minute: 0, place: (50.9, 10.0), ahead: 1.0, width: width.round() as u32, glass_from: 3.2 / scale }; // (a large picture: glass from 3.2 points)
     // (the moment of its movements: `--at 1.5`, seconds)
     let time = words.iter().position(|word| word == "--at").and_then(|at| words.get(at + 1)).and_then(|time| time.parse::<f32>().ok()).unwrap_or(0.0);
     let started = std::time::Instant::now();
@@ -191,6 +191,8 @@ fn picture(words: &[String]) -> Result<(), String> {
         let numbers: Vec<u32> = words.get(at + 1).map(String::as_str).unwrap_or("").split('-').filter_map(|part| part.parse().ok()).collect();
         let ([year, month, on], Some(hour)) = (numbers[..].try_into().unwrap_or([2027, 8, 8]), words.get(at + 2).and_then(|hour| hour.parse::<u32>().ok())) else { return Err("--herbert <year-month-day> <hour>".into()) };
         app.herbert.pinned = Some(((year as i32, month, on), hour));
+        // (and at a minute of that hour: `--minute 25`)
+        app.herbert.pinned_minute = after("--minute").and_then(|minute| minute.parse().ok()).unwrap_or(0);
         app.herbert.frozen = Some(after("--at").and_then(|time| time.parse().ok()).unwrap_or(0.0));
     }
     app.forced_dark = if words.iter().any(|word| word == "--dark") { Some(true) } else if words.iter().any(|word| word == "--light") { Some(false) } else { None };

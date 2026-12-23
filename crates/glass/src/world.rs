@@ -107,12 +107,14 @@ pub struct World {
     /// well); and those that lie on his card, each with its thing's key.
     pub found: (String, Vec<u32>),
     eggs: Vec<(u32, u64)>,
+    /// The egg the pointer is on, which wobbled when the pointer came.
+    wobbling: Option<u32>,
 }
 
 impl Default for World {
     fn default() -> World {
         let seed = chrono::Utc::now().timestamp_nanos_opt().unwrap_or(7) as u64 | 1;
-        World { visitors: Vec::new(), steps: Vec::new(), next_breath: 0.0, next_key: 1, seed, squirrel_busy: false, hedgehog: None, last_watch: -1e9, watching: None, looking: None, drawn_for: None, last_remark: None, last_minute: None, greeted: Vec::new(), greeted_changed: false, found: (String::new(), Vec::new()), eggs: Vec::new() }
+        World { visitors: Vec::new(), steps: Vec::new(), next_breath: 0.0, next_key: 1, seed, squirrel_busy: false, hedgehog: None, last_watch: -1e9, watching: None, looking: None, drawn_for: None, last_remark: None, last_minute: None, greeted: Vec::new(), greeted_changed: false, found: (String::new(), Vec::new()), eggs: Vec::new(), wobbling: None }
     }
 }
 
@@ -178,23 +180,49 @@ impl World {
         for index in 0..art::EGG_PLACES.len() as u32 {
             if !self.eggs.iter().any(|(egg, _)| *egg == index) {
                 // (one that was found before lies there as found, without its hop)
-                self.lay_egg(index, now, false);
+                self.lay_egg(index, now, false, false);
             }
         }
     }
 
-    fn lay_egg(&mut self, index: u32, now: f64, just_found: bool) {
+    fn lay_egg(&mut self, index: u32, now: f64, just_found: bool, wobbles: bool) {
         let (x, y, behind, tilt) = art::EGG_PLACES[index as usize];
         let mut egg = art::egg(index);
         if self.found.1.contains(&index) {
             egg = egg.replacen("hn-egg\"", "hn-egg is-found\"", 1);
+        } else if wobbles {
+            egg = egg.replacen("hn-egg\"", "hn-egg is-wobbling\"", 1);
         }
         let key = self.put(&format!(r#"<g transform="translate({x} {y}) rotate({tilt})">{egg}</g>"#), behind, now, None, false);
-        if !just_found && let Some(laid) = self.visitors.iter_mut().find(|visitor| visitor.key == key) {
+        if !just_found && !wobbles && let Some(laid) = self.visitors.iter_mut().find(|visitor| visitor.key == key) {
             laid.born = now - 60.0;
         }
         self.eggs.retain(|(egg, _)| *egg != index);
         self.eggs.push((index, key));
+    }
+
+    /// The egg that lies at a place of his card and has not been found yet.
+    fn egg_at(&self, at: (f64, f64)) -> Option<u32> {
+        if self.eggs.is_empty() {
+            return None;
+        }
+        art::EGG_PLACES.iter().enumerate().find(|(index, (x, y, _, _))| !self.found.1.contains(&(*index as u32)) && (at.0 - x).hypot(at.1 - (y - 5.5)) <= 7.5).map(|(index, _)| index as u32)
+    }
+
+    /// The pointer is at a place of his card (or nowhere on it): an egg it comes onto wobbles, twice to and fro.
+    /// Says whether it is on an egg. (nature.css: `.hn-egg:hover`)
+    pub fn point_at(&mut self, at: Option<(f64, f64)>, now: f64) -> bool {
+        let egg = at.and_then(|at| self.egg_at(at));
+        if egg != self.wobbling {
+            self.wobbling = egg;
+            if let Some(index) = egg {
+                if let Some((_, key)) = self.eggs.iter().find(|(laid, _)| *laid == index).copied() {
+                    self.take(key);
+                }
+                self.lay_egg(index, now, false, true);
+            }
+        }
+        egg.is_some()
     }
 
     /// A click on his card at a place, in his drawing's units: an egg, if one lies there that was not found yet.
@@ -204,13 +232,13 @@ impl World {
         if self.eggs.is_empty() {
             return false;
         }
-        let near = art::EGG_PLACES.iter().enumerate().find(|(index, (x, y, _, _))| !self.found.1.contains(&(*index as u32)) && (at.0 - x).hypot(at.1 - (y - 5.5)) <= 7.5);
-        let Some((index, _)) = near else { return false };
+        let Some(index) = self.egg_at(at).map(|index| index as usize) else { return false };
+        self.wobbling = None;
         self.found.1.push(index as u32);
         if let Some((_, key)) = self.eggs.iter().find(|(egg, _)| *egg == index as u32).copied() {
             self.take(key);
         }
-        self.lay_egg(index as u32, now, true);
+        self.lay_egg(index as u32, now, true, false);
         let count = self.found.1.len();
         mind.react_counting(if count >= art::EGG_PLACES.len() { "eggsAll" } else { "eggFound" }, None, count as u32);
         self.greeted_changed = true; // (the window writes down what it keeps)
@@ -241,6 +269,9 @@ impl World {
     /// Once a frame: what is over is taken away, the stories go on, and every four seconds something may come by.
     /// `dark`: the stars are out. Nothing comes while his card is not shown (`moment` is the card's).
     pub fn tick(&mut self, now: f64, moment: &Moment, dark: bool, mind: &mut Mind) {
+        // (what comes by is drawn for the hour and the card's width: the minutes, by which only the sun goes on,
+        // change nothing of it)
+        let moment = &Moment { minute: 0, ..moment.clone() };
         if self.drawn_for.as_ref().is_none_or(|(drawn, was_dark)| drawn != moment || *was_dark != dark) {
             // (another hour, or the card has another width: what stands on it was drawn for the old one)
             let fresh = self.drawn_for.is_none();
@@ -729,11 +760,45 @@ mod tests {
     use crate::texts::Texts;
 
     fn moment(date: (i32, u32, u32), hour: u32) -> Moment {
-        Moment { date, hour, place: (50.9, 10.0), ahead: 1.0, width: 223, glass_from: 4.8 }
+        Moment { date, hour, minute: 0, place: (50.9, 10.0), ahead: 1.0, width: 223, glass_from: 4.8 }
     }
 
     /// A winter day with snow in the air: after a while flakes are on his card, each for the time its fall takes,
     /// and they are gone again after it.
+    /// The eggs of the Easter days: six lie on his card, one under the pointer wobbles (once, when the pointer
+    /// comes), a click finds it and he counts, the sixth is a celebration, and the minute going on changes nothing.
+    #[test]
+    fn the_eggs_are_laid_wobble_and_are_found() {
+        let texts = Texts::from(&json!({ "language": "en", "catalog": {} }));
+        let easter = moment((2027, 3, 28), 12);
+        let (mut world, mut mind) = (World::default(), Mind::default());
+        mind.tick(0.0, 12, &texts);
+        mind.without_small_life();
+        world.next_breath = f64::MAX;
+        world.tick(1.0, &easter, false, &mut mind);
+        assert_eq!(world.eggs.len(), 6);
+        let keys: Vec<u64> = world.eggs.iter().map(|(_, key)| *key).collect();
+        // (a minute later: the same eggs, not laid anew)
+        world.tick(2.0, &Moment { minute: 1, ..easter.clone() }, false, &mut mind);
+        assert_eq!(world.eggs.iter().map(|(_, key)| *key).collect::<Vec<_>>(), keys);
+        let (x, y, _, _) = art::EGG_PLACES[3];
+        assert!(!world.point_at(Some((100.0, 60.0)), 3.0) && world.point_at(Some((x, y - 5.5)), 3.0));
+        let wobbling = world.eggs.iter().find(|(egg, _)| *egg == 3).map(|(_, key)| *key);
+        assert_ne!(wobbling, Some(keys[3]), "it is drawn anew, wobbling");
+        assert!(world.point_at(Some((x, y - 5.5)), 3.5));
+        assert_eq!(world.eggs.iter().find(|(egg, _)| *egg == 3).map(|(_, key)| *key), wobbling, "once, not again while the pointer stays");
+        for (index, (x, y, _, _)) in art::EGG_PLACES.iter().enumerate() {
+            assert!(world.find_egg((*x, y - 5.5), 10.0 + index as f64 * 10.0, &mut mind), "egg {index}");
+            assert!(!world.find_egg((*x, y - 5.5), 11.0 + index as f64 * 10.0, &mut mind), "not twice");
+            mind.tick(12.0 + index as f64 * 10.0, 12, &texts);
+            assert!(mind.classes().contains(if index == 5 { "react-eggsAll" } else { "react-eggFound" }), "{index}: {}", mind.classes());
+        }
+        assert_eq!(world.found.1.len(), 6);
+        // (the day after Easter Monday they are gone)
+        world.tick(100.0, &moment((2027, 3, 30), 12), false, &mut mind);
+        assert!(world.eggs.is_empty());
+    }
+
     #[test]
     fn snow_falls_and_is_gone_again() {
         let texts = Texts::from(&json!({ "language": "en", "catalog": {} }));
