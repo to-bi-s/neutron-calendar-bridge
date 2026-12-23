@@ -472,7 +472,7 @@ input:focus {
 .app-shell {
     display: grid;
     /* (the side panel's width: see "the panel's width can be dragged" further down) */
-    grid-template-columns: 283px 1fr;
+    grid-template-columns: 338px 1fr;
     height: 100vh;
     overflow: hidden;
 }
@@ -2429,12 +2429,12 @@ input[type='checkbox']:disabled {
 }
 
 /* The panel's width can be dragged at its right edge, like a side panel in Claude: 235 to 420 px,
-   remembered per window (localStorage), a double-click puts it back to 283 px.
+   remembered per window (localStorage), a double-click puts it back to 338 px.
    2.0.0: these three numbers are named here and read from here by the window's code (theme.rs). Before: 200, 251
    (as wide as Proton Calendar's side panel) and 420. */
 :root {
     --sidebar-min: 235px;
-    --sidebar-default: 283px;
+    --sidebar-default: 338px;
     --sidebar-max: 420px;
 }
 

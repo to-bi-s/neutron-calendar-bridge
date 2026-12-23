@@ -1168,5 +1168,5 @@
   "Automatic": "Automática",
   "Liquid Glass": "Liquid Glass",
   "Simple": "Sencilla",
-  "Liquid Glass is drawn by the graphics card and is still being built: so far it has the side panel, Overview and Settings. Until it is complete, Automatic opens the simple window.": "Liquid Glass lo dibuja la tarjeta gráfica y todavía está en construcción: por ahora tiene el panel lateral, el resumen y los ajustes. Hasta que esté completo, «Automática» abre la ventana sencilla."
+  "Liquid Glass is drawn by the graphics card. Automatic opens the simple window for now; so does Liquid Glass on a computer that cannot draw it.": "Liquid Glass lo dibuja la tarjeta gráfica. «Automática» abre por ahora la ventana sencilla; también Liquid Glass en un ordenador que no puede dibujarlo."
 }

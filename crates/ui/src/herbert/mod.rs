@@ -391,6 +391,13 @@ fn target_node(event: &web_sys::Event) -> Option<Node> {
     event.target()?.dyn_into().ok()
 }
 
+/// Whether what an event happened on is an edge to drag (the page gives such a thing a resizing pointer).
+fn on_a_handle(event: &web_sys::Event) -> bool {
+    let Some(element) = event.target().and_then(|target| target.dyn_into::<Element>().ok()) else { return false };
+    let pointer = web_sys::window().and_then(|window| window.get_computed_style(&element).ok().flatten()).and_then(|style| style.get_property_value("cursor").ok()).unwrap_or_default();
+    pointer.ends_with("-resize")
+}
+
 fn night(hour: u32) -> bool {
     !(6..21).contains(&hour)
 }
@@ -1282,6 +1289,13 @@ impl Inner {
     fn on_double_click(self: &Rc<Self>, event: &web_sys::Event) {
         if self.on_him(event) && !self.on_bubble(event) && self.state.get() != State::Asleep && self.enabled.get() {
             self.react("dance", ReactOptions::default());
+        } else if !self.on_him(event) && self.reaction.get().is_some() && !on_a_handle(event) {
+            // A double click anywhere in the window but on him calms him down: whatever reaction he is in the
+            // middle of (wiggling for joy after a sync, say) is over, and what he was saying with it. As in the
+            // window of glass, where Tobi found it and wanted it kept (2026-12-25: "I want it so"). Not a double
+            // click on an edge that is there to be dragged: that one has its own meaning (it puts the edge back).
+            self.clear_reaction();
+            self.hush();
         }
     }
 

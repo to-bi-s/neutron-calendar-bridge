@@ -9,7 +9,7 @@
  * up), under the names the release carries:
  *
  *   neutron-calendar-bridge-<version>-<arm64|x64>.app.tar.gz (+ .sig), neutron-calendar-bridge-<arm64|x64>.dmg
- *   neutron-calendar-bridge-<version>-<x86_64|arm64>.AppImage, …-<amd64|arm64>.deb, …-x64.exe
+ *   neutron-calendar-bridge-<version>-<x86_64|arm64>.AppImage, …-<amd64|arm64>.deb, …-<x64|arm64>.exe
  *
  * --sign signs the Linux and Windows packages with the update key from the Mac's Keychain (entry "Neutron Calendar
  * Bridge update key"): CI has no key, so that it stays off GitHub. `latest.json` lists only files with a signature
@@ -47,7 +47,8 @@ const UPDATES = [
     [`${NAME}-${version}-amd64.deb`, ['linux-x86_64-deb']],
     [`${NAME}-${version}-arm64.AppImage`, ['linux-aarch64', 'linux-aarch64-appimage']],
     [`${NAME}-${version}-arm64.deb`, ['linux-aarch64-deb']],
-    [`${NAME}-${version}-x64.exe`, ['windows-x86_64', 'windows-x86_64-nsis']]
+    [`${NAME}-${version}-x64.exe`, ['windows-x86_64', 'windows-x86_64-nsis']],
+    [`${NAME}-${version}-arm64.exe`, ['windows-aarch64', 'windows-aarch64-nsis']]
 ];
 
 if (args.includes('--sign')) {

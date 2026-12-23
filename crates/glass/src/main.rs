@@ -72,12 +72,46 @@ fn main() {
     let app = window::Window::new(link::Link::start()).keeping(keep);
     // (the app says how large its window is for the accounts it has: `--size 1060x820`)
     let size = words.iter().position(|word| word == "--size").and_then(|at| words.get(at + 1)).and_then(|size| size.split_once('x')).and_then(|(w, h)| Some((w.parse::<f32>().ok()?, h.parse::<f32>().ok()?))).unwrap_or((1060.0, 720.0));
-    let options = Options { title: "Neutron Calendar Bridge".into(), size, min_size: (900.0, 560.0), ..Options::default() };
+    // On Linux and Windows a computer without a graphics card of its own still has a "graphics adapter": the
+    // processor drawing in its place (llvmpipe and lavapipe on Linux, Microsoft's Basic Render Driver on Windows;
+    // a virtual machine often has nothing else). The glass would be drawn, but slowly, a few pictures a second.
+    // There the app opens its simple window instead. (NEUTRON_GLASS_SOFTWARE=1 lets it be drawn all the same,
+    // for the checks and for whoever wants to see it.)
+    if !cfg!(target_os = "macos")
+        && std::env::var_os("NEUTRON_GLASS_SOFTWARE").is_none()
+        && let Some(adapter) = Headless::new(16, 16, 1.0).ok().map(|probe| probe.describe()).filter(|adapter| software(adapter))
+    {
+        link::say(&json!({ "failed": format!("only the processor draws here, no graphics card ({adapter})") }));
+        std::process::exit(3);
+    }
+    let options = Options { title: "Neutron Calendar Bridge".into(), size, min_size: (900.0, 560.0), icon: icon(), ..Options::default() };
     if let Err(error) = run(options, app) {
         // No Metal, Vulkan or DirectX 12 here, or no window to draw to: the app opens its simple window instead.
         link::say(&json!({ "failed": error }));
         std::process::exit(3);
     }
+}
+
+/// Whether a graphics adapter, by the name it gives, is the processor drawing in a graphics card's place.
+fn software(adapter: &str) -> bool {
+    let name = adapter.to_lowercase();
+    ["llvmpipe", "lavapipe", "swiftshader", "softpipe", "basic render driver", "software rasterizer", "(cpu)"].iter().any(|known| name.contains(known))
+}
+
+/// The window's icon on Linux and Windows (the Mac has the app's icon in the Dock: window.rs, `dock_icon`).
+fn icon() -> Option<rust_glass::WindowIcon> {
+    if cfg!(target_os = "macos") {
+        return None;
+    }
+    let mut reader = png::Decoder::new(std::io::Cursor::new(&include_bytes!("../../../resources/icons/linux/128x128.png")[..])).read_info().ok()?;
+    let mut pixels = vec![0; reader.output_buffer_size()];
+    let info = reader.next_frame(&mut pixels).ok()?;
+    let rgba: Vec<u8> = match info.color_type {
+        png::ColorType::Rgba => pixels[..info.buffer_size()].to_vec(),
+        png::ColorType::Rgb => pixels[..info.buffer_size()].as_chunks::<3>().0.iter().flat_map(|pixel| [pixel[0], pixel[1], pixel[2], 255]).collect(),
+        _ => return None,
+    };
+    Some(rust_glass::WindowIcon { width: info.width, height: info.height, rgba })
 }
 
 /// Herbert's card alone: `--card <year-month-day> <hour> <out.png> [points per unit] [width in his units] [--at <seconds>]`
@@ -145,8 +179,12 @@ fn picture(words: &[String]) -> Result<(), String> {
     if let Some(side) = after("--side").and_then(|side| side.parse::<f32>().ok()) {
         app.side = side;
     }
-    if after("--page").map(String::as_str) == Some("settings") {
-        app.page = window::Page::Settings;
+    if let Some(page) = after("--page").and_then(|page| window::Page::named(page)) {
+        app.page = page;
+    }
+    // (the account that is shown, where a page shows one: `--account b`)
+    if let Some(account) = after("--account") {
+        app.selected = Some(account.clone());
     }
     // (his card as it stands on a day, at an hour: `--herbert 2027-08-08 11`; without it, as it stands now)
     if let Some(at) = words.iter().position(|word| word == "--herbert") {

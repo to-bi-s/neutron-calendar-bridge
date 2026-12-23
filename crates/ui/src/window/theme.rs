@@ -69,11 +69,12 @@ pub fn listen() {
 
 // ─── Side panel width (1.0.6) ────────────────────────────────────────────────
 
-/// The panel's right edge can be dragged, like a side panel in Claude: 235 to 420 px, 283 px by default. The width is
+/// The panel's right edge can be dragged, like a side panel in Claude: 235 to 420 px, 338 px by default. The width is
 /// remembered in localStorage and read before first paint by the inline script in index.html; a double-click on the
 /// edge puts it back.
 ///
-/// 2.0.0, at Tobi's wish: 283 px by default and never under 235 (1.0.x: 251, as wide as Proton Calendar's, and 200).
+/// 2.0.0, at Tobi's wish: 338 px by default, the width he dragged the window of glass to (at first 283), and never
+/// under 235 (1.0.x: 251, as wide as Proton Calendar's, and 200).
 /// The numbers are the page's own: styles.css names them (--sidebar-min, --sidebar-default, --sidebar-max), and here
 /// they are read from it. So the comparison with the 1.0.x window can hand the new window the old numbers (it does,
 /// in its style sheet), and both panels stay the same to the pixel there.
@@ -87,7 +88,7 @@ enum Width {
 fn sidebar_width(which: Width) -> f64 {
     let (name, otherwise) = match which {
         Width::Min => ("--sidebar-min", 235.0),
-        Width::Default => ("--sidebar-default", 283.0),
+        Width::Default => ("--sidebar-default", 338.0),
         Width::Max => ("--sidebar-max", 420.0),
     };
     root()

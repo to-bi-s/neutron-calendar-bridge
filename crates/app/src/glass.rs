@@ -33,13 +33,24 @@ use tauri::{AppHandle, Manager};
 
 use crate::{calls, shell::Shell, window};
 
-/// The pages the glass window has so far. The others open in the simple window.
-pub const PAGES: [&str; 2] = ["overview", "settings"];
+/// The pages the glass window has: all of them (2.0.0; at first it had Overview and Settings only, and the others
+/// opened in the simple window).
+pub const PAGES: [&str; 5] = ["overview", "calendars", "setup", "settings", "info"];
+
+/// How long the glass program has to draw its first picture. One that has said nothing by then is stopped, and
+/// the simple window opens: a window that never comes would be worse than the simple one.
+const READY_WITHIN: std::time::Duration = std::time::Duration::from_secs(20);
+/// A glass program that ends badly so soon after its first picture cannot keep its window up on this computer.
+const TOO_SOON: std::time::Duration = std::time::Duration::from_secs(20);
 
 struct Running {
     child: Child,
     to: ChildStdin,
     ready: bool,
+    /// When it drew its first picture.
+    ready_at: Option<std::time::Instant>,
+    /// Which start of the program this is (a watcher of an earlier start leaves a later one alone).
+    start: u64,
     /// What was asked for last: where the simple window opens if the glass one gives up.
     asked: (Option<String>, Option<String>),
 }
@@ -55,7 +66,7 @@ fn running() -> MutexGuard<'static, Option<Running>> {
 }
 
 /// Liquid Glass is chosen, and nothing has shown yet that it cannot be drawn here. ("Automatic" is the simple window
-/// until the glass one has every page.)
+/// for now.)
 pub fn chosen(app: &AppHandle) -> bool {
     !CANNOT.load(Ordering::SeqCst) && app.try_state::<Arc<Shell>>().is_some_and(|shell| shell.manager.settings.load().interface == Interface::Glass)
 }
@@ -67,11 +78,21 @@ pub fn status() -> Json {
     json!({ "running": running.is_some(), "ready": running.as_ref().is_some_and(|running| running.ready), "cannot": CANNOT.load(Ordering::SeqCst) })
 }
 
-/// The glass program: beside this one.
+/// The glass program: beside this one. In the Mac's package it bears the app's name: it is a program of its own,
+/// and the Dock names a program without a package of its own by its file ("neutron-glass" stood under the app's
+/// icon there). (Not in the app that scripts/rust-app.mjs puts together for trying: there the app's own program
+/// has that name, so the file of that name is never taken for the glass program when it is this program itself.)
 fn program() -> Option<PathBuf> {
-    let name = if cfg!(windows) { "neutron-glass.exe" } else { "neutron-glass" };
-    let beside = std::env::current_exe().ok()?.parent()?.join(name);
-    beside.exists().then_some(beside)
+    let names: &[&str] = if cfg!(windows) {
+        &["neutron-glass.exe"]
+    } else if cfg!(target_os = "macos") {
+        &["Neutron Calendar Bridge", "neutron-glass"]
+    } else {
+        &["neutron-glass"]
+    };
+    let own = std::env::current_exe().ok()?;
+    let folder = own.parent()?.to_path_buf();
+    names.iter().map(|name| folder.join(name)).find(|beside| beside.exists() && *beside != own)
 }
 
 fn send(running: &mut Running, message: &Json) -> bool {
@@ -107,8 +128,27 @@ fn start(app: &AppHandle) -> Result<Running, String> {
     // (as large as the simple window is for the accounts there are; and the file in the app's folder in which the
     // glass window keeps what is its own: how wide its side panel was dragged)
     let (width, height) = window::size_for_now(app);
-    let mut child = Command::new(&program).arg("--size").arg(format!("{width}x{height}")).arg("--keep").arg(app.state::<std::sync::Arc<crate::shell::Shell>>().dir.join("glass-window.json")).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|error| error.to_string())?;
+    let mut child = Command::new(&program).arg("--size").arg(format!("{width}x{height}")).arg("--keep").arg(app.state::<std::sync::Arc<crate::shell::Shell>>().dir.join("glass-window.json")).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|error| error.to_string())?;
     let (to, from) = (child.stdin.take().ok_or("no way to talk to it")?, child.stdout.take().ok_or("no way to hear it")?);
+    // What it says when something goes wrong (why it cannot draw, where it stopped) goes into the log: without it
+    // a glass window that does not come leaves no trace of why.
+    if let Some(errors) = child.stderr.take() {
+        let _ = std::thread::Builder::new().name("glass window's errors".into()).spawn(move || {
+            for line in BufReader::new(errors).lines().map_while(Result::ok).filter(|line| !line.trim().is_empty()).take(200) {
+                log::warn!("[glass] {line}");
+            }
+        });
+    }
+    static STARTS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let this_start = STARTS.fetch_add(1, Ordering::SeqCst) + 1;
+    // If it has drawn nothing in time, it is stopped; its end then opens the simple window (`ended`).
+    let _ = std::thread::Builder::new().name("glass window's watch".into()).spawn(move || {
+        std::thread::sleep(READY_WITHIN);
+        if let Some(running) = running().as_mut().filter(|running| running.start == this_start && !running.ready) {
+            log::warn!("[glass] the glass window has drawn nothing in {} seconds: it is stopped", READY_WITHIN.as_secs());
+            let _ = running.child.kill();
+        }
+    });
     let app = app.clone();
     std::thread::Builder::new()
         .name("glass window".into())
@@ -122,7 +162,7 @@ fn start(app: &AppHandle) -> Result<Running, String> {
         })
         .map_err(|error| error.to_string())?;
     log::info!("[glass] the glass window's program is started");
-    Ok(Running { child, to, ready: false, asked: (None, None) })
+    Ok(Running { child, to, ready: false, ready_at: None, start: this_start, asked: (None, None) })
 }
 
 /// A line from the glass program.
@@ -130,6 +170,7 @@ fn heard(app: &AppHandle, message: Json) {
     if message["ready"] == true {
         if let Some(running) = running().as_mut() {
             running.ready = true;
+            running.ready_at = Some(std::time::Instant::now());
         }
         log::info!("[glass] the glass window is drawn");
         if REPLACES_SIMPLE.swap(false, Ordering::SeqCst) {
@@ -160,13 +201,25 @@ fn heard(app: &AppHandle, message: Json) {
 fn ended(app: &AppHandle) {
     let was = running().take();
     let Some(mut was) = was else { return };
-    let _ = was.child.wait();
-    if !was.ready {
-        // It never drew: whoever asked for the window gets the simple one, on the page that was asked for.
-        CANNOT.store(true, Ordering::SeqCst);
+    let well = was.child.wait().is_ok_and(|status| status.success());
+    if !was.ready || !well {
+        // It never drew, or it broke down: whoever asked for the window gets the simple one, on the page that was
+        // asked for. One that never drew, or broke down right after its first picture, is not tried again in this
+        // run; one that broke down later is, the next time the window is opened.
+        if !was.ready || was.ready_at.is_some_and(|at| at.elapsed() < TOO_SOON) {
+            CANNOT.store(true, Ordering::SeqCst);
+        }
+        if was.ready {
+            log::warn!("[glass] the glass window's program ended badly: the simple window is opened");
+        }
         REPLACES_SIMPLE.store(false, Ordering::SeqCst);
         let (handle, (page, account)) = (app.clone(), was.asked);
         let _ = app.run_on_main_thread(move || window::open_simple(&handle, page.as_deref().unwrap_or("overview"), account.as_deref()));
+    } else if let Some(shell) = app.try_state::<Arc<Shell>>().filter(|shell| shell.manager.is_adding()) {
+        // Its window was closed with "Add Account" open: that means "not now", as in the simple window, and the
+        // account being added is dropped.
+        let manager = shell.manager.clone();
+        tauri::async_runtime::spawn(async move { manager.cancel_add().await });
     }
 }
 

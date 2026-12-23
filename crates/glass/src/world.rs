@@ -777,13 +777,17 @@ mod tests {
         assert!(!world.catch_hedgehog(22.0, &mut mind), "none to catch");
         // Another one, caught in the middle of his card.
         world.trot_hedgehog(30.0);
-        let way = world.hedgehog.as_ref().map(|hog| hog.way).expect("a hedgehog");
-        // (its way takes 20.4 seconds: after 10.2 it is half way)
-        assert!(world.catch_hedgehog(40.2, &mut mind));
+        let (way, seconds) = world.hedgehog.as_ref().map(|hog| (hog.way, hog.seconds)).expect("a hedgehog");
+        // (its way, between the card's left edge and its hole in the walnut tree, takes a good eighteen seconds:
+        // after half of them it is half way, whichever way it goes; to a tenth of a second, as the clock below counts)
+        let half = (seconds * 5.0).round() / 10.0;
+        assert!(world.catch_hedgehog(30.0 + half, &mut mind));
         mind.tick(40.3, 20, &texts);
         assert!(mind.classes().contains("react-hedgehog"), "{}", mind.classes());
-        // (it was half way: it lies rolled up in the middle, and he looks there)
-        assert_eq!(world.glance(41.0, Some("hedgehog")), Some((100.0, 156.0)), "{way:?}");
+        // (it was half way: it lies rolled up there, and he looks there)
+        let there = way.0 + (way.1 - way.0) * half / seconds;
+        let looks = world.glance(41.0, Some("hedgehog")).expect("he looks at it");
+        assert!((f64::from(looks.0) - there).abs() < 0.5 && looks.1 == 156.0, "{way:?}: {looks:?}, not {there}");
         assert!(!world.catch_hedgehog(41.0, &mut mind), "not a second time");
         let mut seen = Vec::new();
         for frame in 0..400 {

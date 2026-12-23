@@ -18,6 +18,8 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const argument = (name) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : null);
+/** The glass window's program as it is called inside the Mac's package (crates/app/src/glass.rs looks for it). */
+const GLASS = 'Neutron Calendar Bridge';
 const notarize = process.argv.includes('--notarize');
 const profile = process.env.NEUTRON_NOTARY_PROFILE || 'neutron-notary';
 const CHIPS = { arm64: 'aarch64-apple-darwin', x64: 'x86_64-apple-darwin' };
@@ -65,9 +67,11 @@ for (const chip of chips) {
     // file under the name of the chip it is for). Only here: an ordinary build of the app needs no glass program.
     run('cargo', ['build', '--release', '--target', triple, '-p', 'neutron-glass']);
     mkdirSync(path.join(root, 'crates/app/binaries'), { recursive: true });
-    copyFileSync(path.join(root, 'target', triple, 'release/neutron-glass'), path.join(root, 'crates/app/binaries', `neutron-glass-${triple}`));
+    // (in the Mac's package it bears the app's name: the Dock names a program that has no package of its own by its
+    // file, and "neutron-glass" stood under the app's icon there)
+    copyFileSync(path.join(root, 'target', triple, 'release/neutron-glass'), path.join(root, 'crates/app/binaries', `${GLASS}-${triple}`));
     const car = path.join(root, 'resources/icons/Assets.car');
-    const config = JSON.stringify({ bundle: { externalBin: ['binaries/neutron-glass'], macOS: { files: existsSync(car) ? { 'Resources/Assets.car': car } : {} } } });
+    const config = JSON.stringify({ bundle: { externalBin: [`binaries/${GLASS}`], macOS: { files: existsSync(car) ? { 'Resources/Assets.car': car } : {} } } });
     run('cargo', ['tauri', 'build', '--target', triple, '--bundles', 'app,dmg', '--config', config], {
         cwd: path.join(root, 'crates/app'),
         env: { ...process.env, APPLE_SIGNING_IDENTITY: identity, TAURI_SIGNING_PRIVATE_KEY: updateKey, TAURI_SIGNING_PRIVATE_KEY_PASSWORD: '' }
@@ -96,7 +100,7 @@ for (const chip of chips) {
         copyFileSync(path.join(bundle, 'macos', `${APP}.app.tar.gz`), tar);
         copyFileSync(path.join(bundle, 'macos', `${APP}.app.tar.gz.sig`), `${tar}.sig`);
     }
-    if (!existsSync(path.join(app, 'Contents/MacOS/neutron-glass'))) fail('The glass window\'s program is not in the app.');
+    if (!existsSync(path.join(app, 'Contents/MacOS', GLASS))) fail('The glass window\'s program is not in the app.');
     built.push({ chip, triple, app, dmg, tar });
 }
 

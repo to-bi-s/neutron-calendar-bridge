@@ -1,4 +1,4 @@
-# The app's packages for Linux (AppImage and .deb, both chips) and Windows (installer), and their trials: the AppImage
+# The app's packages for Linux (AppImage and .deb, both chips) and Windows (installer, both chips), and their trials: the AppImage
 # on a newer system than it was built on, the .deb on bare systems (checks/packages/). The packages are the run's
 # artifacts; the update key is not here, they are signed on the Mac afterwards (scripts/rust-release-files.mjs --sign).
 # Runs by hand (Actions → Rust packages → Run workflow), and on a push to `main` that changes the packaging.
@@ -14,6 +14,11 @@ env:
   TAURI_CLI: '@tauri-apps/cli@2.13.1'
   # Without the update key the packages are built unsigned for the updater; the signatures are made on the Mac.
   NO_UPDATE_KEY: packaging/no-update-key.json
+  # The glass window's program (crates/glass) goes into every package, beside the app's own program: it is built
+  # first and handed to the packager under the name of the system it is for. (Its Linux needs: X11's keyboard
+  # library, which the package asks for; and Vulkan with a driver, which it only recommends, because without them
+  # the app opens its simple window.)
+  WITH_GLASS: packaging/with-glass.json
 jobs:
   linux:
     name: AppImage and .deb (${{ matrix.chip }})
@@ -41,7 +46,10 @@ jobs:
         run: |
           rustup target add wasm32-unknown-unknown
           mkdir -p web # the packager looks for the window's folder before the build that fills it
-          npx --yes "$TAURI_CLI" build --bundles deb,appimage --config "$NO_UPDATE_KEY"
+          cargo build --release -p neutron-glass
+          mkdir -p binaries
+          cp ../../target/release/neutron-glass "binaries/neutron-glass-$(rustc -vV | sed -n 's/^host: //p')"
+          npx --yes "$TAURI_CLI" build --bundles deb,appimage --config "$NO_UPDATE_KEY" --config "$WITH_GLASS"
       - name: The packages, under the names the release carries
         run: |
           version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
@@ -52,7 +60,8 @@ jobs:
           ls -la packages
           dpkg-deb --info packages/*.deb
           dpkg-deb --contents packages/*.deb | grep -v '/icons/'
-      - uses: actions/upload-artifact@v6
+          dpkg-deb --contents packages/*.deb | grep -q 'usr/bin/neutron-glass$' || { echo 'the glass window is not in the .deb'; exit 1; }
+      - uses: actions/upload-artifact@v7
         with:
           name: linux-${{ matrix.chip }}
           path: packages/
@@ -60,9 +69,16 @@ jobs:
           if-no-files-found: error
 
   windows:
-    name: Installer (x64)
-    runs-on: windows-2022
-    timeout-minutes: 75
+    name: Installer (${{ matrix.chip }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { chip: x64, os: windows-2022 }
+          # (2.0.0: for Windows on ARM, as in a virtual machine on a Mac with Apple's chip)
+          - { chip: arm64, os: windows-11-arm }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
     defaults:
       run:
         shell: pwsh
@@ -71,17 +87,31 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
+      - name: Rust, where the runner brings none
+        run: |
+          if (-not (Get-Command rustup -ErrorAction SilentlyContinue)) {
+            $kind = if ('${{ matrix.chip }}' -eq 'arm64') { 'aarch64' } else { 'x86_64' }
+            Invoke-WebRequest "https://win.rustup.rs/$kind" -OutFile "$env:RUNNER_TEMP\rustup-init.exe"
+            & "$env:RUNNER_TEMP\rustup-init.exe" -y --profile minimal
+            "$env:USERPROFILE\.cargo\bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+          }
       - name: Build the app and its installer
         working-directory: crates/app
         run: |
+          rustc -vV
           rustup target add wasm32-unknown-unknown
           New-Item -ItemType Directory -Force web | Out-Null # the packager looks for the window's folder before the build that fills it
-          npx --yes "$env:TAURI_CLI" build --bundles nsis --config "$env:NO_UPDATE_KEY"
+          cargo build --release -p neutron-glass
+          if ($LASTEXITCODE -ne 0) { throw 'the glass window does not build' }
+          New-Item -ItemType Directory -Force binaries | Out-Null
+          $system = (rustc -vV | Select-String '^host: (.*)').Matches.Groups[1].Value
+          Copy-Item ..\..\target\release\neutron-glass.exe "binaries\neutron-glass-$system.exe"
+          npx --yes "$env:TAURI_CLI" build --bundles nsis --config "$env:NO_UPDATE_KEY" --config "$env:WITH_GLASS"
       - name: The installer, under the name the release carries
         run: |
           $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.*)"' | Select-Object -First 1).Matches.Groups[1].Value
           New-Item -ItemType Directory packages | Out-Null
-          Copy-Item (Get-ChildItem target\release\bundle\nsis\*.exe | Select-Object -First 1).FullName "packages\neutron-calendar-bridge-$version-x64.exe"
+          Copy-Item (Get-ChildItem target\release\bundle\nsis\*.exe | Select-Object -First 1).FullName "packages\neutron-calendar-bridge-$version-${{ matrix.chip }}.exe"
           Get-ChildItem packages | Format-Table Name, Length
       - name: Installed without questions, the app starts, serves CalDAV and writes its log; then it is removed again
         run: |
@@ -91,6 +121,7 @@ jobs:
           if (-not $exe) { throw "the installer left no neutron-calendar-bridge.exe under $env:LOCALAPPDATA" }
           "installed: $($exe.FullName)"
           Get-ChildItem $exe.DirectoryName | Format-Table Name, Length
+          if (-not (Test-Path (Join-Path $exe.DirectoryName 'neutron-glass.exe'))) { throw 'the glass window is not beside the app' }
           $data = "$env:APPDATA\neutron-calendar-bridge"
           New-Item -ItemType Directory -Force $data | Out-Null
           Set-Content -Path "$data\config.json" -Value '{"caldavPort":33291}' -Encoding ascii
@@ -117,9 +148,9 @@ jobs:
           foreach ($second in 1..30) { if (-not (Test-Path $exe.FullName)) { break }; Start-Sleep -Seconds 1 }
           if (Test-Path $exe.FullName) { throw 'the app is still there after uninstalling' }
           "uninstalled: the app is gone"
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         with:
-          name: windows-x64
+          name: windows-${{ matrix.chip }}
           path: packages/
           retention-days: 14
           if-no-files-found: error
@@ -165,6 +196,14 @@ jobs:
           for system in ubuntu:22.04 ubuntu:24.04 debian:12; do
             docker run --rm -v "$PWD:/work" -w /work "$system" bash checks/packages/bare.sh packages/*.deb
           done
+      - name: The glass window's program draws (with the processor in a graphics card's place, as this runner has none)
+        # (told what it says, not required: it shows whether the program starts and draws at all on this system)
+        continue-on-error: true
+        run: |
+          sudo apt-get install -y --no-install-recommends libvulkan1 mesa-vulkan-drivers libxkbcommon-x11-0
+          dpkg-deb -x packages/*.deb "$RUNNER_TEMP/glass"
+          NEUTRON_GLASS_SOFTWARE=1 "$RUNNER_TEMP/glass/usr/bin/neutron-glass" --card 2027-06-10 13 "$RUNNER_TEMP/card.png"
+          ls -la "$RUNNER_TEMP/card.png"
       - name: How old a system the .deb runs on (the newest glibc version its program asks for)
         run: |
           dpkg-deb -x packages/*.deb "$RUNNER_TEMP/new"

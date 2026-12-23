@@ -1,0 +1,19 @@
+{
+  "bundle": {
+    "externalBin": [
+      "binaries/neutron-glass"
+    ],
+    "linux": {
+      "deb": {
+        "depends": [
+          "libxkbcommon-x11-0",
+          "libx11-xcb1"
+        ],
+        "recommends": [
+          "libvulkan1",
+          "mesa-vulkan-drivers"
+        ]
+      }
+    }
+  }
+}

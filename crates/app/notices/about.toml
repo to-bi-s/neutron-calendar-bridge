@@ -26,6 +26,7 @@ targets = [
     "x86_64-unknown-linux-gnu",
     "aarch64-unknown-linux-gnu",
     "x86_64-pc-windows-msvc",
+    "aarch64-pc-windows-msvc",
     "wasm32-unknown-unknown",
 ]
 # What only the tests use is not in the app. Build dependencies stay in: SQLCipher and OpenSSL come in as such.

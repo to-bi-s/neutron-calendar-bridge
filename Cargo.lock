@@ -4113,6 +4113,7 @@ dependencies = [
  "objc2-app-kit 0.3.2",
  "objc2-foundation 0.3.2",
  "png 0.17.16",
+ "regex",
  "rust-glass",
  "serde_json",
  "tiny-skia",
