@@ -100,7 +100,10 @@ const SWELL: f32 = 0.3;
 const FRUIT: [&str; 10] = ["hn-grape", "hn-cherry", "hn-apple-ripe", "hn-plum", "hn-tomato", "hn-raspberry", "hn-blackberry", "hn-squash", "hn-zucchini", "hn-ripe"];
 const NOT_RIPE: [&str; 3] = ["hn-unripe", "hn-growing", "hn-fading"];
 /// What shines by itself.
-const LIT: [&str; 12] = ["horn", "sun", "moon", "star", "flame", "lantern", "candle", "firefly", "spark", "glow", "light", "planet"];
+/// (Of the classes that end in "-light" only the lamps and the bee's shine: the others are the light side of a
+/// tree's crown, of a rose, of the squirrel's tail, which are no lights. Taken for lights, the crowns stood on
+/// his card as bright green lumps.)
+const LIT: [&str; 14] = ["horn", "sun", "moon", "star", "flame", "lantern", "candle", "firefly", "spark", "glow", "bee-light", "fanous-light", "paper-light", "planet"];
 
 /// One shape's filling or line, painted alone: how much each point is covered, and its colour.
 struct Picture {

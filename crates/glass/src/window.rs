@@ -79,6 +79,8 @@ pub struct Window {
     pub herbert: crate::herbert::Herbert,
     /// What he makes of what happens: his mood, his reactions, what he says.
     pub mind: crate::mind::Mind,
+    /// What comes and goes around him by itself.
+    pub world: crate::world::World,
     /// How wide the side panel is, and the file that width is kept in between two runs (the app says where).
     pub side: f32,
     pub keep: Option<std::path::PathBuf>,
@@ -135,7 +137,7 @@ impl Hurry {
 
 impl Window {
     pub fn new(link: Link) -> Window {
-        Window { link, state: Json::Null, texts: Texts::default(), page: Page::Overview, asked: HashMap::new(), started: false, system_dark: false, forced_dark: None, problem: None, herbert: crate::herbert::Herbert::default(), mind: crate::mind::Mind::default(), side: SIDE, keep: None, dragging: None, seamless: false, press: None, sky: None, aurora: crate::aurora::CHOSEN, mountains: None, day_sky: None, clouds: None, day: crate::aurora::DAY, hurry: Hurry::default(), counted: (0, 0) }
+        Window { link, state: Json::Null, texts: Texts::default(), page: Page::Overview, asked: HashMap::new(), started: false, system_dark: false, forced_dark: None, problem: None, herbert: crate::herbert::Herbert::default(), mind: crate::mind::Mind::default(), world: crate::world::World::default(), side: SIDE, keep: None, dragging: None, seamless: false, press: None, sky: None, aurora: crate::aurora::CHOSEN, mountains: None, day_sky: None, clouds: None, day: crate::aurora::DAY, hurry: Hurry::default(), counted: (0, 0) }
     }
 
     /// The window's own things are kept in this file: so far the side panel's width.
@@ -355,7 +357,11 @@ impl Window {
             let card = Rect { min: vec2(panel.min.x + 14.0, foot - 12.0 - high), max: vec2(panel.max.x - 14.0, foot - 12.0) };
             let now = ui.ctx.time;
             self.mind.tick(now, self.herbert.hour(), &self.texts);
-            self.herbert.card(ui, card, &self.mind.classes(), self.mind.glance());
+            // (what comes and goes around him by itself: world.rs)
+            self.world.tick(now, &self.herbert.moment(card), self.herbert.night(), &mut self.mind);
+            let visitors: Vec<_> = self.world.visitors.iter().map(|visitor| (visitor.part.clone(), (now - visitor.born) as f32, visitor.behind)).collect();
+            let glance = self.world.glance(now, self.mind.reacting()).or(self.mind.glance());
+            self.herbert.card(ui, card, &self.mind.classes(), glance, &visitors);
             // Touches, as in the simple window. A press on his card is remembered with what it lies on: a thing
             // around him that he can tell about, or a part of him (his face, where it lies on nothing else). Let
             // go within half a second it is a touch; held longer on him it is petting, for as long as it is held.
@@ -378,6 +384,8 @@ impl Window {
                     match (std::mem::replace(petting, false), &*what) {
                         (true, _) => self.mind.pet_ends(),
                         (false, _) if !touched.clicked && !touched.released => {} // (let go beside him: no touch)
+                        // (a hedgehog on its way is caught, not told about)
+                        (false, crate::herbert::Under::Thing(thing)) if thing == "hedgehog" && self.world.catch_hedgehog(now, &mut self.mind) => {}
                         (false, crate::herbert::Under::Thing(thing)) => self.mind.tell(thing),
                         // (the second click of a double click on him: he dances)
                         (false, crate::herbert::Under::Part(_)) if *second => self.mind.dance(),

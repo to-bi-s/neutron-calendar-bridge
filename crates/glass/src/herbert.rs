@@ -106,7 +106,7 @@ const BLINKING: &str = ".herbert .lid { animation: herbert-blink 180ms ease-in-o
 const IN_GLASS: &str = ".hn-hit { fill: #000000; fill-opacity: 0.02; stroke: none; } .herbert.is-content .lid { transform: translateY(-21px); } .herbert.is-content .eye-happy { opacity: 0; } .herbert.is-content .glint { transform-box: fill-box; transform-origin: center; transform: scale(1.7); }";
 
 /// One drawing of a card as things to paint, under the words the card's root wears.
-fn part(moment: &Moment, classes: &str, drawing: &str) -> Result<Part, String> {
+pub fn part(moment: &Moment, classes: &str, drawing: &str) -> Result<Part, String> {
     // (NEUTRON_GLASS_CSS: more rules, for trying how something could look)
     let tried = std::env::var("NEUTRON_GLASS_CSS").unwrap_or_default();
     let (shapes, motions) = shapes::of_card(classes, &[drawing], &[HERBERT_CSS, NATURE_CSS, BLINKING, IN_GLASS, &tried])?;
@@ -198,6 +198,7 @@ pub struct Herbert {
     looks: std::cell::Cell<((f32, f32), f32)>,
     /// Where the pointer was last seen, and when it last moved.
     pointer: std::cell::Cell<Option<(Vec2, f32)>>,
+    night: std::cell::Cell<bool>,
     /// What the last frame showed: the card's parts from the back to the front, each with the moment of its
     /// movements, and where the card stood and how large.
     shown: std::cell::RefCell<Option<Shown>>,
@@ -238,6 +239,23 @@ impl Herbert {
         self.looks.get().0
     }
 
+    /// The moment his card is for when it stands in this place: now (or the day and hour somebody pinned), and
+    /// as wide as the place is.
+    pub fn moment(&self, place: Rect) -> Moment {
+        let card = place.shrink2(vec2(0.0, 8.0));
+        let scale = card.height() / HEIGHT;
+        let width = card.width() / scale;
+        match self.pinned {
+            Some((date, hour)) => Moment { date, hour, place: (50.9, 10.0), ahead: 1.0, width: width.round() as u32, glass_from: thinnest_glass() / scale },
+            None => Moment::now(width, scale),
+        }
+    }
+
+    /// The stars are out on his card (as it was last drawn).
+    pub fn night(&self) -> bool {
+        self.night.get()
+    }
+
     /// The hour his card is for.
     pub fn hour(&self) -> u32 {
         use chrono::Timelike;
@@ -251,15 +269,14 @@ impl Herbert {
     /// While nothing else is going on, his eyes follow the pointer wherever it is in the window, for a few seconds
     /// after it last moved. While he speaks he looks straight ahead; in a reaction without words they look where
     /// it turns them (`glance`: a point in his own drawing).
-    pub fn card(&self, ui: &mut Ui, place: Rect, mood: &str, glance: Option<(f32, f32)>) {
+    ///
+    /// `visitors`: what has come onto his card by itself (world.rs), each with the seconds since it came and
+    /// whether it is behind him.
+    pub fn card(&self, ui: &mut Ui, place: Rect, mood: &str, glance: Option<(f32, f32)>, visitors: &[(Arc<Part>, f32, bool)]) {
         let card = place.shrink2(vec2(0.0, 8.0));
         let scale = card.height() / HEIGHT;
-        let width = card.width() / scale;
         let mut made = self.made.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        let moment = match self.pinned {
-            Some((date, hour)) => Moment { date, hour, place: (50.9, 10.0), ahead: 1.0, width: width.round() as u32, glass_from: thinnest_glass() / scale },
-            None => Moment::now(width, scale),
-        };
+        let moment = self.moment(place);
         let in_background = self.pinned.is_none();
         if made.garden_wanted.as_ref() != Some(&moment) {
             made.garden_wanted = Some(moment.clone());
@@ -334,32 +351,29 @@ impl Herbert {
         if garden.as_ref().is_some_and(|(back, _)| back.night) {
             ui.painter().gradient(card.shrink(1.0), 15.0, Color::hex(NIGHT.0).alpha(0.9), Color::hex(NIGHT.1).alpha(0.9), vec2(0.0, 1.0));
         }
-        let mut parts: Vec<(&Part, f32)> = Vec::new();
+        // From the back to the front: the garden behind him, what has come behind him, he himself, the garden in
+        // front of him, what has come in front of him.
+        let mut shown: Vec<(Arc<Part>, f32)> = Vec::new();
         if let Some((back, _)) = &garden {
-            parts.push((back, time));
+            shown.push((back.clone(), time));
+            shown.extend(visitors.iter().filter(|visitor| visitor.2).map(|visitor| (visitor.0.clone(), visitor.1)));
         }
         if let Some(him) = &him {
-            parts.push((him, time - self.him_since.get()));
+            shown.push((him.clone(), time - self.him_since.get()));
         }
         if let Some((_, front)) = &garden {
-            parts.push((front, time));
+            shown.push((front.clone(), time));
+            shown.extend(visitors.iter().filter(|visitor| !visitor.2).map(|visitor| (visitor.0.clone(), visitor.1)));
         }
+        let parts: Vec<(&Part, f32)> = shown.iter().map(|(part, time)| (&**part, *time)).collect();
         let look = self.look(ui, card, scale, mood, glance, time);
         paint(ui, card, &parts, scale, look);
         // (what is shown and where, for whoever asks what lies under a point of it)
-        let mut shown: Vec<(Arc<Part>, f32)> = Vec::new();
-        if let Some((back, front)) = &garden {
-            shown.push((back.clone(), time));
-            if let Some(him) = &him {
-                shown.push((him.clone(), time - self.him_since.get()));
-            }
-            shown.push((front.clone(), time));
-        } else if let Some(him) = &him {
-            shown.push((him.clone(), time - self.him_since.get()));
-        }
+        let moves = parts.iter().any(|(part, _)| !part.motions.is_empty());
+        self.night.set(garden.as_ref().is_some_and(|(back, _)| back.night));
         *self.shown.borrow_mut() = Some((shown, card, scale));
         // (what moves is painted again: thirty times a second is enough for wind and breath)
-        if self.frozen.is_none() && parts.iter().any(|(part, _)| !part.motions.is_empty()) {
+        if self.frozen.is_none() && moves {
             ui.ctx.request_repaint_after(std::time::Duration::from_millis(33));
         }
     }

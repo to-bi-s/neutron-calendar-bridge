@@ -6,7 +6,7 @@
 //!                                                   keeps how wide its side panel was dragged)
 //!                                                   (NEUTRON_GLASS_FRAMES=1: it says on standard error how many
 //!                                                   frames it draws in each second)
-//!   neutron-glass --picture <state.json> <out.png> [--page overview|settings] [--dark|--light] [--texts <catalog.json>] [--size 1060x720] [--side 235] [--seamless] [--pointer 900,700] [--aurora 4] [--day 2]
+//!   neutron-glass --picture <state.json> <out.png> [--page overview|settings] [--dark|--light] [--texts <catalog.json>] [--size 1060x720] [--side 235] [--seamless] [--pointer 900,700] [--aurora 4] [--day 2] [--visitors 40]
 //!                                                   a picture of the window showing that state, without a window
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
@@ -19,6 +19,7 @@ mod shapes;
 mod styles;
 mod texts;
 mod window;
+mod world;
 
 use rust_glass::headless::Headless;
 use rust_glass::prelude::*;
@@ -157,6 +158,16 @@ fn picture(words: &[String]) -> Result<(), String> {
     let mut host = Headless::new((width * 2.0) as u32, (height * 2.0) as u32, 2.0)?;
     app.setup(&mut host.ctx);
     host.settle(&mut app, 1.5);
+    // (what comes by itself, let in for so many seconds before the picture: `--visitors 40`)
+    if let Some(seconds) = after("--visitors").and_then(|seconds| seconds.parse::<f64>().ok()) {
+        let frozen = app.herbert.frozen.take();
+        for _ in 0..(seconds * 4.0) as usize {
+            host.step(&mut app, 0.25, &[]);
+        }
+        app.herbert.frozen = frozen;
+        host.step(&mut app, 0.05, &[]);
+        println!("{} things have come and are on his card", app.world.visitors.len());
+    }
     // (the pointer at a place in the window, for his eyes to follow: `--pointer 900,700`)
     if let Some((x, y)) = after("--pointer").and_then(|at| at.split_once(',')).and_then(|(x, y)| Some((x.parse::<f32>().ok()?, y.parse::<f32>().ok()?))) {
         host.step(&mut app, 0.02, &[rust_glass::input::Event::PointerMoved(vec2(x, y))]);

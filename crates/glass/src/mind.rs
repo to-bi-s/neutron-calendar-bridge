@@ -10,8 +10,8 @@
 //! shy), and a click on a thing around him, about which he then tells something.
 //!
 //! Not here yet, of what his own code does in the simple window: his small life between events (stretching,
-//! coffee, looking around), what he says about his garden by himself, what flies and falls across his card, the
-//! person's name in his lines, how talkative he is set to be, and the statistics.
+//! coffee, looking around), what he says about his garden by himself, the person's name in his lines, how
+//! talkative he is set to be, and the statistics. (What flies and falls across his card: world.rs.)
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -48,6 +48,8 @@ enum Asked {
     Tell(String),
     /// The long touch is over.
     PetEnds,
+    /// A reaction with one of his lines under another key than its own, or for another time than its own.
+    ReactFor(&'static str, Option<String>, Option<f64>),
 }
 
 #[derive(Default)]
@@ -106,13 +108,15 @@ pub struct Mind {
     seed: u64,
     /// Since when the pointer rests on him, and whether he has become shy of it already.
     hovered: Option<(f64, bool)>,
+    /// What he has done today that he does once a day: the day, and the things.
+    once: (String, std::collections::HashSet<String>),
 }
 
 impl Default for Mind {
     fn default() -> Mind {
         let heard = Rc::new(Heard::default());
         let seed = chrono::Utc::now().timestamp_nanos_opt().unwrap_or(1) as u64 | 1;
-        Mind { events: Bridge::with_clock(Ear(heard.clone()), Now), heard, mood: State::Idle, reaction: None, bubble: None, bags: HashMap::new(), greeted: false, seed, hovered: None }
+        Mind { events: Bridge::with_clock(Ear(heard.clone()), Now), heard, mood: State::Idle, reaction: None, bubble: None, bags: HashMap::new(), greeted: false, seed, hovered: None, once: (String::new(), std::collections::HashSet::new()) }
     }
 }
 
@@ -173,8 +177,44 @@ impl Mind {
         chrono::Local::now().format("%H:%M").to_string()
     }
 
+    /// Nothing is going on with him: no reaction, no words, nobody's pointer on him. (mod.rs: `calm`)
+    pub fn at_rest(&self) -> bool {
+        self.reaction.is_none() && self.bubble.is_none() && self.hovered.is_none() && self.heard.asked.borrow().is_empty() && matches!(self.mood, State::Idle | State::Content | State::Curious)
+    }
+
+    /// May he say something nobody asked for right now? (Always, so far: how talkative he is and his quiet hours
+    /// are not set here yet.)
+    pub fn may_speak(&self) -> bool {
+        true
+    }
+
+    /// True the first time it is asked on a day, and then not again that day.
+    pub fn once(&mut self, key: &str) -> bool {
+        let today = chrono::Local::now().format("%Y-%m-%d").to_string();
+        if self.once.0 != today {
+            self.once = (today, std::collections::HashSet::new());
+        }
+        self.once.1.insert(key.to_string())
+    }
+
+    /// The reaction that plays, by its name.
+    pub fn reacting(&self) -> Option<&'static str> {
+        self.reaction.map(|(reaction, _)| reaction.name)
+    }
+
+    /// One of his reactions, with a line of another key than its own (`says`) or for so many seconds (`lasts`).
+    pub fn react_for(&mut self, name: &str, says: Option<&str>, lasts: Option<f64>) {
+        if let Some(reaction) = reactions::reaction(name) {
+            self.heard.asked.borrow_mut().push(Asked::ReactFor(reaction.name, says.map(str::to_string), lasts));
+        }
+    }
+
     /// A reaction, with words of somebody else's choosing instead of one of its own lines.
     fn react_with(&mut self, name: &str, says: Option<String>, now: f64, texts: &Texts) {
+        self.react_lasting(name, says, None, now, texts);
+    }
+
+    fn react_lasting(&mut self, name: &str, says: Option<String>, for_seconds: Option<f64>, now: f64, texts: &Texts) {
         let Some(reaction) = reactions::reaction(name) else { return };
         if self.mood == State::Asleep {
             if reaction.wakes {
@@ -189,7 +229,7 @@ impl Mind {
             None if reaction.quiet => String::new(),
             None => self.line(&format!("reactions.{name}"), &[("n", count)], texts),
         };
-        let lasts = reaction.duration.map(|ms| ms / 1000.0).unwrap_or_else(|| if text.is_empty() { 3.2 } else { stays(&text) });
+        let lasts = for_seconds.or(reaction.duration.map(|ms| ms / 1000.0)).unwrap_or_else(|| if text.is_empty() { 3.2 } else { stays(&text) });
         self.reaction = Some((reaction, now + lasts));
         self.say(text, now, Some(lasts));
     }
@@ -316,6 +356,13 @@ impl Mind {
                         // (asked about the sun, he reads the time off it)
                         let says = self.line(&format!("tell.{thing}"), &[("n", if thing == "sun" { Mind::clock() } else { String::new() })], texts);
                         if says.is_empty() { self.react("poke", now, texts) } else { self.react_with("tell", Some(says), now, texts) }
+                    }
+                }
+                Asked::ReactFor(name, key, lasts) => {
+                    let says = key.map(|key| self.line(&key, &[], texts));
+                    // (a line that was asked for and is not there: nothing happens, as in the simple window)
+                    if says.as_ref().is_none_or(|says| !says.is_empty()) {
+                        self.react_lasting(name, says, lasts, now, texts);
                     }
                 }
                 Asked::PetEnds => {
