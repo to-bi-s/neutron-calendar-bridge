@@ -84,6 +84,8 @@ pub struct Window {
     /// How wide the side panel is, and the file that width is kept in between two runs (the app says where).
     pub side: f32,
     pub keep: Option<std::path::PathBuf>,
+    /// Somebody dragged the panel to its width (or it was kept from an earlier run): only then is it kept.
+    side_chosen: bool,
     /// The width the panel had when its edge was taken hold of, and where the pointer was.
     dragging: Option<(f32, f32)>,
     /// The window has no title bar of its own (the Mac): its three buttons stand in the side panel's top, and
@@ -137,23 +139,43 @@ impl Hurry {
 
 impl Window {
     pub fn new(link: Link) -> Window {
-        Window { link, state: Json::Null, texts: Texts::default(), page: Page::Overview, asked: HashMap::new(), started: false, system_dark: false, forced_dark: None, problem: None, herbert: crate::herbert::Herbert::default(), mind: crate::mind::Mind::default(), world: crate::world::World::default(), side: SIDE, keep: None, dragging: None, seamless: false, press: None, sky: None, aurora: crate::aurora::CHOSEN, mountains: None, day_sky: None, clouds: None, day: crate::aurora::DAY, hurry: Hurry::default(), counted: (0, 0) }
+        Window { link, state: Json::Null, texts: Texts::default(), page: Page::Overview, asked: HashMap::new(), started: false, system_dark: false, forced_dark: None, problem: None, herbert: crate::herbert::Herbert::default(), mind: crate::mind::Mind::default(), world: crate::world::World::default(), side: SIDE, keep: None, side_chosen: false, dragging: None, seamless: false, press: None, sky: None, aurora: crate::aurora::CHOSEN, mountains: None, day_sky: None, clouds: None, day: crate::aurora::DAY, hurry: Hurry::default(), counted: (0, 0) }
     }
 
     /// The window's own things are kept in this file: so far the side panel's width.
     pub fn keeping(mut self, file: Option<std::path::PathBuf>) -> Window {
-        let kept = file.as_ref().and_then(|file| std::fs::read_to_string(file).ok()).and_then(|text| serde_json::from_str::<Json>(&text).ok());
-        if let Some(side) = kept.and_then(|kept| kept["side"].as_f64()) {
+        let kept = file.as_ref().and_then(|file| std::fs::read_to_string(file).ok()).and_then(|text| serde_json::from_str::<Json>(&text).ok()).unwrap_or(Json::Null);
+        if let Some(side) = kept["side"].as_f64() {
             self.side = (side as f32).clamp(SIDE_LIMITS.0, SIDE_LIMITS.1);
+            self.side_chosen = true;
+        }
+        // (what Herbert has done today that he does once a day: he does not say "lunch" again after a restart)
+        if let (Some(day), Some(done)) = (kept["herbert"]["day"].as_str(), kept["herbert"]["once"].as_array()) {
+            self.mind.was_done_today(day, &done.iter().filter_map(|one| one.as_str().map(str::to_string)).collect::<Vec<_>>());
+        }
+        if let Some(greeted) = kept["herbert"]["greeted"].as_array() {
+            self.world.greeted = greeted.iter().filter_map(|one| one.as_str().map(str::to_string)).collect();
         }
         self.keep = file;
         self
     }
 
-    fn remember_side(&self) {
+    /// Writes down what the window keeps between two runs: the side panel's width, if somebody chose one, and
+    /// what Herbert has done today.
+    fn remember(&self) {
         if let Some(file) = &self.keep {
-            let _ = std::fs::write(file, json!({ "side": self.side.round() }).to_string());
+            let (day, once) = self.mind.done_today();
+            let mut kept = json!({ "herbert": { "day": day, "once": once, "greeted": self.world.greeted } });
+            if self.side_chosen {
+                kept["side"] = json!(self.side.round());
+            }
+            let _ = std::fs::write(file, kept.to_string());
         }
+    }
+
+    fn remember_side(&mut self) {
+        self.side_chosen = true;
+        self.remember();
     }
 
     fn ask(&mut self, name: &str, args: Vec<Json>, what: Asked) {
@@ -356,7 +378,29 @@ impl Window {
             let high = room.min(crate::herbert::CARD_HEIGHT + 16.0);
             let card = Rect { min: vec2(panel.min.x + 14.0, foot - 12.0 - high), max: vec2(panel.max.x - 14.0, foot - 12.0) };
             let now = ui.ctx.time;
+            // Somebody is at the computer: the pointer moved, something was pressed or typed.
+            let input = &ui.ctx.input;
+            let (pointer, moved, pressed, typed) = (input.pointer, input.delta != vec2(0.0, 0.0), input.pressed, input.text.clone());
+            if moved || pressed || !typed.is_empty() {
+                self.mind.activity(now);
+            }
+            if !typed.is_empty() {
+                self.mind.typed(&typed);
+            }
+            match pointer {
+                // (the pointer swirling over him makes him dizzy)
+                Some(at) if card.contains(at) && moved => self.mind.stroke(at.x, now),
+                // (a press elsewhere in the window: what he said goes, and he looks there)
+                Some(at) if pressed && !card.contains(at) => {
+                    let there = self.herbert.in_his_units(at).unwrap_or((100.0, 68.0));
+                    self.mind.pressed_elsewhere(there, now);
+                }
+                _ => {}
+            }
             self.mind.tick(now, self.herbert.hour(), &self.texts);
+            if std::mem::take(&mut self.mind.once_changed) | std::mem::take(&mut self.world.greeted_changed) {
+                self.remember();
+            }
             // (what comes and goes around him by itself: world.rs)
             self.world.tick(now, &self.herbert.moment(card), self.herbert.night(), &mut self.mind);
             let visitors: Vec<_> = self.world.visitors.iter().map(|visitor| (visitor.part.clone(), (now - visitor.born) as f32, visitor.behind)).collect();
@@ -368,7 +412,6 @@ impl Window {
             // A double click on him makes him dance. And the pointer resting on him is something he notices.
             let touched = ui.interact(Id::new("herbert"), card, Sense::Click);
             self.mind.hover(touched.hovered, now);
-            let pointer = ui.ctx.input.pointer;
             if touched.pressed {
                 let what = pointer.and_then(|at| self.herbert.under(at)).unwrap_or(crate::herbert::Under::Part("face".into()));
                 self.press = Some((what, now, false, touched.double_clicked));
@@ -400,6 +443,8 @@ impl Window {
             if ui.ctx.input.double_clicked && ui.ctx.input.pointer.is_some_and(|at| !card.contains(at)) && self.mind.calm() {
                 ui.ctx.request_repaint();
             }
+            // (the number on his bag: how many changes wait)
+            self.herbert.badge(ui, self.mind.waiting());
             if let Some(said) = &self.mind.bubble {
                 crate::herbert::bubble(ui, card.shrink2(vec2(0.0, 8.0)), &said.typed(now), &said.text, self.dark());
                 // (it is typed, and it goes when its time is over)
@@ -446,9 +491,11 @@ impl Window {
         }
         let pointer = ui.ctx.pointer_or(vec2(panel.max.x, 0.0)).x;
         if held.double_clicked {
+            // (back to how it comes: nothing is kept for it any more, so a later version's width applies)
             self.side = SIDE;
             self.dragging = None;
-            self.remember_side();
+            self.side_chosen = false;
+            self.remember();
             ui.ctx.request_relayout();
         } else if held.held {
             let (width, from) = *self.dragging.get_or_insert((self.side, pointer));
@@ -1102,6 +1149,7 @@ mod tests {
         app.herbert.pinned = Some(((2027, 8, 8), 11));
         app.texts = Texts::from(&json!({ "language": "en", "catalog": {} }));
         app.setup(&mut host.ctx);
+        app.mind.without_small_life();
         host.step(&mut app, 0.1, &[]);
         let mut click = |app: &mut Window, at: Vec2, times: usize| {
             host.step(app, 0.02, &[Event::PointerMoved(at)]);
@@ -1142,6 +1190,7 @@ mod tests {
         app.herbert.pinned = Some(((2027, 8, 8), 11));
         app.texts = Texts::from(&json!({ "language": "en", "catalog": {} }));
         app.setup(&mut host.ctx);
+        app.mind.without_small_life();
         for _ in 0..12 {
             host.step(&mut app, 0.5, &[]);
         }

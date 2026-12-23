@@ -9,13 +9,20 @@
 //! touch on a part of him, a long one (petting), a double click (he dances), the pointer resting on him (he gets
 //! shy), and a click on a thing around him, about which he then tells something.
 //!
-//! Not here yet, of what his own code does in the simple window: his small life between events (stretching,
-//! coffee, looking around), what he says about his garden by himself, the person's name in his lines, how
-//! talkative he is set to be, and the statistics. (What flies and falls across his card: world.rs.)
+//! His small life is here as well (mod.rs: `every_minute`, `live_a_little`, `schedule_encouragement`, `activity`):
+//! a stretch on the hour, lunch, the evening, the weekend, a wish at night, something little every few minutes,
+//! something kind every minute in which nothing else happens, heavy eyes when nobody is there, a welcome back,
+//! dizziness from a swirling pointer, his birthday and the seasons' lines. A line he has said stays for up to a
+//! minute and goes with a click elsewhere, and lines wait their turn.
+//!
+//! The app tells him no name and sets him neither silent nor quiet hours (crates/ui/src/pro.rs), so there is
+//! none of that here. (What flies and falls across his card, and what he says about his garden: world.rs.)
 
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::rc::Rc;
+
+use neutron_ui::herbert::almanac;
 
 use neutron_ui::herbert::bridge::{Bridge, Clock, Local, Mascot, facts_from_bridge_state};
 use neutron_ui::herbert::reactions::{self, Reaction, STATES, State};
@@ -48,8 +55,9 @@ enum Asked {
     Tell(String),
     /// The long touch is over.
     PetEnds,
-    /// A reaction with one of his lines under another key than its own, or for another time than its own.
-    ReactFor(&'static str, Option<String>, Option<f64>),
+    /// A reaction with one of his lines under another key than its own, or for another time than its own, or
+    /// with numbers for the line's blanks.
+    ReactFor(&'static str, Option<String>, Option<f64>, Vec<(String, String)>),
 }
 
 #[derive(Default)]
@@ -82,8 +90,10 @@ impl Mascot for Ear {
 /// What he says at the moment.
 pub struct Bubble {
     pub text: String,
-    /// When it was begun and when it goes, in the window's seconds.
+    /// When it was begun, when he has finished saying it, and when it goes, in the window's seconds. Between the
+    /// last two it only lingers: he no longer moves his mouth, and a click elsewhere takes it away.
     pub since: f64,
+    pub read: f64,
     pub until: f64,
 }
 
@@ -95,6 +105,44 @@ impl Bubble {
     }
 }
 
+/// The day and time he lives by: the day, the weekday (0 is Sunday), the hour and the minute.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Wall {
+    pub date: (i32, u32, u32),
+    pub weekday: u32,
+    pub hour: u32,
+    pub minute: u32,
+}
+
+impl Wall {
+    pub fn now() -> Wall {
+        use chrono::{Datelike, Timelike};
+        let now = chrono::Local::now();
+        Wall { date: (now.year(), now.month(), now.day()), weekday: now.weekday().num_days_from_sunday(), hour: now.hour(), minute: now.minute() }
+    }
+}
+
+/// What he has done since he appeared. (mod.rs: `Stats`)
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Stats {
+    pub deliveries: u32,
+    pub pokes: u32,
+    pub coffees: u32,
+    pub encouragements: u32,
+    pub reactions: u32,
+}
+
+/// How the app sets him up (crates/ui/src/pro.rs): when nothing happens he says something kind every minute, a
+/// line stays up to a minute, and his small life does something every four minutes or so. With nobody at the
+/// computer for ten minutes his eyes get heavy; after fifteen he welcomes the person back. In seconds.
+const ENCOURAGE_EVERY: f64 = 60.0;
+const BUBBLE_HOLD: f64 = 60.0;
+const LIFE_EVERY: f64 = 240.0;
+const DROWSY_AFTER: f64 = 600.0;
+const AWAY_AFTER: f64 = 900.0;
+/// Herbert's own birthday, month and day.
+const BIRTHDAY: (u32, u32) = (10, 28);
+
 pub struct Mind {
     heard: Rc<Heard>,
     events: Bridge<Ear>,
@@ -102,25 +150,87 @@ pub struct Mind {
     /// The reaction that plays, and when it is over.
     reaction: Option<(&'static Reaction, f64)>,
     pub bubble: Option<Bubble>,
+    /// Lines waiting behind the one he is saying (at most three), each with the time it takes to say; and when
+    /// the next of them comes.
+    queue: VecDeque<(String, f64)>,
+    next_line: Option<f64>,
     /// His lines, each list shuffled and dealt out one by one, so that none comes twice in a row.
     bags: HashMap<String, Vec<&'static str>>,
     greeted: bool,
     seed: u64,
     /// Since when the pointer rests on him, and whether he has become shy of it already.
     hovered: Option<(f64, bool)>,
-    /// What he has done today that he does once a day: the day, and the things.
+    /// What he has done today that he does once a day: the day, and the things. `once_changed`: something was
+    /// added since somebody last asked (the window keeps the list between two runs).
     once: (String, std::collections::HashSet<String>),
+    pub once_changed: bool,
+    /// Short one-off words on his drawing (a hop when his mood changes, ears up when he notices something), each
+    /// with the moment it is taken off again.
+    pulses: Vec<(&'static str, f64)>,
+    /// His eyes are heavy (nobody at the computer for a while); sparkles round him (he has just said something kind).
+    drowsy: bool,
+    sparkling: bool,
+    /// Below zero after trouble; relief when it is fine again.
+    spirits: i32,
+    pub stats: Stats,
+    /// When somebody was last at the computer; the minute that was last looked at; when his small life does
+    /// something next, and when he next says something kind; a milestone that is due.
+    last_activity: Option<f64>,
+    last_minute: Option<(u32, u32)>,
+    next_life: Option<f64>,
+    next_encouragement: Option<f64>,
+    milestone: Option<(f64, u32)>,
+    /// Where the pointer was over him lately (across, when), for dizziness; and when he was last dizzy.
+    swirl: Vec<(f32, f64)>,
+    last_dizzy: f64,
+    /// The letters typed lately, for the secret word.
+    typed: String,
+    /// A place in the window he looks at for a while (somebody clicked there), and until when.
+    looks_at: Option<((f32, f32), f64)>,
+    /// The time he lives by instead of the computer's (for trying a day, and for the tests).
+    pub wall: Option<Wall>,
+    time: f64,
 }
 
 impl Default for Mind {
     fn default() -> Mind {
         let heard = Rc::new(Heard::default());
         let seed = chrono::Utc::now().timestamp_nanos_opt().unwrap_or(1) as u64 | 1;
-        Mind { events: Bridge::with_clock(Ear(heard.clone()), Now), heard, mood: State::Idle, reaction: None, bubble: None, bags: HashMap::new(), greeted: false, seed, hovered: None, once: (String::new(), std::collections::HashSet::new()) }
+        Mind {
+            events: Bridge::with_clock(Ear(heard.clone()), Now),
+            heard,
+            mood: State::Idle,
+            reaction: None,
+            bubble: None,
+            queue: VecDeque::new(),
+            next_line: None,
+            bags: HashMap::new(),
+            greeted: false,
+            seed,
+            hovered: None,
+            once: (String::new(), std::collections::HashSet::new()),
+            once_changed: false,
+            pulses: Vec::new(),
+            drowsy: false,
+            sparkling: false,
+            spirits: 0,
+            stats: Stats::default(),
+            last_activity: None,
+            last_minute: None,
+            next_life: None,
+            next_encouragement: None,
+            milestone: None,
+            swirl: Vec::new(),
+            last_dizzy: -1e9,
+            typed: String::new(),
+            looks_at: None,
+            wall: None,
+            time: 0.0,
+        }
     }
 }
 
-/// How long a line stays: longer for a longer one (mod.rs: `bubble_duration`), in seconds.
+/// How long a line takes to say: longer for a longer one (mod.rs: `bubble_duration`), in seconds.
 fn stays(text: &str) -> f64 {
     (2600.0 + text.chars().count() as f64 * 60.0).clamp(3200.0, 10000.0) / 1000.0
 }
@@ -132,6 +242,11 @@ impl Mind {
         self.seed ^= self.seed >> 7;
         self.seed ^= self.seed << 17;
         (self.seed % below.max(1) as u64) as usize
+    }
+
+    /// A number from 0 up to (not including) 1.
+    fn random(&mut self) -> f64 {
+        self.thrown(1 << 24) as f64 / (1u64 << 24) as f64
     }
 
     /// One of his lines under a key, in the window's language, with its blanks filled.
@@ -151,7 +266,12 @@ impl Mind {
             }
             _ => "",
         };
-        // (he knows no name here yet: ", {name}" goes, a bare {name} is "you")
+        self.filled(english, blanks, texts)
+    }
+
+    /// A line in the window's language, with the name and the numbers in it. (He knows no name: the app tells
+    /// him none. ", {name}" goes, a bare {name} is "you".)
+    fn filled(&self, english: &str, blanks: &[(&str, String)], texts: &Texts) -> String {
         let mut text = texts.t(english).replace(", {name}", "").replace("{name}", "you");
         for (name, value) in blanks {
             text = text.replace(&format!("{{{name}}}"), value);
@@ -159,42 +279,107 @@ impl Mind {
         text
     }
 
-    fn say(&mut self, text: String, now: f64, stays_for: Option<f64>) {
+    /// Is he saying something right now (the line's reading time has not passed)? A line that only lingers does
+    /// not count. (mod.rs: `talking`)
+    fn talking(&self) -> bool {
+        self.bubble.as_ref().is_some_and(|bubble| self.time < bubble.read)
+    }
+
+    fn hush(&mut self) {
+        self.queue.clear();
+        self.next_line = None;
+        self.bubble = None;
+        self.sparkling = false;
+    }
+
+    /// He says a line: at once (instead of what he is saying), or after it. `takes`: how long, in seconds (by its
+    /// length when left out). (mod.rs: `say`)
+    fn say(&mut self, text: String, takes: Option<f64>, at_once: bool, in_sleep: bool) {
         if text.is_empty() {
-            self.bubble = None;
-        } else {
-            let until = now + stays_for.unwrap_or_else(|| stays(&text));
-            self.bubble = Some(Bubble { text, since: now, until });
+            return self.hush();
         }
+        if self.mood == State::Asleep && !in_sleep {
+            return; // he sleeps
+        }
+        let takes = takes.unwrap_or_else(|| stays(&text));
+        if self.talking() && !at_once {
+            // (a lingering line is simply replaced)
+            if self.queue.len() < 3 {
+                self.queue.push_back((text, takes));
+            }
+            return;
+        }
+        let now = self.time;
+        self.bubble = Some(Bubble { text, since: now, read: now + takes, until: (now + takes).max(now + BUBBLE_HOLD) });
+    }
+
+    /// A short one-off word on his drawing. (mod.rs: `pulse`)
+    fn pulse(&mut self, class: &'static str, seconds: f64) {
+        self.pulses.retain(|(known, _)| *known != class);
+        self.pulses.push((class, self.time + seconds));
     }
 
     fn react(&mut self, name: &str, now: f64, texts: &Texts) {
-        self.react_with(name, None, now, texts);
+        self.react_lasting(name, None, None, now, texts);
     }
 
     /// The time of day as he reads it off the sun: hours and minutes.
-    fn clock() -> String {
-        chrono::Local::now().format("%H:%M").to_string()
+    fn clock(&self) -> String {
+        let wall = self.wall.unwrap_or_else(Wall::now);
+        format!("{:02}:{:02}", wall.hour, wall.minute)
     }
 
-    /// Nothing is going on with him: no reaction, no words, nobody's pointer on him. (mod.rs: `calm`)
+    /// Nothing is going on with him: no reaction, he is not speaking, nobody's pointer is on him. (mod.rs: `calm`)
     pub fn at_rest(&self) -> bool {
-        self.reaction.is_none() && self.bubble.is_none() && self.hovered.is_none() && self.heard.asked.borrow().is_empty() && matches!(self.mood, State::Idle | State::Content | State::Curious)
+        self.reaction.is_none() && !self.talking() && self.hovered.is_none() && self.heard.asked.borrow().is_empty() && matches!(self.mood, State::Idle | State::Content | State::Curious)
     }
 
-    /// May he say something nobody asked for right now? (Always, so far: how talkative he is and his quiet hours
-    /// are not set here yet.)
+    /// May he say something nobody asked for right now? (Always: the app sets him neither silent nor quiet hours.)
     pub fn may_speak(&self) -> bool {
         true
     }
 
+    fn today(&self) -> String {
+        let (year, month, day) = self.wall.unwrap_or_else(Wall::now).date;
+        format!("{year}-{month}-{day}")
+    }
+
     /// True the first time it is asked on a day, and then not again that day.
     pub fn once(&mut self, key: &str) -> bool {
-        let today = chrono::Local::now().format("%Y-%m-%d").to_string();
+        let today = self.today();
         if self.once.0 != today {
             self.once = (today, std::collections::HashSet::new());
         }
-        self.once.1.insert(key.to_string())
+        let first = self.once.1.insert(key.to_string());
+        self.once_changed |= first;
+        first
+    }
+
+    /// What he has done today, to keep between two runs; and taking it back.
+    pub fn done_today(&self) -> (String, Vec<String>) {
+        let mut list: Vec<String> = self.once.1.iter().cloned().collect();
+        list.sort();
+        (self.once.0.clone(), list)
+    }
+
+    pub fn was_done_today(&mut self, day: &str, list: &[String]) {
+        if day == self.today() {
+            self.once = (day.to_string(), list.iter().cloned().collect());
+        }
+    }
+
+    /// Whether he has a line under this key.
+    pub fn knows(&self, key: &str) -> bool {
+        match texts::lookup(key) {
+            Some(Entry::One(text)) => !text.is_empty(),
+            Some(Entry::Many(list)) => !list.is_empty(),
+            _ => false,
+        }
+    }
+
+    /// The minute of the hour he lives by.
+    pub fn minute(&self) -> u32 {
+        self.wall.unwrap_or_else(Wall::now).minute
     }
 
     /// The reaction that plays, by its name.
@@ -205,7 +390,14 @@ impl Mind {
     /// One of his reactions, with a line of another key than its own (`says`) or for so many seconds (`lasts`).
     pub fn react_for(&mut self, name: &str, says: Option<&str>, lasts: Option<f64>) {
         if let Some(reaction) = reactions::reaction(name) {
-            self.heard.asked.borrow_mut().push(Asked::ReactFor(reaction.name, says.map(str::to_string), lasts));
+            self.heard.asked.borrow_mut().push(Asked::ReactFor(reaction.name, says.map(str::to_string), lasts, Vec::new()));
+        }
+    }
+
+    /// The same, with a number for the line's `{n}`.
+    pub fn react_counting(&mut self, name: &str, says: Option<&str>, count: u32) {
+        if let Some(reaction) = reactions::reaction(name) {
+            self.heard.asked.borrow_mut().push(Asked::ReactFor(reaction.name, says.map(str::to_string), None, vec![("n".to_string(), count.to_string())]));
         }
     }
 
@@ -214,16 +406,18 @@ impl Mind {
         self.react_lasting(name, says, None, now, texts);
     }
 
+    /// (mod.rs: `react`)
     fn react_lasting(&mut self, name: &str, says: Option<String>, for_seconds: Option<f64>, now: f64, texts: &Texts) {
         let Some(reaction) = reactions::reaction(name) else { return };
         if self.mood == State::Asleep {
             if reaction.wakes {
                 self.mood = State::Idle;
             } else if !reaction.in_sleep {
+                self.pulse("did-notice", 0.9); // a stir in his sleep, nothing more
                 return;
             }
         }
-        let count = if name == "bagPeek" { format!("{:.0}", self.heard.pending.get()) } else { "0".to_string() };
+        let count = if name == "bagPeek" { format!("{:.0}", self.heard.pending.get()) } else { self.stats.deliveries.to_string() };
         let text = match says {
             Some(says) => says,
             None if reaction.quiet => String::new(),
@@ -231,7 +425,52 @@ impl Mind {
         };
         let lasts = for_seconds.or(reaction.duration.map(|ms| ms / 1000.0)).unwrap_or_else(|| if text.is_empty() { 3.2 } else { stays(&text) });
         self.reaction = Some((reaction, now + lasts));
-        self.say(text, now, Some(lasts));
+        self.stats.reactions += 1;
+        match name {
+            "delivered" => self.stats.deliveries += 1,
+            "poke" => self.stats.pokes += 1,
+            "coffee" => self.stats.coffees += 1,
+            _ => {}
+        }
+        if text.is_empty() {
+            self.hush();
+        } else {
+            self.say(text, Some(lasts), true, reaction.in_sleep);
+        }
+        // (a round number of deliveries is worth a word, a moment after)
+        if name == "delivered" && [10, 25, 50, 100, 250].contains(&self.stats.deliveries) {
+            self.milestone = Some((now + lasts + 0.4, self.stats.deliveries));
+        }
+    }
+
+    /// His mood changes. (mod.rs: `set_state`)
+    fn set_mood(&mut self, mood: State, quiet: bool, now: f64, texts: &Texts) {
+        self.reaction = None;
+        let before = std::mem::replace(&mut self.mood, mood);
+        (self.sparkling, self.drowsy) = (false, false);
+        if mood == State::Asleep {
+            self.hush();
+        } else if mood != before {
+            self.pulse("did-change", 0.6);
+        }
+        if mood == State::Worried {
+            self.spirits -= 1;
+        }
+        if quiet {
+            return;
+        }
+        if mood == State::Worried {
+            let line = self.line("worried", &[], texts);
+            self.say(line, None, true, false);
+        } else if mood == State::Content {
+            if self.spirits < 0 {
+                self.spirits = 0;
+                self.react("relief", now, texts);
+            } else {
+                let line = self.line("content", &[], texts);
+                self.say(line, None, true, false);
+            }
+        }
     }
 
     /// The app's state, whenever it arrives: what has happened since the last one makes him react.
@@ -244,7 +483,7 @@ impl Mind {
     pub fn calm(&mut self) -> bool {
         let was = self.reaction.take().is_some();
         if was {
-            self.bubble = None;
+            self.hush();
         }
         was
     }
@@ -286,6 +525,71 @@ impl Mind {
         }
     }
 
+    /// Somebody is at the computer: the pointer moved, something was pressed or typed. After a quarter of an
+    /// hour without, he welcomes the person back; heavy eyes open. (mod.rs: `activity`)
+    pub fn activity(&mut self, now: f64) {
+        if self.last_activity.is_some_and(|last| now - last > AWAY_AFTER) && self.at_rest() && self.may_speak() {
+            self.play("welcomeBack");
+        }
+        self.last_activity = Some(now);
+        if self.drowsy {
+            self.drowsy = false;
+            self.pulse("did-notice", 0.9);
+        }
+    }
+
+    /// The pointer moves over him, at `x`: swirled to and fro often enough, he gets dizzy. (mod.rs:
+    /// `on_pointer_move`)
+    pub fn stroke(&mut self, x: f32, now: f64) {
+        self.swirl.push((x, now));
+        self.swirl.retain(|(_, at)| now - at < 1.5);
+        let turns = self.swirl.windows(3).filter(|three| (three[2].0 - three[1].0) * (three[1].0 - three[0].0) < 0.0).count();
+        if turns >= 10 && now - self.last_dizzy > 20.0 && self.mood != State::Asleep && self.reaction.is_none_or(|(reaction, _)| reaction.name == "poke") {
+            self.swirl.clear();
+            self.last_dizzy = now;
+            self.play("dizzy");
+        }
+    }
+
+    /// A press somewhere else in the window: what he said goes, once it has been up long enough to be seen, and
+    /// he looks there for a moment and pricks his ears. (mod.rs: `on_pointer_down`, `dismiss_bubble`) `at`: the
+    /// place in his drawing's units.
+    pub fn pressed_elsewhere(&mut self, at: (f32, f32), now: f64) {
+        self.queue.clear();
+        self.next_line = None;
+        if let Some(bubble) = &mut self.bubble {
+            let gone = bubble.since + 1.5;
+            if now >= gone {
+                self.bubble = None;
+                self.sparkling = false;
+            } else {
+                (bubble.read, bubble.until) = (bubble.read.min(gone), gone);
+            }
+        }
+        if self.mood != State::Asleep {
+            self.looks_at = Some((at, now + 2.6));
+            self.pulse("did-notice", 0.9);
+        }
+    }
+
+    /// Letters typed in the window: his name is the secret word. (mod.rs: `on_key_down`)
+    pub fn typed(&mut self, letters: &str) {
+        for letter in letters.chars().filter(|letter| !letter.is_control()) {
+            self.typed.extend(letter.to_lowercase());
+        }
+        let count = self.typed.chars().count();
+        if count > 7 {
+            self.typed = self.typed.chars().skip(count - 7).collect();
+        }
+        if self.typed == "herbert" {
+            self.typed.clear();
+            if self.mood == State::Asleep {
+                self.heard.asked.borrow_mut().push(Asked::Mood(State::Idle, true));
+            }
+            self.play("party");
+        }
+    }
+
     /// One of his reactions, by its name (nothing, if he knows none of that name).
     pub fn play(&mut self, name: &str) {
         if let Some(reaction) = reactions::reaction(name) {
@@ -293,35 +597,152 @@ impl Mind {
         }
     }
 
-    /// Once a frame: what was asked of him is done, and what is over ends. `hour`: the hour of the day, for his
-    /// greeting.
+    /// What the day is for him beyond what stands in his garden: the seasons he dresses up for that the garden
+    /// does not know (New Year's Day, Valentine's Day, his birthday).
+    fn seasons(wall: &Wall) -> Vec<&'static str> {
+        let (_, month, day) = wall.date;
+        let mut list = Vec::new();
+        if month == 12 && day >= 6 {
+            list.push("christmas");
+        }
+        if (month, day) == (1, 1) {
+            list.push("newyear");
+        }
+        if month == 10 && day >= 25 {
+            list.push("halloween");
+        }
+        if (month, day) == (2, 14) {
+            list.push("valentine");
+        }
+        if (month, day) == BIRTHDAY {
+            list.push("birthday");
+        }
+        list
+    }
+
+    /// Once a minute: the hour, meals, the evening, the weekend, the season, the night. (mod.rs: `every_minute`,
+    /// `apply_season`)
+    fn every_minute(&mut self, wall: &Wall, now: f64, texts: &Texts) {
+        let seasons = Mind::seasons(wall);
+        if self.may_speak() {
+            if seasons.contains(&"birthday") && self.once("birthday") {
+                self.react("birthday", now, texts);
+            } else if let Some(name) = ["christmas", "newyear", "halloween", "valentine"].into_iter().find(|name| seasons.contains(name)) {
+                // (Christmas Eve has a greeting of its own, which his garden says: "Merry Christmas" and not "A hat
+                // for the season")
+                let (year, month, day) = wall.date;
+                let feast = name == "christmas" && almanac::occasions(almanac::Date::new(year, month, day), wall.hour).iter().any(|occasion| occasion.name == "christmas" && occasion.greets);
+                if !feast && self.once(&format!("season-{name}")) {
+                    let line = self.filled(texts::season(name).unwrap_or(""), &[], texts);
+                    self.say(line, None, false, false);
+                }
+            }
+        }
+        if !self.at_rest() || !self.may_speak() {
+            return;
+        }
+        let night = !(6..21).contains(&wall.hour);
+        if wall.minute == 0 && self.once(&format!("hour-{}", wall.hour)) {
+            return self.react("stretch", now, texts);
+        }
+        if wall.hour == 12 && wall.minute >= 15 && self.once("lunch") {
+            return self.react("lunch", now, texts);
+        }
+        if wall.hour == 18 && self.once("evening") {
+            return self.react("evening", now, texts);
+        }
+        if matches!(wall.weekday, 0 | 6) && wall.hour >= 9 && self.once("weekend") {
+            return self.react("weekend", now, texts);
+        }
+        if night && self.random() < 0.08 && self.once(&format!("wish-{}-{}", wall.hour, wall.minute / 20)) {
+            return self.react("wish", now, texts);
+        }
+        if self.last_activity.is_some_and(|last| now - last > DROWSY_AFTER) && !self.drowsy && self.mood == State::Idle {
+            self.drowsy = true;
+        }
+    }
+
+    /// His small life: something little, now and then. (mod.rs: `live_a_little`)
+    fn live_a_little(&mut self, now: f64, texts: &Texts) {
+        if !self.at_rest() || !self.may_speak() {
+            return;
+        }
+        let total: f64 = reactions::LIFE.iter().map(|(_, weight)| weight).sum();
+        let mut pick = self.random() * total;
+        let mut chosen = reactions::LIFE[0].0;
+        for (name, weight) in reactions::LIFE {
+            pick -= weight;
+            if pick <= 0.0 {
+                chosen = name;
+                break;
+            }
+        }
+        match chosen {
+            "earTwitch" => self.pulse("did-eartwitch", 0.5),
+            "tailFlick" => self.pulse("did-tailflick", 0.7),
+            other => self.react(other, now, texts),
+        }
+    }
+
+    /// Once a frame: what was asked of him is done, what is over ends, and what is due by the clock happens.
+    /// `hour`: the hour of the day his card is for.
     pub fn tick(&mut self, now: f64, hour: u32, texts: &Texts) {
+        self.time = now;
+        let wall = self.wall.unwrap_or_else(|| Wall { hour, ..Wall::now() });
         if self.reaction.is_some_and(|(_, until)| now >= until) {
             self.reaction = None;
         }
-        if self.bubble.as_ref().is_some_and(|bubble| now >= bubble.until) {
-            self.bubble = None;
+        self.pulses.retain(|(_, until)| now < *until);
+        // His line: once he has said it he stops moving his mouth; the next one waiting comes, or it lingers.
+        if let Some(bubble) = &self.bubble {
+            if now >= bubble.read {
+                self.sparkling = false;
+            }
+            if now >= bubble.until || (now >= bubble.read && !self.queue.is_empty()) {
+                self.bubble = None;
+                if !self.queue.is_empty() {
+                    self.next_line = Some(now + 0.35);
+                }
+            }
+        }
+        if self.next_line.is_some_and(|at| now >= at) {
+            self.next_line = None;
+            if let Some((text, takes)) = self.queue.pop_front() {
+                self.say(text, Some(takes), true, false);
+            }
         }
         if !self.greeted && !texts.language.is_empty() {
             // (when the window opens, as in the simple one)
             self.greeted = true;
+            (self.last_activity, self.next_life, self.next_encouragement) = (Some(now), Some(now + LIFE_EVERY * (0.6 + 0.8 * self.random())), Some(now + ENCOURAGE_EVERY + 2.5));
+            // (his kind words come a moment after the full minute, so that what the minute itself brings, a remark
+            // on his garden or his coffee break, has its turn first; in the simple window the two timers drift
+            // apart the same way)
             // (not at night: he does not speak up between nine in the evening and six in the morning)
-            if self.mood != State::Asleep && (6..21).contains(&hour) {
-                let key = match hour {
+            if self.mood != State::Asleep && (6..21).contains(&wall.hour) {
+                let key = match wall.hour {
                     5..=10 => "greetingMorning",
                     11..=16 => "greetingAfternoon",
                     17..=21 => "greetingEvening",
                     _ => "greetingNight",
                 };
+                self.pulse("did-notice", 0.9);
                 let line = self.line(key, &[], texts);
-                self.say(line, now, None);
+                self.say(line, None, true, false);
+                // (the first greeting of the day adds the weekday)
+                if self.once("weekday")
+                    && let Some(weekday) = texts::weekday(wall.weekday).filter(|line| !line.is_empty())
+                {
+                    let line = self.filled(weekday, &[], texts);
+                    self.say(line, None, false, false);
+                }
             }
         }
         // (five seconds under the pointer with nothing else going on: he gets shy, once)
         if let Some((since, false)) = self.hovered
             && now - since >= 5.0
             && self.reaction.is_none()
-            && self.bubble.is_none()
+            && !self.talking()
             && matches!(self.mood, State::Idle | State::Content | State::Curious)
         {
             self.hovered = Some((since, true));
@@ -331,6 +752,21 @@ impl Mind {
         for one in asked {
             match one {
                 Asked::React(name) => self.react(name, now, texts),
+                Asked::ReactFor(name, key, lasts, numbers) => {
+                    let numbers: Vec<(&str, String)> = numbers.iter().map(|(name, value)| (name.as_str(), value.clone())).collect();
+                    let says = key.map(|key| self.line(&key, &numbers, texts));
+                    // (a line that was asked for and is not there: nothing happens, as in the simple window)
+                    if says.as_ref().is_none_or(|says| !says.is_empty()) {
+                        match (says, numbers.first()) {
+                            (None, Some((_, count))) => {
+                                // (the reaction's own line, with this number in it)
+                                let line = self.line(&format!("reactions.{name}"), &[("n", count.clone())], texts);
+                                self.react_lasting(name, Some(line), lasts, now, texts);
+                            }
+                            (says, _) => self.react_lasting(name, says, lasts, now, texts),
+                        }
+                    }
+                }
                 Asked::Touch(part) => {
                     if self.mood == State::Asleep {
                         // (the internet is gone, so he cannot tell you how amazing you are. Unless you poke him.)
@@ -354,44 +790,75 @@ impl Mind {
                         self.react_with("sleepyLove", None, now, texts);
                     } else {
                         // (asked about the sun, he reads the time off it)
-                        let says = self.line(&format!("tell.{thing}"), &[("n", if thing == "sun" { Mind::clock() } else { String::new() })], texts);
+                        let says = self.line(&format!("tell.{thing}"), &[("n", if thing == "sun" { self.clock() } else { String::new() })], texts);
                         if says.is_empty() { self.react("poke", now, texts) } else { self.react_with("tell", Some(says), now, texts) }
-                    }
-                }
-                Asked::ReactFor(name, key, lasts) => {
-                    let says = key.map(|key| self.line(&key, &[], texts));
-                    // (a line that was asked for and is not there: nothing happens, as in the simple window)
-                    if says.as_ref().is_none_or(|says| !says.is_empty()) {
-                        self.react_lasting(name, says, lasts, now, texts);
                     }
                 }
                 Asked::PetEnds => {
                     if self.reaction.is_some_and(|(reaction, _)| reaction.name == "pet") {
                         self.reaction = None;
-                        self.bubble = None;
+                        self.hush();
                     }
                 }
-                Asked::Mood(mood, quiet) => {
-                    let before = std::mem::replace(&mut self.mood, mood);
-                    self.reaction = None;
-                    if mood == State::Asleep {
-                        self.bubble = None;
-                    } else if !quiet && mood != before && matches!(mood, State::Worried | State::Content) {
-                        let line = self.line(mood.name(), &[], texts);
-                        self.say(line, now, None);
-                    }
+                Asked::Mood(mood, quiet) => self.set_mood(mood, quiet, now, texts),
+            }
+        }
+        if let Some((at, deliveries)) = self.milestone.filter(|(at, _)| now >= *at) {
+            let _ = at;
+            self.milestone = None;
+            let line = self.line("reactions.milestone", &[("n", deliveries.to_string())], texts);
+            self.react_with("milestone", Some(line), now, texts);
+        }
+        // What is due by the clock (only once the window has its texts: before that he says nothing).
+        if !self.greeted {
+            return;
+        }
+        if self.last_minute != Some((wall.hour, wall.minute)) {
+            let first = self.last_minute.is_none();
+            self.last_minute = Some((wall.hour, wall.minute));
+            if !first {
+                self.every_minute(&wall, now, texts);
+            }
+        }
+        if self.next_life.is_some_and(|at| now >= at) {
+            self.next_life = Some(now + LIFE_EVERY * (0.6 + 0.8 * self.random()));
+            self.live_a_little(now, texts);
+        }
+        // Something kind, every minute in which nothing else is going on.
+        if self.next_encouragement.is_some_and(|at| now >= at) {
+            self.next_encouragement = Some(now + ENCOURAGE_EVERY);
+            if matches!(self.mood, State::Idle | State::Content | State::Curious) && !self.talking() && self.reaction.is_none() && self.may_speak() {
+                let line = self.line("encouragements", &[], texts);
+                if !line.is_empty() {
+                    self.stats.encouragements += 1;
+                    self.say(line, None, true, false);
+                    self.sparkling = true;
                 }
             }
         }
     }
 
-    /// The words his drawing wears at the moment: his mood or the face of the reaction that plays, its prop and
-    /// its motion, and whether something waits in his bag, whether he is busy, whether he speaks.
-    /// Where the reaction that plays turns his eyes, if it turns them: a point in his own drawing.
+    /// Where he looks of his own accord, if anywhere: where the reaction that plays turns his eyes (a point in
+    /// his own drawing), or where somebody just clicked.
     pub fn glance(&self) -> Option<(f32, f32)> {
-        self.reaction.and_then(|(reaction, _)| reaction.gaze).map(|[x, y]| (x as f32, y as f32))
+        self.reaction.and_then(|(reaction, _)| reaction.gaze).map(|[x, y]| (x as f32, y as f32)).or(self.looks_at.filter(|(_, until)| self.time < *until).map(|(at, _)| at))
     }
 
+    /// Nothing happens by the clock any more: for a test of something else.
+    #[cfg(test)]
+    pub fn without_small_life(&mut self) {
+        (self.next_life, self.next_encouragement, self.last_activity) = (None, None, None);
+        self.last_minute = Some((99, 99));
+        self.wall = Some(Wall { date: (2027, 3, 3), weekday: 3, hour: 12, minute: 99 });
+    }
+
+    /// The number on his bag: how many changes wait.
+    pub fn waiting(&self) -> u32 {
+        self.heard.pending.get().max(0.0) as u32
+    }
+
+    /// The words his drawing wears at the moment: his mood or the face of the reaction that plays, its prop and
+    /// its motion, and whether something waits in his bag, whether he is busy, whether he speaks.
     pub fn classes(&self) -> String {
         let mut classes: Vec<String> = Vec::new();
         match self.reaction {
@@ -409,11 +876,23 @@ impl Mind {
         if self.heard.busy.get() {
             classes.push("is-busy".into());
         }
-        if self.bubble.is_some() && self.mood != State::Asleep {
+        if self.talking() && self.mood != State::Asleep {
             classes.push("is-speaking".into());
         }
         if self.hovered.is_some() {
             classes.push("is-hovered".into());
+        }
+        if self.drowsy && self.reaction.is_none() {
+            classes.push("is-drowsy".into());
+        }
+        if self.sparkling {
+            classes.push("is-sparkling".into());
+        }
+        classes.extend(self.pulses.iter().map(|(class, _)| class.to_string()));
+        // (the seasons his garden does not know)
+        let wall = self.wall.unwrap_or_else(Wall::now);
+        for season in Mind::seasons(&wall).into_iter().filter(|season| matches!(*season, "newyear" | "valentine" | "birthday")) {
+            classes.push(format!("season-{season}"));
         }
         classes.join(" ")
     }
@@ -444,7 +923,10 @@ mod tests {
     fn an_error_worries_him_and_he_says_so() {
         let (mut mind, texts) = (Mind::default(), Texts::from(&json!({ "language": "en", "catalog": {} })));
         mind.feed(&account(json!({})));
+        // (the weekday's line has been said today already: only the greeting comes)
+        mind.once("weekday");
         mind.tick(0.0, 12, &texts);
+        mind.without_small_life();
         // (his greeting, at noon)
         assert!(mind.bubble.as_ref().is_some_and(|bubble| !bubble.text.is_empty()) && mind.classes().contains("is-speaking"));
         mind.feed(&account(json!({ "health": "error" })));
@@ -454,13 +936,15 @@ mod tests {
         // (one of his lines for it, whichever was drawn; where a line has room for a name, it is filled as he fills it)
         let filled = |line: &str| line.replace(", {name}", "").replace("{name}", "you");
         assert!(matches!(texts::lookup("worried"), Some(Entry::Many(lines)) if lines.iter().any(|line| filled(line) == worried.text)), "{}", worried.text);
-        // it is typed letter by letter, and gone after its time
+        // it is typed letter by letter; said after a few seconds, it lingers for up to a minute
         assert_eq!(worried.typed(20.05).chars().count(), 3);
-        assert!(worried.until > 23.0);
+        assert!(worried.read > 23.0 && worried.read < 31.0 && worried.until == 80.0, "{} {}", worried.read, worried.until);
         mind.tick(40.0, 12, &texts);
+        assert!(mind.bubble.is_some() && !mind.classes().contains("is-speaking"), "it lingers, and his mouth is still");
+        mind.tick(81.0, 12, &texts);
         assert!(mind.bubble.is_none());
         mind.feed(&account(json!({ "lastSuccessfulSyncAt": 2000 })));
-        mind.tick(41.0, 12, &texts);
+        mind.tick(82.0, 12, &texts);
         assert!(!mind.classes().contains("is-worried"), "{}", mind.classes());
     }
 
@@ -477,13 +961,15 @@ mod tests {
             now
         };
         after(&mut mind, 0.0);
-        after(&mut mind, 30.0);
+        mind.without_small_life();
+        after(&mut mind, 90.0);
         for (part, reaction) in [("nose", "boop"), ("ear", "earTickle"), ("horn", "hornTap"), ("bag", "bagPeek"), ("tail", "tailPull"), ("belly", "belly"), ("face", "poke"), ("anything", "poke")] {
             mind.touch(part);
             after(&mut mind, 0.1);
             assert!(mind.classes().contains(&format!("react-{reaction}")), "{part}: {}", mind.classes());
-            after(&mut mind, 30.0);
+            let later = after(&mut mind, 30.0);
             assert_eq!(mind.classes(), "is-idle", "after {part}");
+            assert!(mind.bubble.as_ref().is_none_or(|bubble| bubble.read <= later), "what he said only lingers");
         }
         // A thing around him: one of his lines about it, and no reaction's own line.
         mind.tell("bee");
@@ -540,6 +1026,107 @@ mod tests {
         assert!(!mind.classes().contains("is-idle"));
         mind.tick(30.0, 12, &texts);
         assert_eq!(mind.classes(), "is-idle");
+    }
+
+    /// His small life, by the clock: a stretch on the hour, lunch, the evening, the weekend, each once a day;
+    /// something kind every minute in which nothing else happens; heavy eyes after ten minutes alone, and a
+    /// welcome back after fifteen.
+    #[test]
+    fn his_small_life_goes_by_the_clock() {
+        let (mut mind, texts) = (Mind::default(), Texts::from(&json!({ "language": "en", "catalog": {} })));
+        // (a Wednesday, a quarter to twelve)
+        mind.wall = Some(Wall { date: (2027, 3, 3), weekday: 3, hour: 11, minute: 45 });
+        let mut now = 0.0;
+        mind.tick(now, 11, &texts);
+        assert!(mind.bubble.is_some(), "his greeting");
+        // (the weekday's line waits behind the greeting, and comes when it has been said)
+        let greeting = mind.bubble.as_ref().map(|bubble| bubble.text.clone());
+        for _ in 0..40 {
+            now += 0.5;
+            mind.tick(now, 11, &texts);
+        }
+        assert!(mind.bubble.as_ref().map(|bubble| bubble.text.clone()) != greeting, "a second line has followed the greeting");
+        // A minute on with nothing going on: something kind, with sparkles while he says it.
+        let mut kind = 0;
+        let mut seen = Vec::new();
+        for (hour, minute) in [(11, 59), (12, 0), (12, 1), (12, 15), (12, 16), (18, 0), (18, 1)] {
+            mind.wall = Some(Wall { date: (2027, 3, 3), weekday: 3, hour, minute });
+            for _ in 0..140 {
+                now += 0.5;
+                // (somebody is there all the time)
+                mind.activity(now);
+                mind.tick(now, hour, &texts);
+                if let Some(reaction) = mind.reacting().filter(|reaction| !seen.contains(reaction)) {
+                    seen.push(reaction);
+                }
+                kind = kind.max(mind.stats.encouragements);
+            }
+        }
+        assert!(kind >= 3, "kind words: {kind}");
+        for wanted in ["stretch", "lunch", "evening"] {
+            assert!(seen.contains(&wanted), "{wanted} is missing: {seen:?}");
+        }
+        assert_eq!(seen.iter().filter(|reaction| **reaction == "lunch").count(), 1);
+        assert!(!mind.once("lunch") && !mind.once("evening"), "each once a day");
+        let (day, done) = mind.done_today();
+        assert!(day == "2027-3-3" && done.iter().any(|one| one == "lunch"), "{day} {done:?}");
+        // Nobody there for ten minutes: his eyes get heavy. Somebody comes back: they open, and after a quarter
+        // of an hour away he says welcome.
+        mind.wall = Some(Wall { date: (2027, 3, 3), weekday: 3, hour: 20, minute: 10 });
+        for step in 0..(17 * 60) {
+            now += 1.0;
+            mind.wall = Some(Wall { date: (2027, 3, 3), weekday: 3, hour: 20, minute: 10 + step / 60 });
+            mind.tick(now, 20, &texts);
+        }
+        assert!(mind.classes().contains("is-drowsy") || mind.reacting().is_some() || mind.classes().contains("is-speaking"), "{}", mind.classes());
+        // (wait until he is doing nothing, then come back)
+        let mut welcomed = false;
+        for _ in 0..600 {
+            now += 0.5;
+            mind.tick(now, 20, &texts);
+            if mind.at_rest() {
+                mind.activity(now);
+                mind.tick(now, 20, &texts);
+                welcomed = mind.reacting() == Some("welcomeBack");
+                break;
+            }
+        }
+        assert!(welcomed, "{}", mind.classes());
+        assert!(!mind.classes().contains("is-drowsy"));
+    }
+
+    /// What he has said stays for up to a minute and goes with a click elsewhere, once it has been up for a
+    /// second and a half; swirling the pointer over him makes him dizzy; his name is the secret word.
+    #[test]
+    fn a_click_elsewhere_takes_his_line_away_and_a_swirl_makes_him_dizzy() {
+        let (mut mind, texts) = (Mind::default(), Texts::from(&json!({ "language": "en", "catalog": {} })));
+        mind.tick(0.0, 12, &texts);
+        mind.without_small_life();
+        mind.tick(20.0, 12, &texts);
+        mind.touch("face");
+        mind.tick(100.0, 12, &texts);
+        assert!(mind.bubble.is_some());
+        // (half a second after it came: it stays another second)
+        mind.pressed_elsewhere((40.0, 20.0), 100.5);
+        mind.tick(100.6, 12, &texts);
+        assert!(mind.bubble.is_some() && mind.classes().contains("did-notice"));
+        mind.tick(101.6, 12, &texts);
+        assert!(mind.bubble.is_none());
+        // (he looks where the click was, for a little while)
+        assert_eq!(mind.glance(), Some((40.0, 20.0)));
+        mind.tick(140.0, 12, &texts);
+        assert_eq!(mind.glance(), None);
+        // The pointer to and fro over him, a dozen turns within a second and a half.
+        for turn in 0..14 {
+            mind.stroke(if turn % 2 == 0 { 100.0 } else { 160.0 }, 140.0 + turn as f64 * 0.08);
+        }
+        mind.tick(141.5, 12, &texts);
+        assert!(mind.classes().contains("react-dizzy"), "{}", mind.classes());
+        mind.tick(200.0, 12, &texts);
+        mind.typed("oh herb");
+        mind.typed("ert");
+        mind.tick(200.1, 12, &texts);
+        assert!(mind.classes().contains("react-party"), "{}", mind.classes());
     }
 
     #[test]

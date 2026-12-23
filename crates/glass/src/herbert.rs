@@ -408,6 +408,41 @@ fn covers(thing: &Thing, over: &Option<tiny_skia::Transform>, x: f32, y: f32) ->
 }
 
 impl Herbert {
+    /// A point of the window in his drawing's units, where his card was last drawn.
+    pub fn in_his_units(&self, at: Vec2) -> Option<(f32, f32)> {
+        let shown = self.shown.borrow();
+        let (_, card, scale) = shown.as_ref()?;
+        Some((100.0 + (at.x - card.center().x) / scale, TOP + (at.y - card.min.y) / scale))
+    }
+
+    /// The number on his bag: written onto the red dot his drawing has there (it stands at 136, 136, and goes
+    /// with his body as he breathes and wiggles). Up to 99.
+    pub fn badge(&self, ui: &mut Ui, waiting: u32) {
+        if waiting == 0 {
+            return;
+        }
+        let shown = self.shown.borrow();
+        let Some((parts, card, scale)) = shown.as_ref() else { return };
+        // (the dot itself, among his things: the piece of his bag that stands there)
+        let dot = parts.iter().find_map(|(part, time)| {
+            part.things.iter().filter(|thing| thing.part.as_deref() == Some("bag")).find_map(|thing| {
+                let (x, y) = match &thing.item {
+                    Item::Dot { x, y, .. } => (*x, *y),
+                    Item::Body { pieces, .. } if pieces.len() == 1 => (pieces[0].x, pieces[0].y),
+                    _ => return None,
+                };
+                ((x - 136.0).abs() < 2.0 && (y - 136.0).abs() < 2.0).then(|| {
+                    let (over, _) = moved(thing, &part.motions, *time);
+                    over.map_or((x, y), |over| (over.sx * x + over.kx * y + over.tx, over.ky * x + over.sy * y + over.ty))
+                })
+            })
+        });
+        let Some((x, y)) = dot else { return };
+        let at = vec2(card.center().x + (x - 100.0) * scale, card.min.y + (y - TOP) * scale);
+        let number = ui.layout_text(&waiting.min(99).to_string(), &TextStyle::new((if waiting < 10 { 7.4 } else { 6.2 }) * *scale).weight(Weight::Bold));
+        ui.painter().text(vec2(at.x - number.size.x / 2.0, at.y - number.size.y / 2.0), &number, Color::WHITE);
+    }
+
     /// What a point of the window lies on, from the top down: the first thing around him that he can tell about,
     /// or the first part of him. What only drifts by (a snowflake) and a constellation's wide patch of sky give
     /// way to whatever else lies there: a part of him under the flake, the moon in the constellation. `None`:

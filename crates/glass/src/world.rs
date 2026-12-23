@@ -10,14 +10,17 @@
 
 use std::sync::Arc;
 
-use neutron_ui::herbert::almanac::{self, Butterfly, Windfall};
+use neutron_ui::herbert::almanac::{self, Butterfly, Head, Plant, Stage, Windfall};
 use neutron_ui::herbert::nature_art::{self as art, Flight, Hedgehog};
+use neutron_ui::herbert::sky;
 
 use crate::herbert::{Moment, Part};
 use crate::mind::Mind;
 
 /// Every so often something may come by, in seconds.
 const BREATH: f64 = 4.0;
+/// Between two remarks of his about what is around him (a flower, the stars), in seconds.
+const BETWEEN_REMARKS: f64 = 20.0 * 60.0;
 /// At most so many bees and butterflies at once.
 const ALOFT: usize = 3;
 /// How fast the hedgehog trots, in his frame's units a second; and where it is off his card on either side.
@@ -88,12 +91,19 @@ pub struct World {
     looking: Option<((f64, f64), f64)>,
     /// The moment and the words his card had when the world last drew something: what comes by is drawn for them.
     drawn_for: Option<(Moment, bool)>,
+    /// When he last remarked on what is around him; and the minute that was last looked at.
+    last_remark: Option<f64>,
+    last_minute: Option<u32>,
+    /// The feasts he has greeted for (kept by the window, so that an evening's greeting is not said again next
+    /// morning), and whether one was added since somebody last asked.
+    pub greeted: Vec<String>,
+    pub greeted_changed: bool,
 }
 
 impl Default for World {
     fn default() -> World {
         let seed = chrono::Utc::now().timestamp_nanos_opt().unwrap_or(7) as u64 | 1;
-        World { visitors: Vec::new(), steps: Vec::new(), next_breath: 0.0, next_key: 1, seed, squirrel_busy: false, hedgehog: None, last_watch: -1e9, watching: None, looking: None, drawn_for: None }
+        World { visitors: Vec::new(), steps: Vec::new(), next_breath: 0.0, next_key: 1, seed, squirrel_busy: false, hedgehog: None, last_watch: -1e9, watching: None, looking: None, drawn_for: None, last_remark: None, last_minute: None, greeted: Vec::new(), greeted_changed: false }
     }
 }
 
@@ -176,6 +186,17 @@ impl World {
         self.steps.retain(|(at, _)| now < *at);
         for step in due {
             self.step(step, now, mind);
+        }
+        // Once a minute he may say something about what the day brings and what stands around him.
+        let minute = (now / 60.0) as u32;
+        if self.last_minute != Some(minute) {
+            let first = self.last_minute.is_none();
+            self.last_minute = Some(minute);
+            // (the first remark a minute and a half after he appears, not twenty)
+            self.last_remark.get_or_insert(now - BETWEEN_REMARKS + 90.0);
+            if !first {
+                self.speak(now, moment, dark, mind);
+            }
         }
         if now >= self.next_breath {
             // (the first breath a little after the window opens, not with it)
@@ -296,6 +317,168 @@ impl World {
                 mind.react_for("stars", Some("reactions.wish"), None);
                 self.looking = Some(((x, y), now + 2.5));
             }
+        }
+    }
+
+    /// What he says by himself about the day and about what stands around him: a feast's greeting, his coffee
+    /// break, the first snow, rain, an eclipse; and every twenty minutes at most one remark on the stars or on
+    /// his garden, each thing once a day. (nature.rs: `speak`)
+    fn speak(&mut self, now: f64, moment: &Moment, dark: bool, mind: &mut Mind) {
+        if !mind.at_rest() || !mind.may_speak() {
+            return;
+        }
+        let date = almanac::Date::new(moment.date.0, moment.date.1, moment.date.2);
+        let (hour, minute) = (moment.hour, mind.minute());
+        // A feast first.
+        let token = |occasion: &almanac::Occasion| {
+            if occasion.count > 0 {
+                format!("{}:{}:{}", occasion.name, occasion.count, if date.month < 6 { date.year - 1 } else { date.year })
+            } else {
+                format!("{}:{}-{}-{}", occasion.name, date.year, date.month, date.day)
+            }
+        };
+        let occasions = almanac::occasions(date, hour);
+        if let Some(occasion) = occasions.iter().find(|occasion| occasion.greets && !self.greeted.contains(&token(occasion))) {
+            self.greeted.push(token(occasion));
+            let from = self.greeted.len().saturating_sub(40);
+            self.greeted.drain(..from);
+            self.greeted_changed = true;
+            let key = format!("occasions.{}", occasion.name);
+            if mind.knows(&key) {
+                return mind.react_counting("feast", Some(&key), occasion.count);
+            }
+        }
+        // His coffee break: in the late morning and in the afternoon, once each.
+        let coffee = match (hour, minute) {
+            (10, 30..) | (11, _) => Some("coffee-morning"),
+            (15, _) => Some("coffee-afternoon"),
+            _ => None,
+        };
+        if let Some(key) = coffee
+            && mind.once(key)
+        {
+            return mind.react_for("coffeeBreak", None, None);
+        }
+        let air = almanac::air(date, hour);
+        if air.snow.falling > 0.0 && mind.once("snow") {
+            return mind.react_for("firstSnow", None, None);
+        }
+        if air.rain > 0.0 && mind.once("rain") {
+            return mind.react_for("rain", None, None);
+        }
+        // (the sky of this hour, as his card has it: nature_art.rs, `still`)
+        let days = (date.number() - 730_120) as f64 + (f64::from(hour) - moment.ahead - 12.0) / 24.0;
+        let heaven = sky::heaven(days, moment.place.0, moment.place.1);
+        // An eclipse does not wait for his next remark (the sun is gone for minutes only): the moon before the sun
+        // by day, the Earth's shadow on the moon by night. Once a day each kind.
+        if air.rain == 0.0 {
+            let found = if let Some(bite) = heaven.bite.filter(|bite| bite.deep > 0.03 && heaven.sun.height > 1.0) {
+                Some((if bite.whole && bite.size >= 1.0 { "totalEclipse" } else if bite.whole { "annularEclipse" } else { "solarEclipse" }, heaven.sun))
+            } else {
+                heaven.shadow.filter(|_| heaven.moon.height > 3.0 && dark).map(|shadow| (if shadow.whole { "bloodMoon" } else { "lunarEclipse" }, heaven.moon))
+            };
+            if let Some((key, stand)) = found
+                && mind.knows(&format!("sky.{key}"))
+                && mind.once(key)
+            {
+                self.last_remark = Some(now);
+                mind.react_for("stars", Some(&format!("sky.{key}")), None);
+                self.looking = Some((sky::spot(stand, heaven.latitude), now + 4.0));
+                return;
+            }
+        }
+        if self.last_remark.is_some_and(|last| now - last < BETWEEN_REMARKS) {
+            return;
+        }
+        // Then what stands around him: the stars at night, else a flower that is out.
+        macro_rules! remark {
+            ($reaction:expr, $key:expr, $gaze:expr) => {{
+                let key: String = $key;
+                let known = mind.knows(&key);
+                if known {
+                    self.last_remark = Some(now);
+                    mind.react_for($reaction, Some(&key), None);
+                    let gaze: Option<(f64, f64)> = $gaze;
+                    if let Some(at) = gaze {
+                        self.looking = Some((at, now + 4.0));
+                    }
+                }
+                known
+            }};
+        }
+        if dark {
+            // (a full moon first, when it stands in the sky)
+            if heaven.lit > 0.97 && heaven.moon.height > 8.0 && mind.once("full-moon") {
+                let (x, y) = sky::spot(heaven.moon, heaven.latitude);
+                if remark!("stars", "sky.fullMoon".to_string(), Some((x, y.max(4.0)))) {
+                    return;
+                }
+            }
+            // (then a planet that is up, each once a night)
+            if air.rain == 0.0 {
+                for (planet, stand) in sky::PLANETS.iter().zip(heaven.planets) {
+                    if let Some(stand) = stand
+                        && mind.once(&format!("sky-{}", planet.name()))
+                        && remark!("stars", format!("sky.{}", planet.name()), Some(sky::spot(stand, heaven.latitude)))
+                    {
+                        return;
+                    }
+                }
+            }
+            for (index, name) in sky::names(days, moment.place.0, moment.place.1).iter().enumerate() {
+                if mind.once(&format!("sky-{name}")) && remark!("stars", format!("sky.{name}"), Some(sky::SPOTS[index.min(1)])) {
+                    return;
+                }
+            }
+            return;
+        }
+        if air.ladybirds && mind.once("ladybird") {
+            self.last_remark = Some(now);
+            return mind.react_for("ladybird", None, None);
+        }
+        let garden = almanac::garden(date);
+        // He keeps his garden in shape. A round with the watering can, mornings and evenings when it is dry and
+        // something grows:
+        let grows = garden.flowers.iter().any(|one| !matches!(one.stage, Stage::Fading(_)));
+        if grows && air.rain == 0.0 && matches!(hour, 7..=9 | 17..=19) && mind.once(if hour < 12 { "watering-morning" } else { "watering-evening" }) {
+            self.last_remark = Some(now);
+            return mind.react_for("tend", None, None);
+        }
+        // what he is picking these days (it lies in the crate beside him), and the flowers he cut for the vase:
+        for plant in &garden.crate_of {
+            if mind.once(&format!("harvest-{}", plant.name())) && remark!("bloom", format!("harvest.{}", plant.name()), Some((152.0, 150.0))) {
+                return;
+            }
+        }
+        if !garden.vase.is_empty() && mind.once("vase") && remark!("bloom", "garden.vase".to_string(), Some((57.0, 148.0))) {
+            return;
+        }
+        // what is out or ripe (of the flowers, those beside him; what stands beyond his frame he leaves to be found):
+        let beside: Vec<Plant> = garden.flowers.iter().take(3).chain(&garden.branch).chain(&garden.vine).chain(&garden.plums).filter(|one| one.bears()).map(|one| one.plant).chain(garden.small.iter().copied()).collect();
+        for plant in beside {
+            if mind.once(&format!("bloom-{}", plant.name())) && remark!("bloom", format!("blooms.{}", plant.name()), None) {
+                return;
+            }
+        }
+        // (mushrooms: wherever they have come up)
+        if !garden.mushrooms.is_empty() && mind.once("bloom-mushroom") && remark!("bloom", "blooms.mushroom".to_string(), None) {
+            return;
+        }
+        // his winter stock (it lies beyond his frame: a word about it tells where to look)
+        if almanac::winter_stock(date) && mind.once("stock") && remark!("bloom", "garden.stock".to_string(), Some((0.0, 150.0))) {
+            return;
+        }
+        // the wind is emptying one of the dandelion's clocks:
+        let blowing = garden.flowers.iter().any(|one| one.plant == Plant::Dandelion && matches!(one.stage, Stage::Prime(through) if almanac::dandelion_heads(through).contains(&Head::Blowing)));
+        if blowing && mind.once("dandelion-seeds") && remark!("bloom", "garden.seeds".to_string(), None) {
+            return;
+        }
+        // and what is coming up, and what he has cut back:
+        if garden.flowers.iter().any(|one| matches!(one.stage, Stage::Growing(grown) if grown < 0.5)) && mind.once("sprout") && remark!("bloom", "garden.sprout".to_string(), None) {
+            return;
+        }
+        if garden.flowers.iter().any(|one| matches!(one.stage, Stage::Fading(_))) && mind.once("tidy") {
+            remark!("bloom", "garden.tidy".to_string(), None);
         }
     }
 
@@ -509,6 +692,48 @@ mod tests {
         // rolled up; then the nut beside it; then it comes; then it stands with the nut; then it runs; then nothing
         assert!(seen.contains(&2) && seen.contains(&1) && seen.last() == Some(&0), "{seen:?}");
         assert!(world.hedgehog.is_none());
+    }
+
+    /// What he says by himself: his coffee break in the late morning, once; a feast's greeting, once, and
+    /// remembered; a remark on his garden a minute and a half after he appears, and the next one twenty minutes
+    /// later at the earliest.
+    #[test]
+    fn he_speaks_of_the_day_and_of_his_garden() {
+        use crate::mind::Wall;
+        let texts = Texts::from(&json!({ "language": "en", "catalog": {} }));
+        let run = |date: (i32, u32, u32), hour: u32, minute: u32, seconds: usize, world: &mut World| -> Vec<&'static str> {
+            let moment = moment(date, hour);
+            let mut mind = Mind::default();
+            mind.wall = Some(Wall { date, weekday: 3, hour, minute });
+            mind.once("weekday");
+            world.next_breath = f64::MAX;
+            let mut seen = Vec::new();
+            for step in 0..seconds * 2 {
+                let now = step as f64 * 0.5;
+                mind.activity(now);
+                mind.tick(now, hour, &texts);
+                world.tick(now, &moment, false, &mut mind);
+                if let Some(reaction) = mind.reacting().filter(|reaction| !seen.contains(reaction)) {
+                    seen.push(reaction);
+                }
+            }
+            seen
+        };
+        // A summer morning at a quarter to eleven: his coffee break, and a remark on what is out or ripe.
+        let mut world = World::default();
+        let seen = run((2027, 8, 8), 10, 45, 400, &mut world);
+        assert!(seen.contains(&"coffeeBreak"), "{seen:?}");
+        assert!(seen.iter().any(|reaction| matches!(*reaction, "bloom" | "ladybird" | "tend")), "{seen:?}");
+        assert_eq!(seen.iter().filter(|reaction| matches!(**reaction, "bloom" | "ladybird" | "tend")).count(), 1, "one remark in twenty minutes: {seen:?}");
+        // Christmas Eve, in the evening: his greeting for the feast, which is remembered.
+        let mut world = World::default();
+        let seen = run((2026, 12, 24), 18, 20, 200, &mut world);
+        assert!(seen.contains(&"feast"), "{seen:?}");
+        assert!(world.greeted.iter().any(|token| token.starts_with("christmas")) && world.greeted_changed, "{:?}", world.greeted);
+        let greeted = world.greeted.clone();
+        let mut again = World { greeted, ..World::default() };
+        let seen = run((2026, 12, 24), 19, 20, 200, &mut again);
+        assert!(!seen.contains(&"feast"), "not a second time: {seen:?}");
     }
 
     /// A nut falls, lies, and the squirrel fetches it and sits down with it; then the next thing may fall.
