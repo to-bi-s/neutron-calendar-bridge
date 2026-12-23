@@ -84,7 +84,10 @@ impl Clock for SystemClock {
 /// What the app knows, flat. `Default` is an app that knows nothing yet.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Facts {
+    /// Proton cannot be reached (for one account at least: then the connection is gone for all).
     pub offline: bool,
+    /// A sync has failed, and the bridge is still finding out whether Proton can be reached at all.
+    pub checking: bool,
     pub limited: bool,
     pub signed_in: bool,
     pub verification_needed: bool,
@@ -120,6 +123,8 @@ pub struct Bridge<H: Mascot = Herbert> {
     /// key at a time.)
     said_today: RefCell<Option<String>>,
     update_seen: Cell<bool>,
+    /// In the trouble that is on, he has said that the bridge is trying again.
+    said_trying: Cell<bool>,
 }
 
 impl Bridge<Herbert> {
@@ -136,7 +141,7 @@ impl Bridge<Herbert> {
 impl<H: Mascot> Bridge<H> {
     /// The adapter with another clock than the computer's (the checks).
     pub fn with_clock(herbert: H, clock: impl Clock + 'static) -> Bridge<H> {
-        Bridge { herbert, clock: Box::new(clock), previous: RefCell::new(None), mood: Cell::new(State::Idle), today_count: Cell::new(None), said_today: RefCell::new(None), update_seen: Cell::new(false) }
+        Bridge { herbert, clock: Box::new(clock), previous: RefCell::new(None), mood: Cell::new(State::Idle), today_count: Cell::new(None), said_today: RefCell::new(None), said_trying: Cell::new(false), update_seen: Cell::new(false) }
     }
 
     /// The mood the adapter last gave him: idle, asleep, worried or content.
@@ -169,7 +174,30 @@ impl<H: Mascot> Bridge<H> {
             State::Idle
         };
         let mood = self.mood.get();
+        // A sync has failed, and the bridge is still finding out whether Proton can be reached: he does not say
+        // "something went wrong" before it is known whether the connection is simply gone.
+        if want == State::Worried && mood != State::Worried && facts.checking {
+            return;
+        }
+        // After trouble, a sync that has only started is no good news yet (it may fail like the one before): he
+        // stays worried and says, once, that the bridge is trying again. Only a sync that went through is relief.
+        // (Tobi, 2026-12-23: offline for a moment, the app tried again, "and Herbert already announced something
+        // like 'Everything is fine again!' before I was even back online".)
+        if mood == State::Worried && want == State::Idle && facts.health != "healthy" {
+            if !self.said_trying.replace(true) {
+                self.herbert.react("retrying");
+            }
+            return;
+        }
         if want == mood {
+            return;
+        }
+        self.said_trying.set(false);
+        if want == State::Asleep {
+            // The connection is gone: he says so, and then dozes until it is back.
+            self.mood.set(State::Asleep);
+            self.herbert.set_state(State::Asleep, false);
+            self.herbert.react("offline");
             return;
         }
         if want == State::Idle && mood == State::Worried {
@@ -336,7 +364,10 @@ pub fn facts_from_bridge_state(state: &Json) -> Facts {
     let any = |test: &dyn Fn(&Json) -> bool| accounts.iter().any(test);
     let latest = |read: &dyn Fn(&Json) -> f64| accounts.iter().fold(0.0, |latest: f64, account| latest.max(read(account)));
     Facts {
-        offline: !accounts.is_empty() && accounts.iter().all(|account| account["phase"] == "offline"),
+        // (one account that cannot reach Proton is enough: the others will find the same; with "all of them" two
+        // accounts that found out at different moments left him worried instead, and relieved at the next try)
+        offline: any(&|account| account["phase"] == "offline"),
+        checking: any(&|account| account.truthy("connectionCheck")),
         limited: any(&|account| account["phase"] == "limited"),
         signed_in: any(&|account| account.truthy("signedIn")),
         verification_needed: any(&|account| account.truthy("pendingHumanVerification")),
@@ -505,9 +536,34 @@ mod tests {
         let (h, a) = start();
         a.update(facts(json!({ "phase": "offline" })));
         assert_eq!(h.states(), ["setState:asleep"]);
+        // (he says that the connection is gone, and dozes)
+        assert_eq!(h.reactions(), ["react:offline"]);
         a.update(facts(json!({ "phase": "healthy" })));
         assert_eq!(h.states()[1..], ["setState:idle:quiet"]);
-        assert_eq!(h.reactions(), ["react:online"]);
+        assert_eq!(h.reactions()[1..], ["react:online"]);
+    }
+
+    /// A failed sync is "something went wrong" only once the bridge knows that Proton can be reached; and after
+    /// trouble a sync that has only started is no relief: he says that the bridge is trying, once, and is
+    /// relieved when a sync went through.
+    #[test]
+    fn trouble_is_over_only_when_a_sync_went_through() {
+        let (h, a) = start();
+        a.update(facts(json!({ "health": "error", "connectionCheck": true })));
+        assert_eq!(a.mood(), State::Idle, "not known yet what it is");
+        a.update(facts(json!({ "health": "error", "phase": "offline" })));
+        assert_eq!((a.mood(), h.reactions()), (State::Asleep, vec!["react:offline".to_string()]), "the connection is gone: that is what he says");
+        // (the connection is back, but the first try fails)
+        a.update(facts(json!({ "health": "error" })));
+        assert_eq!(a.mood(), State::Worried);
+        a.update(facts(json!({ "health": "syncing" })));
+        a.update(facts(json!({ "health": "error" })));
+        a.update(facts(json!({ "health": "syncing" })));
+        assert_eq!(a.mood(), State::Worried, "a try is no relief");
+        assert_eq!(h.reactions()[1..], ["react:retrying"], "and he says it once");
+        a.update(facts(json!({ "health": "healthy" })));
+        assert_eq!(a.mood(), State::Content);
+        assert_eq!(h.states().last().map(String::as_str), Some("setState:content"));
     }
 
     #[test]
@@ -515,10 +571,10 @@ mod tests {
         let (h, a) = start();
         a.update(facts(json!({ "phase": "offline", "pendingChanges": 3, "syncStats": { "lastDirection": "push" } })));
         a.update(facts(json!({ "phase": "offline", "pendingChanges": 0, "syncStats": { "lastDirection": "push" } })));
-        assert_eq!(h.reactions(), [] as [&str; 0]);
+        assert_eq!(h.reactions(), ["react:offline"], "only that the connection is gone");
         // (not in the JavaScript's checks: the sign-in news does play)
         a.update(facts(json!({ "phase": "offline", "signInPrompt": { "x": 1 } })));
-        assert_eq!(h.reactions(), ["react:signInNeeded"]);
+        assert_eq!(h.reactions()[1..], ["react:signInNeeded"]);
     }
 
     #[test]
@@ -607,10 +663,12 @@ mod tests {
         assert_eq!(read, facts_from_bridge_state(&json!({ "accounts": two })));
         assert_eq!(
             read,
-            Facts { offline: false, limited: true, signed_in: false, health: "error".into(), pending_changes: 2.0, last_successful_sync_at: 9.0, last_direction: Some("push".into()), app_connected: true, app_last_request_at: 7.0, ..Facts::default() }
+            Facts { offline: true, limited: true, signed_in: false, health: "error".into(), pending_changes: 2.0, last_successful_sync_at: 9.0, last_direction: Some("push".into()), app_connected: true, app_last_request_at: 7.0, ..Facts::default() }
         );
-        // offline only when every account is
-        assert!(facts_from_bridge_state(&json!([{ "phase": "offline" }, { "phase": "offline" }])).offline);
+        // (2.0.0: offline as soon as one account cannot reach Proton; the JavaScript wanted every account to say so)
+        assert!(facts_from_bridge_state(&json!([{ "phase": "offline" }, { "phase": "ready" }])).offline);
+        assert!(!facts_from_bridge_state(&json!([{ "phase": "ready" }, { "phase": "ready" }])).offline);
+        assert!(facts_from_bridge_state(&json!([{ "connectionCheck": true }])).checking);
         // what the adapter makes of facts that leave things out
         let (_, a) = start();
         let taken = a.update(Facts { pending_changes: f64::NAN, last_direction: Some(String::new()), app_connected: true, ..Facts::default() });

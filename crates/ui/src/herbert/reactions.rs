@@ -109,6 +109,9 @@ pub static REACTIONS: &[Reaction] = &[
     Reaction::new("refused", "soft").prop("sweat").motion("tilt"),
     Reaction::new("slowdown", "idle").prop("clock").motion("sway").gaze(162.0, 46.0),
     Reaction::new("online", "content").motion("stretch").wakes(),
+    // (the connection is gone: he says so as he dozes off; and after trouble, while the bridge tries again)
+    Reaction::new("offline", "sleepy").in_sleep().duration(7000.0),
+    Reaction::new("retrying", "soft").prop("clock").motion("sway"),
     Reaction::new("wake", "yawn").motion("stretch").wakes(),
     Reaction::new("signedIn", "content").prop("confetti").motion("hop"),
     Reaction::new("signInNeeded", "soft").prop("question").motion("tilt"),
@@ -214,7 +217,7 @@ mod tests {
         for (name, _) in LIFE {
             assert!(name == "earTwitch" || name == "tailFlick" || reaction(name).is_some(), "{name}");
         }
-        assert_eq!(REACTIONS.len(), 70);
+        assert_eq!(REACTIONS.len(), 72);
         // (he looks at what he explains, and at the hedgehog he speaks to)
         assert!(reaction("tell").is_some_and(|told| told.face == "idle") && reaction("hedgehog").is_some_and(|caught| caught.face == "idle"));
     }

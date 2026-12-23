@@ -229,6 +229,9 @@ impl Bridge {
             "message": state.message.say(),
             "pendingHumanVerification": state.verification,
             "pendingChanges": pending,
+            // (a pass has failed and the bridge is finding out whether Proton can be reached at all: until it
+            // knows, nobody can say whether something went wrong or the connection is gone)
+            "connectionCheck": state.outage_check.is_some(),
             "waitingEmails": waiting_emails,
             "signInPrompt": state.prompt.as_ref().map(|prompt| &prompt.view),
         });

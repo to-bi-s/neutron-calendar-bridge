@@ -257,6 +257,18 @@ pub static TEXTS: &[(&str, Entry)] = &[
             "Proton asked me to wait. Humming meanwhile.",
             "Proton’s a bit swamped. Back soon.",
         ])),
+        ("offline", Many(&[
+            "No internet right now. I’ll wait here until it’s back.",
+            "I can’t reach Proton: the connection is gone. Nothing is lost.",
+            "We’re offline. Your changes wait with me until the internet is back.",
+            "No connection. I’ll keep watch… and maybe nap a little.",
+        ])),
+        ("retrying", Many(&[
+            "Trying to get back in sync. I’ll tell you when it worked.",
+            "One more try. Not sure yet.",
+            "I’m trying again. Hooves crossed.",
+            "Reaching for Proton again. Let’s see.",
+        ])),
         ("online", Many(&[
             "Back online! Catching up now.",
             "The bridge is open again! Fetching the mail.",
