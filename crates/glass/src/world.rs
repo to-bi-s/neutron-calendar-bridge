@@ -103,12 +103,16 @@ pub struct World {
     /// morning), and whether one was added since somebody last asked.
     pub greeted: Vec<String>,
     pub greeted_changed: bool,
+    /// The eggs of the Easter days: the day they were found on and which of them were (kept by the window as
+    /// well); and those that lie on his card, each with its thing's key.
+    pub found: (String, Vec<u32>),
+    eggs: Vec<(u32, u64)>,
 }
 
 impl Default for World {
     fn default() -> World {
         let seed = chrono::Utc::now().timestamp_nanos_opt().unwrap_or(7) as u64 | 1;
-        World { visitors: Vec::new(), steps: Vec::new(), next_breath: 0.0, next_key: 1, seed, squirrel_busy: false, hedgehog: None, last_watch: -1e9, watching: None, looking: None, drawn_for: None, last_remark: None, last_minute: None, greeted: Vec::new(), greeted_changed: false }
+        World { visitors: Vec::new(), steps: Vec::new(), next_breath: 0.0, next_key: 1, seed, squirrel_busy: false, hedgehog: None, last_watch: -1e9, watching: None, looking: None, drawn_for: None, last_remark: None, last_minute: None, greeted: Vec::new(), greeted_changed: false, found: (String::new(), Vec::new()), eggs: Vec::new() }
     }
 }
 
@@ -154,6 +158,65 @@ impl World {
         key
     }
 
+    /// From Maundy Thursday to Easter Monday six eggs lie on his card, badly hidden, three of them behind him and
+    /// his rainbow. They are laid out again whenever his card is drawn anew, and yesterday's finds are forgotten.
+    /// (nature.rs: `eggs` of the scene)
+    fn lay_eggs(&mut self, now: f64, moment: &Moment) {
+        let date = almanac::Date::new(moment.date.0, moment.date.1, moment.date.2);
+        if !almanac::occasions(date, moment.hour).iter().any(|occasion| occasion.eggs) {
+            for (_, key) in std::mem::take(&mut self.eggs) {
+                self.take(key);
+            }
+            return;
+        }
+        let day = format!("{}-{}-{}", moment.date.0, moment.date.1, moment.date.2);
+        if self.found.0 != day {
+            self.found = (day, Vec::new());
+        }
+        let visitors = &self.visitors;
+        self.eggs.retain(|(_, key)| visitors.iter().any(|visitor| visitor.key == *key));
+        for index in 0..art::EGG_PLACES.len() as u32 {
+            if !self.eggs.iter().any(|(egg, _)| *egg == index) {
+                // (one that was found before lies there as found, without its hop)
+                self.lay_egg(index, now, false);
+            }
+        }
+    }
+
+    fn lay_egg(&mut self, index: u32, now: f64, just_found: bool) {
+        let (x, y, behind, tilt) = art::EGG_PLACES[index as usize];
+        let mut egg = art::egg(index);
+        if self.found.1.contains(&index) {
+            egg = egg.replacen("hn-egg\"", "hn-egg is-found\"", 1);
+        }
+        let key = self.put(&format!(r#"<g transform="translate({x} {y}) rotate({tilt})">{egg}</g>"#), behind, now, None, false);
+        if !just_found && let Some(laid) = self.visitors.iter_mut().find(|visitor| visitor.key == key) {
+            laid.born = now - 60.0;
+        }
+        self.eggs.retain(|(egg, _)| *egg != index);
+        self.eggs.push((index, key));
+    }
+
+    /// A click on his card at a place, in his drawing's units: an egg, if one lies there that was not found yet.
+    /// It hops and gets a golden rim, and he counts; with the sixth he celebrates. Says whether there was one.
+    /// (nature.rs: `clicked`)
+    pub fn find_egg(&mut self, at: (f64, f64), now: f64, mind: &mut Mind) -> bool {
+        if self.eggs.is_empty() {
+            return false;
+        }
+        let near = art::EGG_PLACES.iter().enumerate().find(|(index, (x, y, _, _))| !self.found.1.contains(&(*index as u32)) && (at.0 - x).hypot(at.1 - (y - 5.5)) <= 7.5);
+        let Some((index, _)) = near else { return false };
+        self.found.1.push(index as u32);
+        if let Some((_, key)) = self.eggs.iter().find(|(egg, _)| *egg == index as u32).copied() {
+            self.take(key);
+        }
+        self.lay_egg(index as u32, now, true);
+        let count = self.found.1.len();
+        mind.react_counting(if count >= art::EGG_PLACES.len() { "eggsAll" } else { "eggFound" }, None, count as u32);
+        self.greeted_changed = true; // (the window writes down what it keeps)
+        true
+    }
+
     fn take(&mut self, key: u64) {
         self.visitors.retain(|visitor| visitor.key != key);
     }
@@ -187,6 +250,7 @@ impl World {
             }
         }
         self.visitors.retain(|visitor| visitor.until.is_none_or(|until| now < until));
+        self.lay_eggs(now, moment);
         let due: Vec<Step> = self.steps.iter().filter(|(at, _)| now >= *at).map(|(_, step)| *step).collect();
         self.steps.retain(|(at, _)| now < *at);
         for step in due {

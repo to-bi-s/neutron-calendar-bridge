@@ -375,6 +375,9 @@ pub fn mountains() -> Vec<u8> {
 /// The clouds at a day sky's foot, where the night has its mountains: a strip of the same size. A bank of clouds
 /// far away, a little in the day's shade, and a white one before it; each is many round heads side by side, white
 /// on top and in the day's shade below. Red, green, blue and cover for each point, row by row; clear above them.
+/// They stand as high as the night's mountains, and they are of glass like the page's tiles: a bright rim, and
+/// the sky showing through behind it. (Tobi, 2026-12-23: "Make the clouds reach higher too, but make the cloud
+/// glass pieces more transparent, like the cards further up".)
 pub fn clouds(day: &Day) -> Vec<u8> {
     let (wide, high) = MOUNTAINS;
     let tall = high as f32;
@@ -383,26 +386,31 @@ pub fn clouds(day: &Day) -> Vec<u8> {
     let bank = |seed: u32, heads: u32, lowest: f32, small: f32, large: f32| -> (Vec<(f32, f32, f32)>, f32) {
         let all = (0..heads)
             .map(|head| {
-                let radius = tall * (small + (large - small) * chance(head, seed + 1).powf(1.6));
+                let radius = tall * (small + (large - small) * chance(head, seed + 1).powf(1.3));
                 let across = (head as f32 + chance(head, seed)) / heads as f32 * wide as f32;
                 (across, tall * lowest + radius * (0.15 + 0.5 * chance(head, seed + 2)), radius)
             })
             .collect();
-        (all, tall * (lowest + small * 0.6))
+        // (below its heads' feet, so that no level line shows between two heads: glass would light it up as a rim)
+        (all, tall * (lowest - small).max(0.0))
     };
-    let banks = [(bank(401, 30, 0.34, 0.10, 0.30), 0.55), (bank(431, 24, 0.02, 0.12, 0.36), 0.0)];
+    // (each bank: its heads, how much it is in the shade all over, and how much of it is there inside its rim.
+    // The far one has more body and more shade, or it would be lost in the sky: Tobi, 2026-12-23, "barely visible")
+    let banks = [(bank(401, 46, 0.50, 0.13, 0.27), 0.8, 0.62), (bank(431, 38, 0.20, 0.14, 0.35), 0.0, 0.34)];
     let mut out = vec![0u8; wide * high * 4];
     for column in 0..wide {
         let x = column as f32;
         // (how high each bank stands in this column: the highest of its heads there)
-        let tops = banks.each_ref().map(|((heads, least), _)| heads.iter().filter(|(across, _, radius)| (x - across).abs() < *radius).map(|(across, up, radius)| up + (radius * radius - (x - across).powi(2)).sqrt()).fold(*least, f32::max));
+        let tops = banks.each_ref().map(|((heads, least), _, _)| heads.iter().filter(|(across, _, radius)| (x - across).abs() < *radius).map(|(across, up, radius)| up + (radius * radius - (x - across).powi(2)).sqrt()).fold(*least, f32::max));
         for row in 0..high {
             let up = (high - 1 - row) as f32;
             let (mut colour, mut cover) = ([0.0f32; 3], 0.0f32);
-            for ((_, shaded), top) in banks.iter().zip(tops) {
+            for ((_, shaded, body), top) in banks.iter().zip(tops) {
                 // (a cloud's edge is soft: it fades over a few points)
                 let here = ((top - up) / 3.0 + 0.5).clamp(0.0, 1.0);
                 let here = here * here * (3.0 - 2.0 * here);
+                // (glass: most of it at its rim, a third of it further in)
+                let here = here * (body + (0.84 - body) * (1.0 - ((top - up) / 7.0).clamp(0.0, 1.0)).powi(2));
                 // (white on top, in the day's shade further down; the far bank is in a little shade all over)
                 let deep = (shaded + (1.0 - shaded) * ((top - up) / (tall * 0.42)).clamp(0.0, 1.0).powf(0.8)).min(1.0);
                 let of = day.shade.map(|part| 255.0 + (part - 255.0) * deep);
@@ -479,18 +487,17 @@ mod tests {
             let picture = clouds(day);
             let at = |column: usize, row: usize| &picture[(row * wide + column) * 4..(row * wide + column) * 4 + 4];
             for column in (0..wide).step_by(10) {
-                // At the foot there is cloud everywhere, light, and from its top down nothing is clear again.
+                // At the foot there is cloud everywhere, light and of glass (the sky shows through it), and from its
+                // top down nothing is clear again.
                 let foot = at(column, high - 1);
-                assert!(foot[3] == 255 && foot.iter().take(3).all(|part| *part > 180), "{}, {column}: {foot:?}", day.name);
+                assert!((80..230).contains(&foot[3]) && foot.iter().take(3).all(|part| *part > 180), "{}, {column}: {foot:?}", day.name);
                 let top = (0..high).find(|row| at(column, *row)[3] > 0).expect("a cloud");
-                assert!((top + 6..high).all(|row| at(column, row)[3] == 255), "{}, {column}", day.name);
-                // A cloud's top is white, or nearly.
-                let white = at(column, top + 6);
-                assert!(white.iter().take(3).all(|part| *part > 215), "{}, {column}: {white:?}", day.name);
+                assert!((top + 6..high).all(|row| at(column, row)[3] >= 80), "{}, {column}", day.name);
             }
-            // Nothing reaches the picture's top edge, and there is sky between the heads.
+            // Nothing reaches the picture's top edge; they stand as high as the mountains (well into the upper half
+            // of the strip), and there is sky between the heads.
             assert!((0..wide).all(|column| at(column, 0)[3] == 0));
-            assert!((0..wide).any(|column| at(column, high / 3)[3] == 0) && (0..wide).any(|column| at(column, high / 3)[3] == 255), "{}", day.name);
+            assert!((0..wide).any(|column| at(column, high / 4)[3] == 0) && (0..wide).any(|column| at(column, high / 4)[3] >= 80), "{}", day.name);
         }
     }
 

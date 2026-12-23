@@ -185,6 +185,11 @@ pub struct Mind {
     last_dizzy: f64,
     /// The letters typed lately, for the secret word.
     typed: String,
+    /// How many letters were typed in one go, when the last one was, and when he last cheered such a burst.
+    burst: (u32, f64),
+    last_typing_cheer: Option<f64>,
+    /// Whether the Pro Version was unlocked when the bridge last said.
+    unlocked: Option<bool>,
     /// A place in the window he looks at for a while (somebody clicked there), and until when.
     looks_at: Option<((f32, f32), f64)>,
     /// The time he lives by instead of the computer's (for trying a day, and for the tests).
@@ -223,6 +228,9 @@ impl Default for Mind {
             swirl: Vec::new(),
             last_dizzy: -1e9,
             typed: String::new(),
+            burst: (0, 0.0),
+            last_typing_cheer: None,
+            unlocked: None,
             looks_at: None,
             wall: None,
             time: 0.0,
@@ -476,6 +484,17 @@ impl Mind {
     /// The app's state, whenever it arrives: what has happened since the last one makes him react.
     pub fn feed(&mut self, state: &Json) {
         self.events.update(facts_from_bridge_state(state));
+        // An update is on its way or ready: he says so, once per run. (settings.rs: `render_update`)
+        if matches!(state["update"]["status"].as_str(), Some("downloading" | "downloaded")) {
+            self.events.update_available();
+        }
+        // The Pro Version was unlocked just now: his thanks. (settings.rs, after `unlockPro`)
+        if let Some(unlocked) = state["accounts"][0]["proUnlocked"].as_bool() {
+            if unlocked && self.unlocked == Some(false) {
+                self.events.pro_unlocked();
+            }
+            self.unlocked = Some(unlocked);
+        }
     }
 
     /// He is calmed: the reaction that plays is over at once, and so is what he was saying with it. True if one
@@ -572,10 +591,17 @@ impl Mind {
         }
     }
 
-    /// Letters typed in the window: his name is the secret word. (mod.rs: `on_key_down`)
-    pub fn typed(&mut self, letters: &str) {
+    /// Letters typed in the window: a long burst gets a cheer (forty letters with no pause of a second and a
+    /// half, at most every five minutes), and his name is the secret word. (mod.rs: `on_key_down`)
+    pub fn typed(&mut self, letters: &str, now: f64) {
         for letter in letters.chars().filter(|letter| !letter.is_control()) {
             self.typed.extend(letter.to_lowercase());
+            self.burst = (if now - self.burst.1 > 1.5 { 1 } else { self.burst.0 + 1 }, now);
+        }
+        if self.burst.0 >= 40 && self.last_typing_cheer.is_none_or(|last| now - last > 300.0) && self.at_rest() && self.may_speak() {
+            self.last_typing_cheer = Some(now);
+            self.burst.0 = 0;
+            self.play("typing");
         }
         let count = self.typed.chars().count();
         if count > 7 {
@@ -1123,10 +1149,49 @@ mod tests {
         mind.tick(141.5, 12, &texts);
         assert!(mind.classes().contains("react-dizzy"), "{}", mind.classes());
         mind.tick(200.0, 12, &texts);
-        mind.typed("oh herb");
-        mind.typed("ert");
+        mind.typed("oh herb", 1.0);
+        mind.typed("ert", 1.2);
         mind.tick(200.1, 12, &texts);
         assert!(mind.classes().contains("react-party"), "{}", mind.classes());
+    }
+
+    /// A long burst of typing gets a cheer; an update on its way is announced once; and the unlock is thanked for.
+    #[test]
+    fn he_cheers_typing_tells_of_an_update_and_thanks_for_the_unlock() {
+        let (mut mind, texts) = (Mind::default(), Texts::from(&json!({ "language": "en", "catalog": {} })));
+        mind.tick(0.0, 12, &texts);
+        mind.without_small_life();
+        mind.tick(100.0, 12, &texts);
+        // (thirty letters, a pause, thirty more: no burst of forty)
+        for letter in 0..30 {
+            mind.typed("a", 100.0 + f64::from(letter) * 0.1);
+        }
+        for letter in 0..30 {
+            mind.typed("a", 110.0 + f64::from(letter) * 0.1);
+        }
+        mind.tick(114.0, 12, &texts);
+        assert!(!mind.classes().contains("react-typing"), "{}", mind.classes());
+        for letter in 0..45 {
+            mind.typed("a", 120.0 + f64::from(letter) * 0.1);
+        }
+        mind.tick(125.0, 12, &texts);
+        assert!(mind.classes().contains("react-typing"), "{}", mind.classes());
+        // An update is being fetched: he says so, and not again when it is there.
+        mind.tick(300.0, 12, &texts);
+        let account = json!({ "accountId": "a", "health": "healthy", "signedIn": true, "proUnlocked": false });
+        mind.feed(&json!({ "accounts": [account], "update": { "status": "downloading", "version": "2.0.1" } }));
+        mind.tick(300.1, 12, &texts);
+        assert!(mind.classes().contains("react-updateAvailable"), "{}", mind.classes());
+        mind.tick(400.0, 12, &texts);
+        mind.feed(&json!({ "accounts": [account], "update": { "status": "downloaded", "version": "2.0.1" } }));
+        mind.tick(400.1, 12, &texts);
+        assert!(!mind.classes().contains("react-updateAvailable"), "{}", mind.classes());
+        // The Pro Version is unlocked.
+        let mut unlocked = account.clone();
+        unlocked["proUnlocked"] = json!(true);
+        mind.feed(&json!({ "accounts": [unlocked] }));
+        mind.tick(400.2, 12, &texts);
+        assert!(mind.classes().contains("react-thanks"), "{}", mind.classes());
     }
 
     #[test]

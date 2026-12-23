@@ -12,7 +12,7 @@
 
 use std::sync::{Arc, Mutex};
 
-use neutron_ui::herbert::{almanac, frame, nature_art, sky};
+use neutron_ui::herbert::{almanac, nature_art, sky};
 use rust_glass::Waker;
 use rust_glass::prelude::*;
 
@@ -103,7 +103,7 @@ const BLINKING: &str = ".herbert .lid { animation: herbert-blink 180ms ease-in-o
 /// Where his glass drawing differs from the simple window's on purpose. His happy face: in the simple window he
 /// shuts his eyes and smiles; in glass, eyes that are shut look blind, so here they stay open and shine, their
 /// highlights larger (Tobi's choice of two, 2026-12-23: "Open, shining eyes").
-const IN_GLASS: &str = ".hn-hit { fill: #000000; fill-opacity: 0.02; stroke: none; } .herbert.is-content .lid { transform: translateY(-21px); } .herbert.is-content .eye-happy { opacity: 0; } .herbert.is-content .glint { transform-box: fill-box; transform-origin: center; transform: scale(1.7); }";
+const IN_GLASS: &str = ".hn-hit { fill: #000000; fill-opacity: 0.02; stroke: none; } .herbert.is-hovered:not(.is-asleep) .pupil-core { transform: scale(1); } .herbert.is-curious .pupil-core { transform: scale(1); } .herbert.is-content .lid { transform: translateY(-21px); } .herbert.is-content .eye-happy { opacity: 0; } .herbert.is-content .glint { transform-box: fill-box; transform-origin: center; transform: scale(1.7); }";
 
 /// One drawing of a card as things to paint, under the words the card's root wears.
 pub fn part(moment: &Moment, classes: &str, drawing: &str) -> Result<Part, String> {
@@ -115,17 +115,23 @@ pub fn part(moment: &Moment, classes: &str, drawing: &str) -> Result<Part, Strin
 }
 
 fn still_of(moment: &Moment) -> nature_art::Still {
-    nature_art::still(almanac::Date::new(moment.date.0, moment.date.1, moment.date.2), moment.hour, moment.place, moment.ahead)
+    // (without the eggs of the Easter days: those lie on his card as things of their own, to be found, world.rs)
+    nature_art::still_with(almanac::Date::new(moment.date.0, moment.date.1, moment.date.2), moment.hour, moment.place, moment.ahead, false)
 }
 
-/// What is behind and in front of him at a moment.
-fn garden(moment: &Moment) -> Result<(Part, Part), String> {
+/// What has left his card: the vine's shoots round its top right corner, the nasturtium's round its bottom left
+/// one. Each is drawn from its corner, one of his units to the unit, and nothing of it is cut off.
+type Escaped = (Option<Arc<Part>>, Option<Arc<Part>>);
+
+/// What is behind and in front of him at a moment, and what has left his card.
+fn garden(moment: &Moment) -> Result<(Part, Part, Escaped), String> {
     let still = still_of(moment);
     let (mut back, mut front) = (part(moment, &still.classes, &still.back)?, part(moment, &still.classes, &still.front)?);
     if back.night {
         by_night(&mut back, &mut front);
     }
-    Ok((back, front))
+    let out = |drawing: &str| (!drawing.is_empty()).then(|| part(moment, &still.classes, &format!(r#"<g class="herbert-escape">{drawing}</g>"#)).ok().map(Arc::new)).flatten();
+    Ok((back, front, (out(&still.escape.0), out(&still.escape.1))))
 }
 
 /// Under a dark sky he shines a little: he is a unicorn. In the simple window the night's dark tint lies over the
@@ -154,7 +160,7 @@ fn by_night(back: &mut Part, front: &mut Part) {
     back.things.extend(tints);
     let none: Arc<[usize]> = Arc::from(Vec::new());
     for (y, w, h, alpha) in [(84.0, 96.0, 112.0, SHINE), (128.0, 84.0, 60.0, SHINE * 0.6)] {
-        back.things.push(Thing { item: Item::Halo { x: 100.0, y, w, h, colour: [226.0, 214.0, 255.0], alpha, soft: 20.0 }, moves: none.clone(), cut: None, pupil: false, tell: None, part: None });
+        back.things.push(Thing { item: Item::Halo { x: 100.0, y, w, h, colour: [226.0, 214.0, 255.0], alpha, soft: 20.0 }, moves: none.clone(), cut: None, pupil: false, lean: crate::drops::Lean::No, tell: None, part: None });
     }
 }
 
@@ -163,12 +169,13 @@ fn by_night(back: &mut Part, front: &mut Part) {
 fn himself(moment: &Moment, mood: &str) -> Result<Part, String> {
     let still = still_of(moment);
     let classes = if mood.is_empty() { still.classes.clone() } else { format!("{} {mood}", crate::mind::without_mood(&still.classes)) };
-    part(moment, &classes, &format!(r#"<g class="herbert-stage">{}</g>"#, frame::SVG))
+    // (with what he wears for a feast and in summer: bunny ears, the Day of the Dead's crown and serape, sunglasses)
+    part(moment, &classes, &format!(r#"<g class="herbert-stage">{}</g>"#, nature_art::his_drawing()))
 }
 
 /// The whole card of a moment.
 pub fn build(moment: &Moment, mood: &str) -> Result<Card, String> {
-    let (back, front) = garden(moment)?;
+    let (back, front, _) = garden(moment)?;
     Ok(Card { parts: [Arc::new(back), Arc::new(himself(moment, mood)?), Arc::new(front)] })
 }
 
@@ -177,6 +184,7 @@ struct Made {
     /// The garden that is being built or was built last, and the one that is there.
     garden_wanted: Option<Moment>,
     garden: Option<(Arc<Part>, Arc<Part>)>,
+    escaped: Escaped,
     /// The same for him: the moment and the words of his mood.
     him_wanted: Option<(Moment, String)>,
     him: Option<Arc<Part>>,
@@ -194,8 +202,15 @@ pub struct Herbert {
     pub frozen: Option<f32>,
     /// When the him that is shown came, in the window's seconds: his reaction's movements count from there.
     him_since: std::cell::Cell<f32>,
+    /// How wide his card can get, in points (the side panel pulled all the way out): his garden is built for that
+    /// width at once, so that nothing has to be built anew while the panel's edge is dragged. As it was, every
+    /// new width started a new garden, a quarter of a second's work each, and what came into view stood there
+    /// late. (Tobi, 2026-12-23: "objects in herbert's world build up with a delay".)
+    pub widest: f32,
     /// Where his eyes are turned (-1 to 1 each way), and when that was last worked out.
     looks: std::cell::Cell<((f32, f32), f32)>,
+    /// How far his head leans after his eyes (-1 to 1 each way): it follows them more slowly.
+    leans: std::cell::Cell<(f32, f32)>,
     /// Where the pointer was last seen, and when it last moved.
     pointer: std::cell::Cell<Option<(Vec2, f32)>>,
     night: std::cell::Cell<bool>,
@@ -244,7 +259,7 @@ impl Herbert {
     pub fn moment(&self, place: Rect) -> Moment {
         let card = place.shrink2(vec2(0.0, 8.0));
         let scale = card.height() / HEIGHT;
-        let width = card.width() / scale;
+        let width = card.width().max(self.widest) / scale;
         match self.pinned {
             Some((date, hour)) => Moment { date, hour, place: (50.9, 10.0), ahead: 1.0, width: width.round() as u32, glass_from: thinnest_glass() / scale },
             None => Moment::now(width, scale),
@@ -282,11 +297,12 @@ impl Herbert {
             made.garden_wanted = Some(moment.clone());
             let (shared, waker, moment): (Arc<Mutex<Made>>, Option<Waker>, Moment) = (self.made.clone(), ui.ctx.waker(), moment.clone());
             let work = move |made: Option<&mut Made>| {
-                let Ok((back, front)) = garden(&moment) else { return };
+                let Ok((back, front, escaped)) = garden(&moment) else { return };
                 let store = |made: &mut Made| {
                     // (only if nobody has asked for another one meanwhile)
                     if made.garden_wanted.as_ref() == Some(&moment) {
                         made.garden = Some((Arc::new(back), Arc::new(front)));
+                        made.escaped = escaped;
                     }
                 };
                 match made {
@@ -341,7 +357,7 @@ impl Herbert {
         if std::mem::take(&mut made.him_is_new) {
             self.him_since.set(time);
         }
-        let (garden, him) = (made.garden.clone(), made.him.clone());
+        let (garden, him, escaped) = (made.garden.clone(), made.him.clone(), made.escaped.clone());
         drop(made);
         // The card's ground: a tile of glass of his own, which shades the panel's purple. His sky's own colour is
         // washed over it; and a dark sky has a dark ground of its own under it, not the panel's purple.
@@ -367,7 +383,16 @@ impl Herbert {
         }
         let parts: Vec<(&Part, f32)> = shown.iter().map(|(part, time)| (&**part, *time)).collect();
         let look = self.look(ui, card, scale, mood, glance, time);
-        paint(ui, card, &parts, scale, look);
+        // (his ears lean with his head only while he is his quiet self: in a mood or a reaction they have their own way)
+        let quiet = mood.split_whitespace().any(|one| one == "is-idle") && !mood.split_whitespace().any(|one| one == "is-reacting");
+        paint(ui, card, &parts, scale, look, Leaning { head: self.leans.get(), ears: quiet });
+        // What has left the card, over its edge: the vine round the top right corner, the nasturtium round the
+        // bottom left one.
+        for (out, corner) in [(&escaped.0, vec2(card.max.x, card.min.y)), (&escaped.1, vec2(card.min.x, card.max.y))] {
+            if let Some(out) = out {
+                paint_from(ui, corner, None, &[(&**out, time)], scale, (0.0, 0.0), Leaning::default());
+            }
+        }
         // (what is shown and where, for whoever asks what lies under a point of it)
         let moves = parts.iter().any(|(part, _)| !part.motions.is_empty());
         self.night.set(garden.as_ref().is_some_and(|(back, _)| back.night));
@@ -506,6 +531,13 @@ impl Herbert {
         let now = (x + (wanted.0 - x) * near, y + (wanted.1 - y) * near);
         let there = (now.0 - wanted.0).abs() < 0.004 && (now.1 - wanted.1).abs() < 0.004;
         self.looks.set((if there { wanted } else { now }, time));
+        // His head leans after his eyes, more slowly (the simple window's 420 ms).
+        let (head_x, head_y) = self.leans.get();
+        let slower = if self.frozen.is_some() { 1.0 } else { 1.0 - (-((time - last).clamp(0.0, 1.0)) / 0.14).exp() };
+        let head = (head_x + (wanted.0 - head_x) * slower, head_y + (wanted.1 - head_y) * slower);
+        let rests = (head.0 - wanted.0).abs() < 0.004 && (head.1 - wanted.1).abs() < 0.004;
+        self.leans.set(if rests { wanted } else { head });
+        let there = there && rests;
         if !there || towards.is_some() && !is("is-reacting") {
             // (his eyes are on their way; or the moment comes at which he looks ahead again)
             ui.ctx.request_repaint_after(std::time::Duration::from_millis(if there { 500 } else { 33 }));
@@ -619,9 +651,28 @@ fn moved(thing: &Thing, motions: &[Motion], time: f32) -> (Option<tiny_skia::Tra
 /// Paints a card's parts into its place, each so many seconds into its movements: `scale` points to one of his
 /// units, his middle in the card's middle.
 ///
-/// `look`: how far his pupils are moved, in his units.
-pub fn paint(ui: &mut Ui, card: Rect, parts: &[(&Part, f32)], scale: f32, look: (f32, f32)) {
-    let origin = vec2(card.center().x - 100.0 * scale, card.min.y - TOP * scale);
+/// How far his head leans (-1 to 1 each way, after what he looks at), and whether his ears lean with it.
+#[derive(Clone, Copy, Default)]
+pub struct Leaning {
+    pub head: (f32, f32),
+    pub ears: bool,
+}
+
+/// How far his head goes and turns when it leans all the way, in his units and degrees, and his ears on it; and
+/// the points they turn round. (The simple window: herbert.css `.head`, `--hx`, `--hy`, `--hr`, `--ear`.)
+const HEAD_GOES: (f32, f32, f32) = (2.6, 1.6, 4.0);
+const EARS_TURN: f32 = 3.0;
+const HEAD_TURNS_ROUND: (f32, f32) = (100.0, 100.0);
+const EARS_TURN_ROUND: [(f32, f32); 2] = [(78.0, 50.0), (122.0, 50.0)];
+
+/// `look`: how far his pupils are moved, in his units. `leaning`: his head and ears after what he looks at.
+pub fn paint(ui: &mut Ui, card: Rect, parts: &[(&Part, f32)], scale: f32, look: (f32, f32), leaning: Leaning) {
+    paint_from(ui, vec2(card.center().x - 100.0 * scale, card.min.y - TOP * scale), Some(card), parts, scale, look, leaning);
+}
+
+/// The same from a point of the window at which the drawing's (0, 0) lies; cut to the card's rounded shape, or
+/// (what has left the card) to nothing.
+fn paint_from(ui: &mut Ui, origin: Vec2, card: Option<Rect>, parts: &[(&Part, f32)], scale: f32, look: (f32, f32), leaning: Leaning) {
     let place = |x: f32, y: f32, w: f32, h: f32| Rect::from_center_size(vec2(origin.x + x * scale, origin.y + y * scale), vec2(w * scale, h * scale));
     let oval = |rect: Rect| {
         let small = rect.width().min(rect.height());
@@ -643,15 +694,55 @@ pub fn paint(ui: &mut Ui, card: Rect, parts: &[(&Part, f32)], scale: f32, look: 
     // Where each thing is at this moment; then the bodies of glass are made ready (each is told what lies behind
     // it); then everything is painted, cut to the card's rounded shape.
     let things: Vec<&Thing> = parts.iter().flat_map(|(part, _)| part.things.iter()).collect();
+    // His head's lean: a little towards what he looks at, turned a little round his neck; and each ear a little more.
+    let (nx, ny) = leaning.head;
+    let leans = (nx, ny) != (0.0, 0.0);
+    let round = |(x, y): (f32, f32), degrees: f32| tiny_skia::Transform::from_rotate_at(degrees, x, y);
+    let head = round(HEAD_TURNS_ROUND, nx * HEAD_GOES.2).post_translate(nx * HEAD_GOES.0, ny * HEAD_GOES.1);
+    let lean_of = |lean: crate::drops::Lean| match lean {
+        crate::drops::Lean::No => None,
+        _ if !leans => None,
+        crate::drops::Lean::Head => Some(head),
+        crate::drops::Lean::EarLeft | crate::drops::Lean::EarRight if !leaning.ears => Some(head),
+        crate::drops::Lean::EarLeft => Some(round(EARS_TURN_ROUND[0], nx * EARS_TURN).post_concat(head)),
+        crate::drops::Lean::EarRight => Some(round(EARS_TURN_ROUND[1], nx * EARS_TURN).post_concat(head)),
+    };
     let turned = |thing: &Thing, (over, shows): (Option<tiny_skia::Transform>, f32)| {
-        // (a pupil goes where he looks, after whatever else moves it)
-        if thing.pupil && look != (0.0, 0.0) { (Some(over.unwrap_or_default().post_translate(look.0, look.1)), shows) } else { (over, shows) }
+        // (a pupil goes where he looks, after whatever else moves it; and then his head leans, with all that is on it)
+        let over = if thing.pupil && look != (0.0, 0.0) { Some(over.unwrap_or_default().post_translate(look.0, look.1)) } else { over };
+        match lean_of(thing.lean) {
+            Some(lean) => (Some(over.unwrap_or_default().post_concat(lean)), shows),
+            None => (over, shows),
+        }
     };
     let stands: Vec<(Option<tiny_skia::Transform>, f32)> = parts.iter().flat_map(|(part, time)| part.things.iter().map(|thing| turned(thing, moved(thing, &part.motions, *time)))).collect();
+    // What of it is in view: his garden is built for the widest card, and what stands beyond the card's edges as
+    // it is now is neither made ready nor painted.
+    let in_view: Vec<bool> = match card {
+        None => vec![true; things.len()],
+        Some(card) => {
+            let (left, right) = ((card.min.x - origin.x) / scale, (card.max.x - origin.x) / scale);
+            let within = |x: f32, half: f32| x + half >= left && x - half <= right;
+            things
+                .iter()
+                .zip(&stands)
+                .map(|(thing, (over, _))| match &thing.item {
+                    Item::Body { pieces, .. } => pieces.iter().any(|piece| within(point(over, piece.x, piece.y).0, size(over, piece.w, piece.h).0 / 2.0 + 3.0)),
+                    Item::Halo { x, y, w, h, soft, .. } => within(point(over, *x, *y).0, size(over, *w, *h).0 / 2.0 + soft * 2.0),
+                    Item::Dot { x, y, w, h, .. } => within(point(over, *x, *y).0, size(over, *w, *h).0 / 2.0 + 1.0),
+                    Item::Line { from, to, width, .. } => {
+                        let (from, to) = (point(over, from.0, from.1).0, point(over, to.0, to.1).0);
+                        within((from + to) / 2.0, (from - to).abs() / 2.0 + width)
+                    }
+                    Item::Wash { .. } | Item::Hit { .. } => true,
+                })
+                .collect()
+        }
+    };
     let mut bodies: Vec<Option<Glass>> = Vec::with_capacity(things.len());
-    for (thing, (over, _)) in things.iter().zip(&stands) {
+    for ((thing, (over, _)), in_view) in things.iter().zip(&stands).zip(&in_view) {
         bodies.push(match &thing.item {
-            Item::Body { pieces, glass, fuse } if !pieces.is_empty() => {
+            Item::Body { pieces, glass, fuse } if !pieces.is_empty() && *in_view => {
                 let size = pieces.iter().map(|piece| piece.w.min(piece.h)).fold(0.0, f32::max) * scale;
                 // His pieces are not made ready by rust-glass ("prepare_glass"): that measures what lies behind each
                 // piece in every frame and lets its shadow follow the measurement, and because he moves the
@@ -664,9 +755,11 @@ pub fn paint(ui: &mut Ui, card: Rect, parts: &[(&Part, f32)], scale: f32, look: 
     }
     let no_fade = rust_glass::paint::Feather { left: 0.0, top: 0.0, right: 0.0, bottom: 0.0 };
     let mut painter = ui.painter();
-    let mask = painter.add_mask(card, 16.0, false, no_fade);
-    painter.with_mask(mask, |painter| {
-        for ((thing, body), (over, shows)) in things.iter().zip(&bodies).zip(&stands) {
+    let all = |painter: &mut rust_glass::paint::Painter| {
+        for (((thing, body), (over, shows)), in_view) in things.iter().zip(&bodies).zip(&stands).zip(&in_view) {
+            if !in_view {
+                continue;
+            }
             let one = |painter: &mut rust_glass::paint::Painter| match &thing.item {
                 Item::Body { pieces, glass, .. } => {
                     let Some(body) = body else { return };
@@ -706,14 +799,23 @@ pub fn paint(ui: &mut Ui, card: Rect, parts: &[(&Part, f32)], scale: f32, look: 
             match thing.cut {
                 // (what moves behind a cut that stands still: his eyelid behind the eye's opening)
                 Some(cut) => {
-                    let rect = place(cut.x, cut.y, cut.w, cut.h);
+                    // (the opening is on his head, and leans with it)
+                    let (x, y) = point(&lean_of(thing.lean), cut.x, cut.y);
+                    let rect = place(x, y, cut.w, cut.h);
                     let behind = painter.add_mask(rect, if cut.oval { oval(rect) } else { Corner::Radius(0.0) }, false, no_fade);
                     painter.with_mask(behind, one);
                 }
                 None => one(painter),
             }
         }
-    });
+    };
+    match card {
+        Some(card) => {
+            let mask = painter.add_mask(card, 16.0, false, no_fade);
+            painter.with_mask(mask, all);
+        }
+        None => all(&mut painter),
+    }
 }
 
 /// His speech bubble over his card: its foot a little above his horn, as high as its whole text needs (so that it
@@ -746,6 +848,8 @@ pub struct Alone {
     pub card: Card,
     /// The moment of its movements, in seconds.
     pub time: f32,
+    /// How far his eyes are turned and his head leans with them (-1 to 1 each way).
+    pub turned: (f32, f32),
 }
 
 impl App for Alone {
@@ -753,7 +857,7 @@ impl App for Alone {
         let screen = ctx.screen;
         ctx.background().gradient(screen.expand(64.0), 0.0, Color::hex(0x34246f), Color::hex(0x241650), vec2(0.0, 1.0));
         let parts: Vec<(&Part, f32)> = self.card.parts.iter().map(|part| (&**part, self.time)).collect();
-        region(ctx, "card", screen, |ui| paint(ui, screen, &parts, screen.height() / HEIGHT, (0.0, 0.0)));
+        region(ctx, "card", screen, |ui| paint(ui, screen, &parts, screen.height() / HEIGHT, pupils(self.turned, 1.0), Leaning { head: self.turned, ears: true }));
     }
 }
 
@@ -876,7 +980,7 @@ mod moving {
     fn under_a_dark_sky_the_tint_lies_behind_him_and_he_has_a_light() {
         let washes = |part: &Part| part.things.iter().filter(|thing| matches!(thing.item, Item::Wash { .. })).count();
         let night = Moment { date: (2026, 12, 24), hour: 22, place: (50.9, 10.0), ahead: 1.0, width: 223, glass_from: 4.8 };
-        let (back, front) = garden(&night).expect("a garden at night");
+        let (back, front, _) = garden(&night).expect("a garden at night");
         assert!(back.night);
         assert_eq!(washes(&front), 0, "nothing dark is washed over him");
         let tints: Vec<f32> = back.things.iter().filter_map(|thing| match &thing.item {
@@ -887,7 +991,7 @@ mod moving {
         assert!(matches!(back.things.last().map(|thing| &thing.item), Some(Item::Halo { .. })), "and his own light is the last thing behind him");
         // (by day nothing of this)
         let day = Moment { hour: 12, ..night };
-        let (back, _) = garden(&day).expect("a garden by day");
+        let (back, _, _) = garden(&day).expect("a garden by day");
         assert!(!back.night && !matches!(back.things.last().map(|thing| &thing.item), Some(Item::Halo { alpha, .. }) if *alpha == SHINE * 0.6));
     }
 

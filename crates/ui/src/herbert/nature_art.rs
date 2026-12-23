@@ -1350,6 +1350,12 @@ pub struct Still {
 
 /// `place`: latitude and longitude; `ahead`: the hours its clocks are ahead of universal time.
 pub fn still(date: almanac::Date, hour: u32, place: (f64, f64), ahead: f64) -> Still {
+    still_with(date, hour, place, ahead, true)
+}
+
+/// The same; `eggs`: with the eggs of the Easter days lying about (one of them found). Without them for whoever
+/// lays them out itself, to have them found (the window of glass).
+pub fn still_with(date: almanac::Date, hour: u32, place: (f64, f64), ahead: f64, eggs: bool) -> Still {
     let garden = almanac::garden(date);
     let air = almanac::air(date, hour);
     let occasions = almanac::occasions(date, hour);
@@ -1374,7 +1380,7 @@ pub fn still(date: almanac::Date, hour: u32, place: (f64, f64), ahead: f64) -> S
         petals_lie: air.petals_lie,
         fireflies: air.fireflies,
         symbols: occasions.iter().filter_map(|occasion| occasion.symbol).collect(),
-        eggs: occasions.iter().any(|occasion| occasion.eggs).then(|| vec![3]),
+        eggs: (eggs && occasions.iter().any(|occasion| occasion.eggs)).then(|| vec![3]),
         pumpkin,
         sky: if night { crate::herbert::sky::markup(days, place.0, place.1) } else { String::new() },
         heaven: heaven_back,
@@ -1654,6 +1660,16 @@ pub const EGG_PLACES: [(f64, f64, bool, f64); 6] = [
     (8.0, 164.0, false, -22.0),  // at the very edge
     (176.0, 152.0, true, 12.0),  // and one behind the rainbow's other foot
 ];
+
+/// His own drawing with what he wears for a feast and in summer put into it, as nature.rs puts it into the page:
+/// the bunny ears and the Day of the Dead's crown among his hats, the serape under his bag's strap, his
+/// sunglasses over his eyes. For whoever draws him without a page (the window of glass, the gallery).
+pub fn his_drawing() -> String {
+    super::frame::SVG
+        .replace(r#"<g class="hats">"#, &format!(r#"<g class="hats">{}{}"#, bunny_ears(), calavera()))
+        .replace(r#"<path class="strap""#, &format!(r#"{}<path class="strap""#, serape()))
+        .replace(r#"<g class="mouth">"#, &format!(r#"{}<g class="mouth">"#, shades()))
+}
 
 /// The bunny ears he wears on Easter Sunday (they go into his own drawing, among the hats, and move with his head).
 pub fn bunny_ears() -> &'static str {
@@ -2376,7 +2392,7 @@ mod gallery {
     use crate::herbert::{almanac, frame};
 
     fn herbert(classes: &str, back: &str, front: &str, out: &(String, String)) -> String {
-        let his = frame::SVG.replace(r#"<g class="hats">"#, &format!(r#"<g class="hats">{}{}"#, bunny_ears(), calavera())).replace(r#"<path class="strap""#, &format!(r#"{}<path class="strap""#, serape())).replace(r#"<g class="mouth">"#, &format!(r#"{}<g class="mouth">"#, shades()));
+        let his = his_drawing();
         assert!(his.contains("hat-bunny") && his.contains("hat-calavera") && his.contains("serape") && his.contains("hat-shades"));
         // (as nature.rs puts them: the layer behind before the stage he stands on, the one in front after it)
         let before = frame::BEFORE.replace(r#"<div class="herbert-stage">"#, &format!(r#"{}<div class="herbert-stage">"#, layer("back", back)));

@@ -74,6 +74,16 @@ pub struct Cut {
     pub oval: bool,
 }
 
+/// What of him leans when he looks somewhere: his head, with everything on it, and on it his ears a little more.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Lean {
+    #[default]
+    No,
+    Head,
+    EarLeft,
+    EarRight,
+}
+
 /// One thing of the card to paint, with the motions it takes part in.
 pub struct Thing {
     pub item: Item,
@@ -82,6 +92,8 @@ pub struct Thing {
     pub cut: Option<Cut>,
     /// It is part of a pupil: it goes where he looks.
     pub pupil: bool,
+    /// It is part of his head or of one of his ears: they lean after what he looks at.
+    pub lean: Lean,
     /// What a click on it means: a thing around him that he can tell about, or a part of him.
     pub tell: Option<std::sync::Arc<str>>,
     pub part: Option<std::sync::Arc<str>>,
@@ -441,6 +453,19 @@ fn strokes(shape: &Shape, width: f32, colour: [f32; 3], alpha: f32, items: &mut 
     flush(&mut points, items);
 }
 
+/// What of him a shape leans with.
+fn leaning(names: &crate::shapes::Names) -> Lean {
+    if names.layer != "herbert" || !names.within("head") {
+        Lean::No
+    } else if names.within("ear-left") {
+        Lean::EarLeft
+    } else if names.within("ear-right") {
+        Lean::EarRight
+    } else {
+        Lean::Head
+    }
+}
+
 /// The card's shapes as things to paint. `glass_from`: how thick (in the card's units) a thing in his surroundings
 /// has to be to be glass at the size the card is shown; Herbert's own shapes are glass from 2 units.
 pub fn of(shapes: &[Shape], card: (f32, f32, f32, f32), glass_from: f32) -> Vec<Thing> {
@@ -453,7 +478,8 @@ pub fn of(shapes: &[Shape], card: (f32, f32, f32, f32), glass_from: f32) -> Vec<
     let lens = |eye: &mut Option<(f32, f32, f32, f32)>, moves: &std::sync::Arc<[usize]>, things: &mut Vec<Thing>| {
         if let Some((x, y, w, h)) = eye.take() {
             let item = Item::Body { pieces: vec![Piece { x, y, w, h, form: Form::Oval, colour: [255.0; 3], strength: 0.0 }], glass: Glassy::Clear, fuse: 0.0 };
-            things.push(Thing { item, moves: moves.clone(), cut: None, pupil: false, tell: None, part: None });
+            // (an eye is on his head)
+            things.push(Thing { item, moves: moves.clone(), cut: None, pupil: false, lean: Lean::Head, tell: None, part: None });
         }
     };
     for shape in shapes {
@@ -478,7 +504,7 @@ pub fn of(shapes: &[Shape], card: (f32, f32, f32, f32), glass_from: f32) -> Vec<
         if shape.names.is("hn-hit") {
             let bounds = shape.path.bounds();
             let item = Item::Hit { x: bounds.x() + bounds.width() / 2.0, y: bounds.y() + bounds.height() / 2.0, w: bounds.width(), h: bounds.height() };
-            things.push(Thing { item, moves, cut: None, pupil: false, tell: shape.names.tell.clone(), part: None });
+            things.push(Thing { item, moves, cut: None, pupil: false, lean: Lean::No, tell: shape.names.tell.clone(), part: None });
             continue;
         }
         // What this shape becomes, in the order it is painted.
@@ -539,9 +565,10 @@ pub fn of(shapes: &[Shape], card: (f32, f32, f32, f32), glass_from: f32) -> Vec<
             }
         }
         let pupil = shape.names.within("pupil");
+        let lean = leaning(&shape.names);
         // (everything of him is a part of him: where the drawing names none, his face)
         let part = if shape.names.layer == "herbert" { shape.names.part.clone().or_else(|| Some(std::sync::Arc::from("face"))) } else { None };
-        things.extend(items.into_iter().map(|item| Thing { item, moves: moves.clone(), cut, pupil, tell: shape.names.tell.clone(), part: part.clone() }));
+        things.extend(items.into_iter().map(|item| Thing { item, moves: moves.clone(), cut, pupil, lean, tell: shape.names.tell.clone(), part: part.clone() }));
     }
     lens(&mut eye, &eye_moves, &mut things);
     things

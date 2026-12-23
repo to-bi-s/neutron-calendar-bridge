@@ -99,7 +99,9 @@ fn card(words: &[String]) -> Result<(), String> {
     let (bodies, pieces) = built.parts.iter().map(|part| drops::count(&part.things)).fold((0, 0), |sum, one| (sum.0 + one.0, sum.1 + one.1));
     let (things, motions) = (built.parts.iter().map(|part| part.things.len()).sum::<usize>(), built.parts.iter().map(|part| part.motions.len()).sum::<usize>());
     let (w, h) = ((width * scale * 2.0) as u32, (241.5 * scale * 2.0) as u32);
-    let mut app = herbert::Alone { card: built, time };
+    // (his eyes and head turned so far, -1 to 1 each way: `--turned -1,0.5`)
+    let turned = words.iter().position(|word| word == "--turned").and_then(|at| words.get(at + 1)).and_then(|turned| turned.split_once(',')).and_then(|(x, y)| Some((x.parse::<f32>().ok()?, y.parse::<f32>().ok()?))).unwrap_or((0.0, 0.0));
+    let mut app = herbert::Alone { card: built, time, turned };
     let mut host = Headless::new(w, h, 2.0)?;
     app.setup(&mut host.ctx);
     host.settle(&mut app, 2.0);
@@ -184,6 +186,23 @@ fn picture(words: &[String]) -> Result<(), String> {
     if let Some((x, y)) = after("--pointer").and_then(|at| at.split_once(',')).and_then(|(x, y)| Some((x.parse::<f32>().ok()?, y.parse::<f32>().ok()?))) {
         host.step(&mut app, 0.02, &[rust_glass::input::Event::PointerMoved(vec2(x, y))]);
         host.settle(&mut app, 0.3);
+    }
+    // (a click at a place in the window, and so many seconds after it: `--click 640,1000 1.5`)
+    if let Some(at) = words.iter().position(|word| word == "--click") {
+        let place = words.get(at + 1).and_then(|place| place.split_once(',')).and_then(|(x, y)| Some((x.parse::<f32>().ok()?, y.parse::<f32>().ok()?)));
+        let seconds = words.get(at + 2).and_then(|seconds| seconds.parse::<f64>().ok()).unwrap_or(1.0);
+        if let Some((x, y)) = place {
+            use rust_glass::input::Event;
+            let frozen = app.herbert.frozen.take();
+            host.step(&mut app, 0.05, &[Event::PointerMoved(vec2(x, y))]);
+            host.step(&mut app, 0.05, &[Event::PointerDown]);
+            host.step(&mut app, 0.05, &[Event::PointerUp]);
+            for _ in 0..(seconds * 20.0) as usize {
+                host.step(&mut app, 0.05, &[]);
+            }
+            app.herbert.frozen = frozen;
+            host.step(&mut app, 0.01, &[]);
+        }
     }
     // (how long the whole window takes when all of it is drawn anew, as when it is resized)
     if words.iter().any(|word| word == "--time") {

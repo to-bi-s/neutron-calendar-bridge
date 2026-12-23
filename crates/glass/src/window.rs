@@ -156,6 +156,10 @@ impl Window {
         if let Some(greeted) = kept["herbert"]["greeted"].as_array() {
             self.world.greeted = greeted.iter().filter_map(|one| one.as_str().map(str::to_string)).collect();
         }
+        // (the eggs found today, in the Easter days)
+        if let (Some(day), Some(found)) = (kept["herbert"]["eggs"]["day"].as_str(), kept["herbert"]["eggs"]["found"].as_array()) {
+            self.world.found = (day.to_string(), found.iter().filter_map(|egg| egg.as_u64().map(|egg| egg as u32)).collect());
+        }
         self.keep = file;
         self
     }
@@ -166,6 +170,9 @@ impl Window {
         if let Some(file) = &self.keep {
             let (day, once) = self.mind.done_today();
             let mut kept = json!({ "herbert": { "day": day, "once": once, "greeted": self.world.greeted } });
+            if !self.world.found.1.is_empty() {
+                kept["herbert"]["eggs"] = json!({ "day": self.world.found.0, "found": self.world.found.1 });
+            }
             if self.side_chosen {
                 kept["side"] = json!(self.side.round());
             }
@@ -329,7 +336,7 @@ impl Window {
                 None => ui.painter().icon(vec2(place.min.x + 25.0, place.center().y), 21.0, one.icon, ink),
             }
             let (from, room) = (place.min.x + 48.0, place.width() - 48.0 - 12.0);
-            let label = fitted(ui, &one.label, &TextStyle::new(17.0).weight(if here { Weight::Semibold } else { Weight::Medium }), room);
+            let label = fitted(ui, &one.label, &TextStyle::new(17.0).weight(Weight::Bold), room);
             match &one.below {
                 Some(below) => {
                     let below = fitted(ui, below, &TextStyle::new(14.0), room);
@@ -385,7 +392,7 @@ impl Window {
                 self.mind.activity(now);
             }
             if !typed.is_empty() {
-                self.mind.typed(&typed);
+                self.mind.typed(&typed, now);
             }
             match pointer {
                 // (the pointer swirling over him makes him dizzy)
@@ -402,6 +409,8 @@ impl Window {
                 self.remember();
             }
             // (what comes and goes around him by itself: world.rs)
+            // (his garden is built for the card of the widest panel)
+            self.herbert.widest = SIDE_LIMITS.1 - (panel.width() - card.width());
             self.world.tick(now, &self.herbert.moment(card), self.herbert.night(), &mut self.mind);
             let visitors: Vec<_> = self.world.visitors.iter().map(|visitor| (visitor.part.clone(), (now - visitor.born) as f32, visitor.behind)).collect();
             let glance = self.world.glance(now, self.mind.reacting()).or(self.mind.glance());
@@ -412,7 +421,9 @@ impl Window {
             // A double click on him makes him dance. And the pointer resting on him is something he notices.
             let touched = ui.interact(Id::new("herbert"), card, Sense::Click);
             self.mind.hover(touched.hovered, now);
-            if touched.pressed {
+            // (an egg of the Easter days, wherever it hides: found with the press, and the press is over)
+            let egg = touched.pressed && pointer.and_then(|at| self.herbert.in_his_units(at)).is_some_and(|(x, y)| self.world.find_egg((f64::from(x), f64::from(y)), now, &mut self.mind));
+            if touched.pressed && !egg {
                 let what = pointer.and_then(|at| self.herbert.under(at)).unwrap_or(crate::herbert::Under::Part("face".into()));
                 self.press = Some((what, now, false, touched.double_clicked));
             }
@@ -793,14 +804,18 @@ fn foot_icon(ui: &mut Ui, which: usize, middle: Vec2, ink: Color) {
 /// tiles, "the 3D effect less extreme" than the buttons and than the side panel's first tile.)
 fn tile_glass(dark: bool) -> Material {
     // (in the dark window: dark glass that lets little through, not milky; Tobi, 2026-12-25)
-    let tint = if dark { Color::hex(0x100e1c).alpha(0.6) } else { Color::WHITE.alpha(0.6) };
+    // (in the light window: clear glass with a breath of white, so that the sky and its clouds show through; as it
+    // was, with white at 0.6 and everything behind it lifted to near white, a tile was a white sheet: Tobi,
+    // 2026-12-23, "they appear entirely white like this")
+    let light: (f32, (f32, f32)) = (0.14, (0.3, 1.0));
+    let tint = if dark { Color::hex(0x100e1c).alpha(0.6) } else { Color::WHITE.alpha(light.0) };
     Material {
         refraction: 5.0,
         depth: 5.0,
         outer_refraction: 0.0,
         dispersion: 0.0,
         blur: if dark { 16.0 } else { 9.0 },
-        light_range: (0.9, 1.0),
+        light_range: if dark { (0.9, 1.0) } else { light.1 },
         dark_range: (0.02, 0.4),
         rim: 0.42,
         rim_base: 0.6,
@@ -808,7 +823,7 @@ fn tile_glass(dark: bool) -> Material {
         light_spill: 0.0,
         inner_glow: 0.03,
         inner_shadow: 0.0,
-        shadow: if dark { 0.3 } else { 0.1 },
+        shadow: if dark { 0.3 } else { 0.14 },
         shadow_radius: 14.0,
         shadow_y: 4.0,
         shadow_tint: 0.0,
