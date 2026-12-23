@@ -41,6 +41,8 @@ impl Page {
 /// A page in the side panel's list: one the glass window has (`page`), or one that opens in the simple window.
 struct NavRow {
     icon: Icon,
+    /// The account's number, for the Calendars rows: their icon is the app's own mark with that number in it.
+    number: Option<usize>,
     label: String,
     /// A second, smaller line: the account's address under "Calendars".
     below: Option<String>,
@@ -275,11 +277,11 @@ impl Window {
         y = if beside { y + name.size.y + 16.0 } else { line + 9.0 + 14.0 };
 
         // The pages: those the glass window has, and the others, which open in the simple window.
-        let row = |icon, label: String, below: Option<String>, page, simple, account| NavRow { icon, label, below, page, simple, account };
+        let row = |icon, label: String, below: Option<String>, page, simple, account| NavRow { icon, number: None, label, below, page, simple, account };
         let mut rows = vec![row(Icon::Home, self.t("Overview"), None, Some(Page::Overview), "overview", None)];
         for account in &accounts {
             let address = account["username"].as_str().filter(|name| !name.is_empty() && accounts.len() > 1).map(str::to_string);
-            rows.push(row(Icon::Calendar, self.t("Calendars"), address, None, "calendars", account["accountId"].as_str().map(str::to_string)));
+            rows.push(NavRow { number: Some(rows.len()), ..row(Icon::Calendar, self.t("Calendars"), address, None, "calendars", account["accountId"].as_str().map(str::to_string)) });
         }
         if accounts.is_empty() {
             rows.push(row(Icon::Calendar, self.t("Calendars"), None, None, "calendars", None));
@@ -298,7 +300,10 @@ impl Window {
                 ui.painter().fill(place, 10.0, Color::WHITE.alpha(if here { 0.15 } else { 0.08 }));
             }
             let ink = if here { Color::WHITE } else { white.alpha(if touched.hovered { 0.9 } else { 0.65 }) };
-            ui.painter().icon(vec2(place.min.x + 25.0, place.center().y), 21.0, one.icon, ink);
+            match one.number {
+                Some(number) => account_icon(ui, vec2(place.min.x + 25.0, place.center().y), 21.0, number, ink),
+                None => ui.painter().icon(vec2(place.min.x + 25.0, place.center().y), 21.0, one.icon, ink),
+            }
             let (from, room) = (place.min.x + 48.0, place.width() - 48.0 - 12.0);
             let label = fitted(ui, &one.label, &TextStyle::new(17.0).weight(if here { Weight::Semibold } else { Weight::Medium }), room);
             match &one.below {
@@ -663,6 +668,29 @@ fn fitted(ui: &mut Ui, text: &str, style: &TextStyle, width: f32) -> std::rc::Rc
     }
     let shown: String = letters[..fits].iter().chain(std::iter::once(&'…')).collect();
     ui.layout_text(&shown, style)
+}
+
+/// The icon of an account's calendars: the app's mark as the menu bar has it, with the account's number where
+/// the mark has its "31". The mark is one solid piece: an arch with its opening, a bar under the opening, and a
+/// block down the left; the number stands in the room at the lower right. (Tobi, 2026-12-25: "inspired by menu
+/// bar icon", "the number will be displayed in a corner down right".) Drawn in a box of twenty-four units, as the
+/// other icons are.
+fn account_icon(ui: &mut Ui, middle: Vec2, size: f32, number: usize, ink: Color) {
+    let unit = size / 24.0;
+    let at = |x: f32, y: f32| vec2(middle.x + (x - 12.0) * unit, middle.y + (y - 12.0) * unit);
+    let digits = ui.layout_text(&number.to_string(), &TextStyle::new(if number < 10 { 11.0 } else { 8.5 } * size / 21.0).weight(Weight::Bold));
+    // (the mark's pieces lie over each other: see-through ink would be denser where they do, so the ink is
+    // mixed with the panel's purple into one solid colour first)
+    let ink = Color::rgb(0.157, 0.075, 0.33).lerp(Color::rgb(ink.r, ink.g, ink.b), ink.a);
+    let mut painter = ui.painter();
+    // The arch over its opening: a broad band over the top.
+    painter.arc(at(12.0, 11.4), 7.2 * unit, 3.6 * unit, std::f32::consts::PI, std::f32::consts::PI, ink, ink);
+    // The bar under the opening, from side to side, and the block down the left.
+    painter.fill(Rect { min: at(3.2, 10.8), max: at(20.8, 13.4) }, 0.6 * unit, ink);
+    painter.fill(Rect { min: at(3.2, 10.8), max: at(10.6, 21.4) }, 1.3 * unit, ink);
+    // The number, in the room at the lower right.
+    let room = Rect { min: at(11.8, 14.0), max: at(21.6, 22.0) };
+    painter.text(vec2(room.center().x - digits.size.x / 2.0, room.center().y - digits.size.y / 2.0), &digits, ink);
 }
 
 /// The icons of the three buttons at the side panel's foot, as the simple window draws them (index.html: twenty
