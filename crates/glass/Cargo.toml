@@ -1,6 +1,6 @@
 [package]
 name = "neutron-glass"
-description = "Neutron Calendar Bridge: its window drawn by rust-glass on the graphics card, a program of its own that the app starts"
+description = "Neutron Calendar Bridge: Herbert's card drawn by rust-glass on the graphics card, a program of its own that the app starts"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -21,20 +21,9 @@ iana-time-zone = "0.1"
 neutron-ui = { path = "../ui", default-features = false, features = ["herbert"] }
 png = "0.17"
 # (rust-glass: MIT or Apache-2.0. It draws with wgpu on Metal, Vulkan or DirectX 12; where none of them is there the
-# app shows its simple window instead.)
+# window shows his simple card instead.)
 rust-glass = "0.4.0"
 serde_json = { version = "1", features = ["preserve_order"] }
 tiny-skia = "0.11"
 # (usvg reads the drawings' shapes; their styles are resolved before, in styles.rs)
 usvg = { version = "0.45", default-features = false }
-
-# (the check that every text of the window has its translations reads the window's sources)
-[dev-dependencies]
-regex = "1"
-
-# (the app's icon in the Dock for the glass window, which is a program of its own; and its window without a title
-# bar of its own, the window's buttons standing in the side panel as in the simple window)
-[target.'cfg(target_os = "macos")'.dependencies]
-objc2 = "0.6"
-objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSRunningApplication", "NSImage", "NSResponder", "NSView", "NSWindow", "NSButton", "NSControl"] }
-objc2-foundation = { version = "0.3", features = ["NSBundle", "NSData", "NSGeometry", "NSString"] }

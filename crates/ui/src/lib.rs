@@ -6,6 +6,8 @@
 pub mod api;
 pub mod dom;
 #[cfg(feature = "herbert")]
+mod glass_card;
+#[cfg(feature = "herbert")]
 pub mod herbert;
 pub mod i18n;
 pub mod json;

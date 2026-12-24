@@ -486,9 +486,6 @@
   "Auto Setup": [
     "index.html"
   ],
-  "Automatic": [
-    "index.html"
-  ],
   "Automatic checks are off (Settings → General); the button checks now.": [
     "src/renderer/renderer.js"
   ],
@@ -1357,6 +1354,12 @@
   "Help": [
     "index.html"
   ],
+  "Herbert and his surroundings are drawn by the graphics card, as if made of glass. Where the computer cannot do that, he looks as he always did.": [
+    "index.html"
+  ],
+  "Herbert in Liquid Glass": [
+    "index.html"
+  ],
   "Herbert mode: maximum!": [
     "src/renderer/herbert/herbert-texts.js"
   ],
@@ -1483,9 +1486,6 @@
     "src/main/main.ts",
     "src/main/tray-menu.ts"
   ],
-  "Interface": [
-    "index.html"
-  ],
   "Internet’s back. So am I.": [
     "src/renderer/herbert/herbert-texts.js"
   ],
@@ -1605,12 +1605,6 @@
     "index.html"
   ],
   "Light": [
-    "index.html"
-  ],
-  "Liquid Glass": [
-    "index.html"
-  ],
-  "Liquid Glass is drawn by the graphics card. Automatic opens it where the computer can draw it, and the simple window elsewhere.": [
     "index.html"
   ],
   "Live": [
@@ -2698,9 +2692,6 @@
     "src/main/bridge-service.ts"
   ],
   "Signs in to Proton, keeps an encrypted copy of your calendars on this Mac and serves it to Calendar.app, Thunderbird or any other CalDAV app, with changes flowing both ways. Your calendars are decrypted here only and never pass through anyone else's server.": [
-    "index.html"
-  ],
-  "Simple": [
     "index.html"
   ],
   "Since the app started: {count} email moved to {destination}.|Since the app started: {count} emails moved to {destination}.": [

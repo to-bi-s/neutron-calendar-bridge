@@ -65,11 +65,6 @@ pub fn follow_accounts(app: &AppHandle) {
     fit_accounts(app, accounts(app));
 }
 
-/// The size a new window has for the accounts there are now (for the glass window, which is made elsewhere).
-pub fn size_for_now(app: &AppHandle) -> (f64, f64) {
-    wanted_size(app, accounts(app))
-}
-
 fn accounts(app: &AppHandle) -> usize {
     app.state::<Arc<Shell>>().manager.count()
 }
@@ -146,6 +141,9 @@ fn build(app: &AppHandle) -> tauri::Result<WebviewWindow> {
                 if let Some(window) = handle.get_webview_window(MAIN) {
                     let _ = window.hide();
                 }
+                // (nobody sees Herbert's card now: the program that draws it in glass ends, and is started again
+                // when the window is opened and the page shows the card)
+                crate::glass::close();
                 follow_windows(&handle);
                 if shell.manager.is_adding() {
                     let manager = shell.manager.clone();
@@ -188,22 +186,8 @@ pub fn follow_windows(app: &AppHandle) {
     let _ = app;
 }
 
-/// Shows the window in front of other apps; never hides it. (On the main thread.) The glass window where Liquid
-/// Glass is chosen and can be drawn (glass.rs), the simple one otherwise.
+/// Shows the window in front of other apps; never hides it. (On the main thread.)
 pub fn show(app: &AppHandle) {
-    if !crate::glass::open(app, None, None) {
-        show_simple(app);
-    }
-}
-
-/// Closes the simple window (the glass one has taken its place).
-pub fn close_simple(app: &AppHandle) {
-    if let Some(window) = app.get_webview_window(MAIN) {
-        let _ = window.close();
-    }
-}
-
-fn show_simple(app: &AppHandle) {
     let window = match app.get_webview_window(MAIN) {
         Some(window) => window,
         None => match build(app) {
@@ -217,6 +201,8 @@ fn show_simple(app: &AppHandle) {
     let _ = window.unminimize();
     let _ = window.show();
     let _ = window.set_focus();
+    // (the program that draws Herbert's card in glass rests while the window is closed: the page asks for it again)
+    tell(app, "herbertChanged()");
     // (Whoever calls this asked to see the window. macOS may refuse to make the app the active one; the window is put
     // in front of the other apps' windows all the same.)
     #[cfg(target_os = "macos")]
@@ -229,14 +215,7 @@ fn show_simple(app: &AppHandle) {
 
 /// Opens the window on one of its pages, for an account.
 pub fn open(app: &AppHandle, page: &str, account: Option<&str>) {
-    if !crate::glass::open(app, Some(page), account) {
-        open_simple(app, page, account);
-    }
-}
-
-/// The simple window on one of its pages (also for the pages the glass window does not have yet).
-pub fn open_simple(app: &AppHandle, page: &str, account: Option<&str>) {
-    show_simple(app);
+    show(app);
     tell(app, &format!("navigate({}, {})", serde_json::json!(page), serde_json::json!(account)));
 }
 

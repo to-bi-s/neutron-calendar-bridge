@@ -121,7 +121,6 @@ elements! {
     setting_lookback: HtmlSelectElement = "setting-lookback",
     setting_lookahead: HtmlSelectElement = "setting-lookahead",
     setting_theme: HtmlElement = "setting-theme",
-    setting_interface: HtmlElement = "setting-interface",
     // Invitations
     invitation_support_note: HtmlElement = "invitation-support-note",
     setting_language: HtmlSelectElement = "setting-language",
@@ -134,6 +133,8 @@ elements! {
     setting_notifications: HtmlInputElement = "setting-notifications",
     setting_auto_update: HtmlInputElement = "setting-auto-update",
     setting_pro: HtmlInputElement = "setting-pro",
+    pro_glass: HtmlElement = "pro-glass",
+    setting_herbert_glass: HtmlInputElement = "setting-herbert-glass",
     pro_unlock: HtmlElement = "pro-unlock",
     pro_password: HtmlInputElement = "pro-password",
     pro_unlock_cancel: HtmlElement = "pro-unlock-cancel",

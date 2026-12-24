@@ -54,7 +54,7 @@ jobs:
         run: |
           rustup target add wasm32-unknown-unknown
           cargo build -p neutron-app --features trial
-          cargo build -p neutron-glass # (the glass window's program, beside the app: checks/app.mjs tries it, and passes where it cannot draw)
+          cargo build -p neutron-glass # (the program that draws Herbert in glass, beside the app: checks/app.mjs tries it, and passes where it cannot draw)
       - name: Keep what was built, also when a check fails
         uses: actions/cache/save@v6
         with:

@@ -509,7 +509,9 @@ input:focus {
 }
 
 .nav-item {
-    display: block;
+    display: flex;
+    align-items: center;
+    gap: 10px;
     width: 100%;
     padding: 9px 14px;
     border: none;
@@ -1800,10 +1802,46 @@ button.sync-control:focus-visible {
 /* ─── Several accounts (0.36) ─────────────────────────────────────────────── */
 
 /* The side panel: one Calendars tab per account, the address under it in small grey. */
-.nav-item-account {
+.nav-item-text {
     display: flex;
     flex-direction: column;
     gap: 1px;
+    min-width: 0;
+}
+
+/* 2.0.0: each page's row has an icon before its name (they came with the window of glass, which is gone; Tobi,
+   2026-12-24: "keep the side bar icons"). Drawn on a grid of 24, in the row's light colour; the whole icon is made
+   fainter at once, so that lines that cross do not show. An account's Calendars row has a calendar page, and where
+   there are several accounts the account's number in a rounded square on its corner. */
+.nav-icon {
+    flex: none;
+    width: 18px;
+    height: 18px;
+    overflow: visible;
+    fill: none;
+    stroke: #f5f3ff;
+    stroke-width: 1.9;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    opacity: 0.65;
+    transition: opacity 120ms ease;
+}
+
+.nav-icon .solid {
+    fill: #f5f3ff;
+    stroke: none;
+}
+
+.nav-icon-calendar {
+    stroke-width: 1.7;
+}
+
+.nav-item:hover .nav-icon {
+    opacity: 0.9;
+}
+
+.nav-item.active .nav-icon {
+    opacity: 1;
 }
 
 .nav-item-sub {
@@ -2347,6 +2385,16 @@ input[type='checkbox']:disabled {
    250 px there is room for), and he, his surroundings and his speech bubble's place become smaller by the same:
    as in the glass window. (Before, the card had two heights, 250 px and 150 px, and below that it was gone.)
    While the room changes the card follows at once; sent away, he keeps his 40 px. */
+/* 2.0.0: his card in glass (Settings → Pro Version → Herbert in Liquid Glass). It is drawn outside the page and
+   shown on a canvas that lies over the card's home and a little of the panel around it (glass_card.rs): the home
+   itself is only the room for it, as high as the card (set by the code). The canvas takes no clicks; a pane over
+   his speech bubble does, so that a click on it does not reach what is under it. While the pointer is on
+   something of his that answers a click, it is a hand. */
+.herbert-home.is-glass { display: block; background: none; box-shadow: none; }
+.herbert-glass { position: absolute; z-index: 6; pointer-events: none; }
+.herbert-glass-bubble { position: absolute; z-index: 7; cursor: pointer; -webkit-app-region: no-drag; }
+.herbert-glass-bubble[hidden] { display: none; }
+html.herbert-points, html.herbert-points * { cursor: pointer !important; }
 .herbert.is-fitted:not(.is-hidden) { height: calc(250px * var(--herbert-fit, 1)); }
 .herbert.is-following { transition: none; }
 .herbert.is-fitted .herbert-stage { height: calc(176px * var(--herbert-fit, 1)); transform-origin: 50% 100%; }

@@ -14,7 +14,7 @@ env:
   TAURI_CLI: '@tauri-apps/cli@2.13.1'
   # Without the update key the packages are built unsigned for the updater; the signatures are made on the Mac.
   NO_UPDATE_KEY: packaging/no-update-key.json
-  # The glass window's program (crates/glass) goes into every package, beside the app's own program: it is built
+  # The program that draws Herbert in glass (crates/glass) goes into every package, beside the app's own program: it is built
   # first and handed to the packager under the name of the system it is for. (Its Linux needs: X11's keyboard
   # library, which the package asks for; and Vulkan with a driver, which it only recommends, because without them
   # the app opens its simple window.)
@@ -60,7 +60,7 @@ jobs:
           ls -la packages
           dpkg-deb --info packages/*.deb
           dpkg-deb --contents packages/*.deb | grep -v '/icons/'
-          dpkg-deb --contents packages/*.deb | grep -q 'usr/bin/neutron-glass$' || { echo 'the glass window is not in the .deb'; exit 1; }
+          dpkg-deb --contents packages/*.deb | grep -q 'usr/bin/neutron-glass$' || { echo 'the glass program is not in the .deb'; exit 1; }
       - uses: actions/upload-artifact@v7
         with:
           name: linux-${{ matrix.chip }}
@@ -102,7 +102,7 @@ jobs:
           rustup target add wasm32-unknown-unknown
           New-Item -ItemType Directory -Force web | Out-Null # the packager looks for the window's folder before the build that fills it
           cargo build --release -p neutron-glass
-          if ($LASTEXITCODE -ne 0) { throw 'the glass window does not build' }
+          if ($LASTEXITCODE -ne 0) { throw 'the glass program does not build' }
           New-Item -ItemType Directory -Force binaries | Out-Null
           $system = (rustc -vV | Select-String '^host: (.*)').Matches.Groups[1].Value
           Copy-Item ..\..\target\release\neutron-glass.exe "binaries\neutron-glass-$system.exe"
@@ -121,7 +121,7 @@ jobs:
           if (-not $exe) { throw "the installer left no neutron-calendar-bridge.exe under $env:LOCALAPPDATA" }
           "installed: $($exe.FullName)"
           Get-ChildItem $exe.DirectoryName | Format-Table Name, Length
-          if (-not (Test-Path (Join-Path $exe.DirectoryName 'neutron-glass.exe'))) { throw 'the glass window is not beside the app' }
+          if (-not (Test-Path (Join-Path $exe.DirectoryName 'neutron-glass.exe'))) { throw 'the glass program is not beside the app' }
           $data = "$env:APPDATA\neutron-calendar-bridge"
           New-Item -ItemType Directory -Force $data | Out-Null
           Set-Content -Path "$data\config.json" -Value '{"caldavPort":33291}' -Encoding ascii
@@ -196,7 +196,7 @@ jobs:
           for system in ubuntu:22.04 ubuntu:24.04 debian:12; do
             docker run --rm -v "$PWD:/work" -w /work "$system" bash checks/packages/bare.sh packages/*.deb
           done
-      - name: The glass window's program draws (with the processor in a graphics card's place, as this runner has none)
+      - name: The program that draws Herbert in glass draws (with the processor in a graphics card's place, as this runner has none)
         # (told what it says, not required: it shows whether the program starts and draws at all on this system)
         continue-on-error: true
         run: |

@@ -85,8 +85,8 @@ pub async fn bridge(app: AppHandle, window: WebviewWindow, name: String, args: V
     answer(app, Some(window), name, args).await
 }
 
-/// What a window asks, answered: the simple window's page asks through `bridge`, the glass window through its link
-/// (glass.rs), which has no page and passes no window.
+/// What the window asks, answered: its page asks through `bridge`; the program that draws Herbert's card in glass
+/// asks through its link (glass.rs), which has no page and passes no window.
 pub async fn answer(app: AppHandle, window: Option<WebviewWindow>, name: String, args: Vec<Json>) -> Answer {
     let shell = app.state::<Arc<Shell>>().inner().clone();
     let none = Json::Null;
@@ -146,13 +146,21 @@ pub async fn answer(app: AppHandle, window: Option<WebviewWindow>, name: String,
                 window::tell_theme(&app);
             }
             if arg(0)["interface"].is_string() {
-                crate::glass::interface_changed(&app);
+                crate::glass::switched(&app);
             }
             if let Some(automatic) = arg(0)["autoUpdate"].as_bool() {
                 shell.updates.set_automatic(automatic);
             }
             if arg(0)["appLanguage"].is_string() {
                 shell::apply_language(&app);
+            }
+        }
+        // Herbert's card in glass (glass.rs): the page says where the card stands and hears whether it is drawn in
+        // glass; and it says what happens in the window. Only the page asks these.
+        "herbertGlass" => return Ok(json!(window.is_some() && crate::glass::place(&app, arg(0)))),
+        "herbertGlassSaw" => {
+            if window.is_some() {
+                crate::glass::saw(arg(0));
             }
         }
         "unlockPro" => {

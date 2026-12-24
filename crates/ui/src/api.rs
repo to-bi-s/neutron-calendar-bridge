@@ -79,17 +79,20 @@ pub fn in_app() -> bool {
     tauri().is_some()
 }
 
-/// What the app tells the window: open a page (for an account), something changed, the verification window is done.
-pub fn listen(navigate: impl Fn(String, Option<String>) + 'static, state_changed: impl Fn() + 'static, verification_complete: impl Fn() + 'static) {
+/// What the app tells the window: open a page (for an account), something changed, the verification window is done,
+/// Herbert's card may be another now (drawn in glass, or the simple one).
+pub fn listen(navigate: impl Fn(String, Option<String>) + 'static, state_changed: impl Fn() + 'static, verification_complete: impl Fn() + 'static, herbert_changed: impl Fn() + 'static) {
     let navigate = Closure::<dyn Fn(JsValue, JsValue)>::new(move |page: JsValue, account: JsValue| navigate(page.as_string().unwrap_or_default(), account.as_string().filter(|id| !id.is_empty())));
     let state_changed = Closure::<dyn Fn()>::new(state_changed);
     let verification_complete = Closure::<dyn Fn()>::new(verification_complete);
+    let herbert_changed = Closure::<dyn Fn()>::new(herbert_changed);
     if in_app() {
         // The app calls these by name (crates/app/src/window.rs: `tell`).
         let ours = js_sys::Object::new();
         let _ = js_sys::Reflect::set(&ours, &"navigate".into(), navigate.as_ref());
         let _ = js_sys::Reflect::set(&ours, &"stateChanged".into(), state_changed.as_ref());
         let _ = js_sys::Reflect::set(&ours, &"verificationComplete".into(), verification_complete.as_ref());
+        let _ = js_sys::Reflect::set(&ours, &"herbertChanged".into(), herbert_changed.as_ref());
         let _ = js_sys::Reflect::set(&window(), &"__neutron".into(), &ours);
     } else {
         let api = page_api();
@@ -103,4 +106,5 @@ pub fn listen(navigate: impl Fn(String, Option<String>) + 'static, state_changed
     navigate.forget();
     state_changed.forget();
     verification_complete.forget();
+    herbert_changed.forget();
 }

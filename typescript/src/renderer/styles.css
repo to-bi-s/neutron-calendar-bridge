@@ -509,7 +509,9 @@ input:focus {
 }
 
 .nav-item {
-    display: block;
+    display: flex;
+    align-items: center;
+    gap: 10px;
     width: 100%;
     padding: 9px 14px;
     border: none;
@@ -1800,10 +1802,46 @@ button.sync-control:focus-visible {
 /* ─── Several accounts (0.36) ─────────────────────────────────────────────── */
 
 /* The side panel: one Calendars tab per account, the address under it in small grey. */
-.nav-item-account {
+.nav-item-text {
     display: flex;
     flex-direction: column;
     gap: 1px;
+    min-width: 0;
+}
+
+/* 2.0.0: each page's row has an icon before its name (they came with the window of glass, which is gone; Tobi,
+   2026-12-24: "keep the side bar icons"). Drawn on a grid of 24, in the row's light colour; the whole icon is made
+   fainter at once, so that lines that cross do not show. An account's Calendars row has a calendar page, and where
+   there are several accounts the account's number in a rounded square on its corner. */
+.nav-icon {
+    flex: none;
+    width: 18px;
+    height: 18px;
+    overflow: visible;
+    fill: none;
+    stroke: #f5f3ff;
+    stroke-width: 1.9;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    opacity: 0.65;
+    transition: opacity 120ms ease;
+}
+
+.nav-icon .solid {
+    fill: #f5f3ff;
+    stroke: none;
+}
+
+.nav-icon-calendar {
+    stroke-width: 1.7;
+}
+
+.nav-item:hover .nav-icon {
+    opacity: 0.9;
+}
+
+.nav-item.active .nav-icon {
+    opacity: 1;
 }
 
 .nav-item-sub {

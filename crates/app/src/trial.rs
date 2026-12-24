@@ -93,14 +93,17 @@ fn obey(app: &AppHandle, line: &Json) {
         }
         say(&json!({ "id": id, "value": before }));
     } else if line["glass"] == true {
-        // (the glass window's program: running, drawn, or found unable to draw)
+        // (the program that draws Herbert's card in glass: running, drawn, or found unable to draw)
         say(&json!({ "id": id, "value": crate::glass::status() }));
     } else if let Some(interface) = line["interface"].as_str() {
-        // (Settings → General → Interface, chosen as in either window)
+        // (Settings → Pro Version → Herbert in Liquid Glass, switched as in the window: "automatic" is on, "simple" off)
         let shell = app.state::<std::sync::Arc<crate::shell::Shell>>().inner().clone();
         let changed = shell.manager.change_settings(&json!({ "interface": interface }), None).map_err(|error| error.to_string());
-        crate::glass::interface_changed(app);
+        crate::glass::switched(app);
         say(&json!({ "id": id, "value": changed.err().unwrap_or_default() }));
+    } else if line.get("card").is_some() {
+        // (where Herbert's card stands, said as the page says it; answers whether it is drawn in glass)
+        say(&json!({ "id": id, "value": crate::glass::place(app, &line["card"]) }));
     } else if line["windows"] == true {
         let windows: Vec<Json> = app.webview_windows().iter().map(|(label, window)| json!({ "label": label, "visible": window.is_visible().unwrap_or(false) })).collect();
         say(&json!({ "id": id, "value": windows }));

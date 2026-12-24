@@ -15,12 +15,12 @@ echo "  ✓ installed: $(dpkg-query -W -f '${Package} ${Version}' neutron-calend
 missing=$(ldd /usr/bin/neutron-calendar-bridge | grep 'not found' || true)
 [ -z "$missing" ] || { echo "  ✗ the program misses libraries the package does not ask for:"; echo "$missing"; exit 1; }
 echo '  ✓ every library the program needs is there'
-# (the glass window's program: there, and with every library it is linked to; what it loads when it starts, a
+# (the program that draws Herbert in glass: there, and with every library it is linked to; what it loads when it starts, a
 # display's and Vulkan's libraries, no list shows, and without them the app opens its simple window)
-[ -x /usr/bin/neutron-glass ] || { echo '  ✗ the glass window is not in the package'; exit 1; }
+[ -x /usr/bin/neutron-glass ] || { echo '  ✗ the glass program is not in the package'; exit 1; }
 missing=$(ldd /usr/bin/neutron-glass | grep 'not found' || true)
-[ -z "$missing" ] || { echo "  ✗ the glass window misses libraries the package does not ask for:"; echo "$missing"; exit 1; }
-echo '  ✓ the glass window is there too, with every library it is linked to'
+[ -z "$missing" ] || { echo "  ✗ the glass program misses libraries the package does not ask for:"; echo "$missing"; exit 1; }
+echo '  ✓ the glass program is there too, with every library it is linked to'
 useradd -m tester
 cp "$(dirname "$0")/lib.sh" /tmp/lib.sh
 cat > /tmp/run.sh <<'RUN'

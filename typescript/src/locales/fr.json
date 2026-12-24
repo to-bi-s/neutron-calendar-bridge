@@ -1164,9 +1164,6 @@
   "<strong>for 10€ or more:</strong> 1 Premium Support Ticket - Whenever you have an issue with my app, I will fix it for you": "<strong>à partir de 10€ :</strong> 1 Ticket de support premium - Dès que vous avez un souci avec mon app, je le corrige pour vous",
   "<strong>for 20€ or more:</strong> 1 Feature Request for any of my apps": "<strong>à partir de 20€ :</strong> 1 Demande de fonctionnalité pour l’une de mes apps",
   "Starts the bridge when you log in": "Démarre le bridge à votre connexion",
-  "Interface": "Interface",
-  "Automatic": "Automatique",
-  "Liquid Glass": "Liquid Glass",
-  "Simple": "Simple",
-  "Liquid Glass is drawn by the graphics card. Automatic opens it where the computer can draw it, and the simple window elsewhere.": "Liquid Glass est dessiné par la carte graphique. « Automatique » l’ouvre là où l’ordinateur peut le dessiner, et la fenêtre simple ailleurs."
+  "Herbert in Liquid Glass": "Herbert en Liquid Glass",
+  "Herbert and his surroundings are drawn by the graphics card, as if made of glass. Where the computer cannot do that, he looks as he always did.": "Herbert et son décor sont dessinés par la carte graphique, comme s’ils étaient en verre. Là où l’ordinateur ne le peut pas, il a son apparence habituelle."
 }

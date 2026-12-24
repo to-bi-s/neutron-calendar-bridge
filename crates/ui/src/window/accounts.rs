@@ -132,18 +132,32 @@ fn nav_tabs_key(accounts: &[Json]) -> String {
     Json::from(accounts.iter().map(|account| Json::from(vec![account["accountId"].clone(), Json::from(account_name(Some(account)))])).collect::<Vec<_>>()).to_string()
 }
 
+/// A Calendars row's icon (2.0.0): a calendar page, and where there are several accounts the account's number in a
+/// rounded square on its corner, cut out of the square and set off from the page by a gap (`number` 0: the page
+/// alone, a little larger). The same markup as the old window's `calendarIcon` (renderer.js).
+pub fn calendar_icon(number: usize) -> String {
+    if number == 0 {
+        return r##"<svg class="nav-icon nav-icon-calendar" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.73" y="5.53" width="16.54" height="15.34" rx="2.75"/><path d="M3.36 9.72H20.64M7.92 2.28V6.6M16.08 2.28V6.6"/></svg>"##.to_string();
+    }
+    let (size, y) = if number < 10 { ("10", "21.3") } else { ("7.8", "20.5") };
+    format!(
+        r##"<svg class="nav-icon nav-icon-calendar" viewBox="0 0 24 24" aria-hidden="true"><mask id="nav-calendar-page-{number}" maskUnits="userSpaceOnUse" x="0" y="0" width="26" height="26"><rect width="26" height="26" fill="#fff" stroke="none"/><rect x="10.6" y="10.8" width="13.8" height="13.8" rx="4.2" fill="#000" stroke="none"/></mask><mask id="nav-calendar-number-{number}" maskUnits="userSpaceOnUse" x="0" y="0" width="26" height="26"><rect width="26" height="26" fill="#fff" stroke="none"/><text x="17.5" y="{y}" font-size="{size}" font-weight="700" text-anchor="middle" fill="#000" stroke="none">{number}</text></mask><g mask="url(#nav-calendar-page-{number})"><rect x="3.25" y="5.25" width="13.5" height="12.5" rx="2.15"/><path d="M2.8 8.6H17.2M6.6 2.4V6M13.4 2.4V6"/></g><rect class="solid" x="12.1" y="12.3" width="10.8" height="10.8" rx="3" mask="url(#nav-calendar-number-{number})"/></svg>"##
+    )
+}
+
 pub fn nav_tabs_html(accounts: &[Json]) -> String {
     let nobody = [Json::Null];
     let tabs = if accounts.is_empty() { &nobody[..] } else { accounts };
     tabs.iter()
-        .map(|account| {
+        .enumerate()
+        .map(|(index, account)| {
             let calendars = escape_html(&t!("Calendars"));
             if is_truthy(account) && accounts.len() > 1 {
-                let (id, name) = (escape_html(&field(account, "accountId")), escape_html(&account_name(Some(account))));
-                format!(r#"<button class="nav-item nav-item-account" data-page="calendars" data-account="{id}"><span>{calendars}</span><span class="nav-item-sub">{name}</span></button>"#)
+                let (id, name, icon) = (escape_html(&field(account, "accountId")), escape_html(&account_name(Some(account))), calendar_icon(index + 1));
+                format!(r#"<button class="nav-item nav-item-account" data-page="calendars" data-account="{id}">{icon}<span class="nav-item-text"><span>{calendars}</span><span class="nav-item-sub">{name}</span></span></button>"#)
             } else {
-                let for_account = if is_truthy(account) { format!(r#" data-account="{}""#, escape_html(&field(account, "accountId"))) } else { String::new() };
-                format!(r#"<button class="nav-item" data-page="calendars"{for_account}>{calendars}</button>"#)
+                let (for_account, icon) = (if is_truthy(account) { format!(r#" data-account="{}""#, escape_html(&field(account, "accountId"))) } else { String::new() }, calendar_icon(0));
+                format!(r#"<button class="nav-item" data-page="calendars"{for_account}>{icon}<span>{calendars}</span></button>"#)
             }
         })
         .collect()
@@ -334,15 +348,23 @@ mod tests {
 
     #[test]
     fn the_tabs_name_the_accounts_while_there_are_several() {
-        assert_eq!(nav_tabs_html(&[]), r#"<button class="nav-item" data-page="calendars">Calendars</button>"#);
-        assert_eq!(nav_tabs_html(&[json!({"accountId": "a<1", "username": "ada"})]), r#"<button class="nav-item" data-page="calendars" data-account="a&lt;1">Calendars</button>"#);
+        let alone = calendar_icon(0);
+        assert_eq!(nav_tabs_html(&[]), format!(r#"<button class="nav-item" data-page="calendars">{alone}<span>Calendars</span></button>"#));
+        assert_eq!(nav_tabs_html(&[json!({"accountId": "a<1", "username": "ada"})]), format!(r#"<button class="nav-item" data-page="calendars" data-account="a&lt;1">{alone}<span>Calendars</span></button>"#));
+        let (first, second) = (calendar_icon(1), calendar_icon(2));
         assert_eq!(
             nav_tabs_html(&[json!({"accountId": "a1", "username": "ada"}), json!({"accountId": "b2", "accountLabel": "bob@example.org"})]),
-            concat!(
-                r#"<button class="nav-item nav-item-account" data-page="calendars" data-account="a1"><span>Calendars</span><span class="nav-item-sub">ada</span></button>"#,
-                r#"<button class="nav-item nav-item-account" data-page="calendars" data-account="b2"><span>Calendars</span><span class="nav-item-sub">bob@example.org</span></button>"#
+            format!(
+                concat!(
+                    r#"<button class="nav-item nav-item-account" data-page="calendars" data-account="a1">{}<span class="nav-item-text"><span>Calendars</span><span class="nav-item-sub">ada</span></span></button>"#,
+                    r#"<button class="nav-item nav-item-account" data-page="calendars" data-account="b2">{}<span class="nav-item-text"><span>Calendars</span><span class="nav-item-sub">bob@example.org</span></span></button>"#
+                ),
+                first, second
             )
         );
+        // (the number is in its square and in the names of its two cut-outs; a number of two digits is written smaller)
+        assert!(second.contains(r##"url(#nav-calendar-number-2)"##) && second.contains(">2</text>") && !alone.contains("<mask"));
+        assert!(calendar_icon(12).contains(r#"font-size="7.8""#));
         assert_eq!(nav_tabs_key(&[json!({"accountId": "a1", "username": "ada"})]), r#"[["a1","ada"]]"#);
     }
 }

@@ -16,7 +16,7 @@ use super::{
     markdown::{render_markdown, without_title},
     render::render_state,
     state,
-    theme::{apply_theme, show_tab_choice, show_theme_choice, theme_preference},
+    theme::{apply_theme, show_theme_choice, theme_preference},
     util::{Form, confirm, content, field, label, local, locale_compare, number, number_of, or_text, round, run, set_dashboard_error, text, trim},
 };
 use crate::{
@@ -187,6 +187,10 @@ pub fn render_invitations(bridge_state: &Json) {
     // 1.0.6: the Pro Version — the golden switch, and the golden tag next to the version wherever it shows.
     let pro = bridge_state.truthy("proUnlocked");
     elements.setting_pro.set_checked(pro);
+    // 2.0.0: Herbert in Liquid Glass, once he is there. (The setting is the one that chose between the two kinds of
+    // window while there was a window of glass, "interface": "simple" is off, everything else on.)
+    elements.pro_glass.hide(!pro);
+    elements.setting_herbert_glass.set_checked(bridge_state["interface"] != "simple");
     for node in query_all("[data-pro-tag]") {
         node.hide(!pro);
     }
@@ -550,17 +554,10 @@ pub fn listen_to_settings() {
 
     listen(&elements.setting_lookback, "change", || save(json!({ "eventLookbackDays": number_of(&els().setting_lookback.value()) })));
 
-    // Appearance and Interface: a click on a tab, or an arrow key while one of them has the keyboard.
+    // Appearance: a click on a tab, or an arrow key while one of them has the keyboard.
     listen_to_tabs(&elements.setting_theme, choose_theme);
-    listen_to_tabs(&elements.setting_interface, |interface| {
-        show_tab_choice(&els().setting_interface, &interface);
-        run(async move {
-            // (the app opens the other kind of window by itself when this changes what is shown)
-            if let Err(error) = save(json!({ "interface": interface })).await {
-                set_dashboard_error(&error);
-            }
-        });
-    });
+    // (the app tells the page when Herbert's other card is to take its place: pro.rs, `changed`)
+    listen(&elements.setting_herbert_glass, "change", || save(json!({ "interface": if els().setting_herbert_glass.checked() { "automatic" } else { "simple" } })));
 
     listen(&elements.setting_lookahead, "change", || save(json!({ "eventLookaheadDays": number_of(&els().setting_lookahead.value()) })));
 

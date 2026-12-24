@@ -18,8 +18,8 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const argument = (name) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : null);
-/** The glass window's program as it is called inside the Mac's package (crates/app/src/glass.rs looks for it). */
-const GLASS = 'Neutron Calendar Bridge';
+/** The program that draws Herbert's card in glass, as it lies in the package (crates/app/src/glass.rs looks for it). */
+const GLASS = 'neutron-glass';
 const notarize = process.argv.includes('--notarize');
 const profile = process.env.NEUTRON_NOTARY_PROFILE || 'neutron-notary';
 const CHIPS = { arm64: 'aarch64-apple-darwin', x64: 'x86_64-apple-darwin' };
@@ -62,13 +62,12 @@ mkdirSync(path.join(root, 'crates/app/web'), { recursive: true });
 for (const chip of chips) {
     const triple = CHIPS[chip];
     console.log(`\n── ${chip} (${triple}) ──`);
-    // The glass window's program (crates/glass), which the app starts from beside itself: built first, and handed
-    // to the packager as a program that goes into the app with it (signed like the app; the packager wants the
-    // file under the name of the chip it is for). Only here: an ordinary build of the app needs no glass program.
+    // The program that draws Herbert's card in glass (crates/glass), which the app starts from beside itself: built
+    // first, and handed to the packager as a program that goes into the app with it (signed like the app; the
+    // packager wants the file under the name of the chip it is for). Only here: an ordinary build of the app needs
+    // no glass program.
     run('cargo', ['build', '--release', '--target', triple, '-p', 'neutron-glass']);
     mkdirSync(path.join(root, 'crates/app/binaries'), { recursive: true });
-    // (in the Mac's package it bears the app's name: the Dock names a program that has no package of its own by its
-    // file, and "neutron-glass" stood under the app's icon there)
     copyFileSync(path.join(root, 'target', triple, 'release/neutron-glass'), path.join(root, 'crates/app/binaries', `${GLASS}-${triple}`));
     const car = path.join(root, 'resources/icons/Assets.car');
     const config = JSON.stringify({ bundle: { externalBin: [`binaries/${GLASS}`], macOS: { files: existsSync(car) ? { 'Resources/Assets.car': car } : {} } } });
@@ -100,7 +99,7 @@ for (const chip of chips) {
         copyFileSync(path.join(bundle, 'macos', `${APP}.app.tar.gz`), tar);
         copyFileSync(path.join(bundle, 'macos', `${APP}.app.tar.gz.sig`), `${tar}.sig`);
     }
-    if (!existsSync(path.join(app, 'Contents/MacOS', GLASS))) fail('The glass window\'s program is not in the app.');
+    if (!existsSync(path.join(app, 'Contents/MacOS', GLASS))) fail('The program that draws Herbert in glass is not in the app.');
     built.push({ chip, triple, app, dmg, tar });
 }
 

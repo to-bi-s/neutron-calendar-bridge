@@ -44,7 +44,7 @@ fn main() {
     let app = builder
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .invoke_handler(tauri::generate_handler![calls::bridge])
+        .invoke_handler(tauri::generate_handler![calls::bridge, glass::glass_frame])
         .on_menu_event(|app, event| menus::clicked(app, event.id().as_ref()))
         .setup(|app| {
             // (asked here: the Mac can tell only while the app starts)

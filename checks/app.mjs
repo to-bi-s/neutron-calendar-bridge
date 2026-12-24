@@ -94,8 +94,7 @@ async function main() {
     if (!live) {
         // (a port of its own: an installed app has the usual one)
         mkdirSync(dataDir, { recursive: true });
-        // (and the simple window, which most of this check looks at: left to itself, "Automatic", the app opens the
-        // window of glass where it can be drawn)
+        // (and "Herbert in Liquid Glass" off, until it is checked: left to itself it is on)
         writeFileSync(path.join(dataDir, 'config.json'), JSON.stringify({ caldavPort: PORT, interface: 'simple' }));
     }
     const port = JSON.parse(readFileSync(path.join(dataDir, 'config.json'), 'utf8')).caldavPort;
@@ -202,8 +201,9 @@ async function main() {
         check('a window that was given its size by hand keeps it', Math.round(byHand[0]) === 1000 && Math.round(byHand[1]) === 640, byHand.join(' × '));
         check('a call the app does not know is refused', await app.page("return await window.__TAURI_INTERNALS__.invoke('bridge', { name: 'nothing', args: [] }).then(() => false, () => true)"));
 
-        // Liquid Glass (Settings → General → Interface): the window drawn by rust-glass, in a program of its own that
-        // the app starts; the simple window makes room for it, and comes back when Simple is chosen.
+        // Herbert in Liquid Glass (Settings → Pro Version): his card drawn by rust-glass, in a program of its own that
+        // the app starts when the page says where the card stands, and whose pictures the page gets. (Here the
+        // check says the place, as the page would: a side panel 338 wide and 720 high, his card at its full height.)
         const glassThere = existsSync(path.join(path.dirname(program), process.platform === 'win32' ? 'neutron-glass.exe' : 'neutron-glass'));
         const glass = async (wanted, ms = 15_000) => {
             let status = null;
@@ -213,32 +213,25 @@ async function main() {
             }
             return status;
         };
+        const place = { number: 1, width: 338, tile: [16, 96, 306, 250], panel: [300, 720], pixels: 1, dark: true };
         const simpleShown = async () => (await app.ask({ windows: true })).some((window) => window.label === 'main' && window.visible);
         if (glassThere) {
-            await app.ask({ interface: 'glass' });
-            const drawn = await glass((status) => status.ready || status.cannot);
+            await app.ask({ interface: 'automatic' });
+            const taken = await app.ask({ card: place });
+            const drawn = await glass((status) => (status.ready && status.picture) || status.cannot);
             if (drawn.ready) {
-                await sleep(600);
-                check('Liquid Glass: the glass window is drawn, and the simple one has made room', drawn.running && !(await simpleShown()), JSON.stringify(drawn));
+                check('Herbert in Liquid Glass: his card is drawn, a picture as large as its strip of the side panel', taken === true && drawn.running && String(drawn.picture) === '338,370', JSON.stringify(drawn));
+                const got = await app.page("const got = await window.__TAURI_INTERNALS__.invoke('glass_frame', { whole: true }); const head = new Uint32Array(got.slice(0, 32)); return [got.byteLength, head[2], head[3], head[6], head[7]].join(' ');");
+                check('the page gets the picture', got === `${48 + 338 * 370 * 4} 338 370 338 370`, String(got));
                 await app.ask({ interface: 'simple' });
                 const gone = await glass((status) => !status.running);
-                await sleep(600);
-                check('Simple again: the glass window is gone, the simple one is back', !gone.running && (await simpleShown()), JSON.stringify(gone));
-                // (Automatic: the glass window too, where it can be drawn, as here)
-                await app.ask({ interface: 'automatic' });
-                const again = await glass((status) => status.ready || status.cannot);
-                await sleep(600);
-                check('Automatic: the glass window, where it can be drawn', again.ready && again.running && !(await simpleShown()), JSON.stringify(again));
-                await app.ask({ interface: 'simple' });
-                await glass((status) => !status.running);
-                await sleep(600);
+                check('switched off: its program has ended, and his card is not drawn in glass', !gone.running && (await app.ask({ card: place })) === false, JSON.stringify(gone));
             } else {
-                await sleep(600);
-                check('Liquid Glass cannot be drawn on this computer: the simple window stays', drawn.cannot && (await simpleShown()), JSON.stringify(drawn));
+                check('Herbert cannot be drawn in glass on this computer: his simple card stays', drawn.cannot && (await app.ask({ card: place })) === false, JSON.stringify(drawn));
                 await app.ask({ interface: 'simple' });
             }
         } else {
-            console.log('  --   no glass program beside the app: the glass window is not checked');
+            console.log('  --   no glass program beside the app: Herbert in Liquid Glass is not checked');
         }
 
         let since = log().length;
@@ -247,21 +240,18 @@ async function main() {
         check('Quit: the app ends by itself', end === 0, String(end));
         check('with the server and the local copies closed', closedCleanly(since), mask(log().slice(since).slice(-300)));
 
-        // Where the glass cannot be drawn (no Metal, Vulkan or DirectX 12; here its program is told to say so): Liquid
-        // Glass can be chosen all the same, and the simple window stays the window.
+        // Where the glass cannot be drawn (no Metal, Vulkan or DirectX 12; here its program is told to say so): the
+        // switch can be on all the same, and his card is not drawn in glass.
         if (glassThere) {
             app = start([], { NEUTRON_GLASS_CANNOT: '1' });
             check('it starts again, on a computer that cannot draw the glass', await app.ready(), app.output());
-            await app.ask({ interface: 'glass' });
+            await app.ask({ interface: 'automatic' });
+            await app.ask({ card: place });
             const refused = await glass((status) => status.cannot && !status.running);
-            await sleep(600);
-            check('Liquid Glass chosen there: the simple window stays the window', refused.cannot && !refused.running && (await simpleShown()), JSON.stringify(refused));
+            check('Herbert in Liquid Glass there: its program says that it cannot draw, and is not asked again', refused.cannot && !refused.running && (await app.ask({ card: place })) === false, JSON.stringify(refused));
             await app.ask({ menu: 'app:settings' });
             await sleep(400);
-            check('and its pages go on opening in it', await simpleShown());
-            await app.ask({ interface: 'automatic' });
-            await sleep(600);
-            check('Automatic there: the simple window too', await simpleShown());
+            check('and the window opens as ever', await simpleShown());
             await app.ask({ interface: 'simple' });
             since = log().length;
             await app.ask({ menu: 'app:quit' });

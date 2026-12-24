@@ -1,28 +1,24 @@
 //! The line to the app (crates/app/src/glass.rs has the words): one JSON object per line, in on standard input,
-//! out on standard output.
+//! out on standard output. (A picture goes out as its line and then its bytes: card.rs.)
 
 use std::{
     io::{BufRead, Write},
-    sync::{
-        Arc, Mutex,
-        mpsc::{Receiver, Sender, channel},
-    },
+    sync::mpsc::{Receiver, Sender, channel},
 };
 
-use rust_glass::Waker;
 use serde_json::{Value as Json, json};
 
 /// What the app said.
 pub enum Heard {
     Answer(u64, Result<Json, String>),
     Changed,
-    Show(Option<String>, Option<String>),
     Quit,
+    /// Anything else: where his card stands, what happens in the window (card.rs reads these).
+    Said(Json),
 }
 
 pub struct Link {
     heard: Receiver<Heard>,
-    waker: Arc<Mutex<Option<Waker>>>,
     next: u64,
     /// No app at the other end: a picture is being made (main.rs).
     alone: bool,
@@ -40,8 +36,6 @@ impl Link {
     /// Listens to the app from now on.
     pub fn start() -> Link {
         let (send, heard) = channel();
-        let waker: Arc<Mutex<Option<Waker>>> = Arc::default();
-        let wake = waker.clone();
         std::thread::spawn(move || {
             for line in std::io::stdin().lock().lines().map_while(Result::ok) {
                 let Ok(message) = serde_json::from_str::<Json>(&line) else { continue };
@@ -52,44 +46,35 @@ impl Link {
                     })
                 } else if message["changed"] == true {
                     Heard::Changed
-                } else if message["show"].is_object() {
-                    Heard::Show(message["show"]["page"].as_str().map(str::to_string), message["show"]["account"].as_str().map(str::to_string))
                 } else if message["quit"] == true {
                     Heard::Quit
                 } else {
-                    continue;
+                    Heard::Said(message)
                 };
                 if send.send(said).is_err() {
                     return;
                 }
-                if let Some(waker) = wake.lock().ok().and_then(|waker| waker.clone()) {
-                    waker.wake();
-                }
             }
-            // The app is gone: so is its window.
+            // The app is gone: so is this program.
             let _ = send.send(Heard::Quit);
-            if let Some(waker) = wake.lock().ok().and_then(|waker| waker.clone()) {
-                waker.wake();
-            }
         });
-        Link { heard, waker, next: 0, alone: false, _keep: None }
+        Link { heard, next: 0, alone: false, _keep: None }
     }
 
     /// A link to nobody, for a picture.
     pub fn alone() -> Link {
         let (send, heard) = channel();
-        Link { heard, waker: Arc::default(), next: 0, alone: true, _keep: Some(send) }
+        Link { heard, next: 0, alone: true, _keep: Some(send) }
     }
 
-    /// The window's way of being woken when the app says something.
-    pub fn wake_with(&self, waker: Option<Waker>) {
-        if let Ok(mut held) = self.waker.lock() {
-            *held = waker;
-        }
-    }
-
+    /// What the app has said by now.
     pub fn heard(&self) -> Vec<Heard> {
         self.heard.try_iter().collect()
+    }
+
+    /// The app's next word, waited for this long at most.
+    pub fn wait(&self, at_most: std::time::Duration) -> Option<Heard> {
+        self.heard.recv_timeout(at_most).ok()
     }
 
     /// Asks the app what the simple window asks through its page; the answer comes as `Heard::Answer` with this number.

@@ -35,6 +35,11 @@ fn apply_platform() {
     }
 }
 
+/// Draws the window anew from the app's state (Herbert's simple card has just been put up: pro.rs).
+pub fn refresh() {
+    render::request_render();
+}
+
 /// Opens one of the pages (a shortcut asked for it).
 pub fn navigate(page: &str) {
     nav::navigate_from_app(page.into(), None);
@@ -60,11 +65,16 @@ pub fn start() {
         nav::init();
         // The menu-bar menu (the status line, an account line, Info / Setup / Settings open a given page), the bridge
         // reporting a change, and the verification window being done.
-        crate::api::listen(nav::navigate_from_app, render::request_render, || {
-            util::run(async {
-                let _ = render::render_state().await;
-            });
-        });
+        crate::api::listen(
+            nav::navigate_from_app,
+            render::request_render,
+            || {
+                util::run(async {
+                    let _ = render::render_state().await;
+                });
+            },
+            crate::pro::changed,
+        );
         if render::render_state().await.is_ok() {
             every(15000, render::request_render);
         }

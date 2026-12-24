@@ -11,6 +11,10 @@
  * word. --shots: the pictures of the steps that differ (--all-shots: of every step). --show: the windows are shown
  * (on a slow machine a window that is not shown is drawn late, and its picture can be a frame behind). Exit code 1
  * when anything differs.
+ *
+ *   npx electron compare/window.harness.js --glass ../target/debug/neutron-glass [--shots <folder>] [--stay]
+ *
+ * Not a comparison: the new window alone with Herbert's card drawn in glass, without the app (see `glassCard`).
  */
 const { app, BrowserWindow, ipcMain, session } = require('electron');
 const http = require('node:http');
@@ -640,6 +644,194 @@ const pixelsApart = (left, right, beyond = 0) => {
     return apart;
 };
 
+// ── Herbert's card in glass, in the new window ───────────────────────────────
+
+/**
+ * `--glass <the neutron-glass program> [--shots <folder>] [--height 820] [--stay]`: the new window alone, with the
+ * Pro Version on and real time, and in the app's place what the app does for Herbert's card in glass
+ * (crates/app/src/glass.rs): it starts the program when the page says where the card stands, passes on what happens
+ * in the window, and hands the pictures to the page. For looking at the card where there is no app with an account:
+ * it takes pictures of the window (his card as it comes, the pointer on him, a click, a low window, the light
+ * window, glass switched off and on again) and says how much of a processor the program took. --stay leaves the
+ * window open afterwards.
+ */
+const glassPreload = (platform) => `const { ipcRenderer } = require('electron');
+window.bridgeApi = { platform: ${JSON.stringify(platform)} };
+window.__TAURI_INTERNALS__ = {
+    invoke: (command, given) => command === 'glass_frame'
+        ? ipcRenderer.invoke('glass-frame', Boolean(given && given.whole)).then((bytes) => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength))
+        : ipcRenderer.invoke('fake', given.name, given.args)
+};
+for (const [heard, call] of [['navigate', 'navigate'], ['state-changed', 'stateChanged'], ['herbert-changed', 'herbertChanged']]) ipcRenderer.on(heard, (_event, ...args) => window.__neutron && window.__neutron[call](...args));
+`;
+
+const glassCard = async (base, dir) => {
+    const { spawn, execFileSync } = require('node:child_process');
+    const program = resolve(argument('--glass'));
+    const world = makeWorld({ platform: 'darwin', language: 'en', theme: 'dark' });
+    world.show('pro');
+    world.everyAccount((entry) => Object.assign(entry, { theme: 'dark', health: 'healthy', message: 'Bridge connected', pendingChanges: 0 }));
+    const preloadFile = join(dir, 'preload-glass.js');
+    writeFileSync(preloadFile, glassPreload('darwin'));
+    const window = new BrowserWindow({ show: true, width: 1060, height: Number(argument('--height')) || 820, webPreferences: { contextIsolation: false, nodeIntegration: false, sandbox: false, preload: preloadFile } });
+    window.webContents.on('console-message', (event) => event.level === 'error' && console.log(`the page reports: ${event.message}`));
+    const tell = (what, ...args) => !window.isDestroyed() && window.webContents.send(what, ...args);
+
+    // What the app keeps of the program and its pictures.
+    let [child, on, pictures, waiting, starts] = [null, true, null, [], 0];
+    const news = () => waiting.splice(0).forEach((wake) => wake());
+    const say = (message) => child && child.stdin.writable && child.stdin.write(`${JSON.stringify(message)}\n`);
+    const drawn = (frame, part) => {
+        const whole = frame.width * frame.height * 4;
+        if (pictures.place !== frame.place || pictures.size[0] !== frame.width || pictures.size[1] !== frame.height || !pictures.pixels) {
+            if (frame.w !== frame.width || frame.h !== frame.height) return;
+            Object.assign(pictures, { place: frame.place, size: [frame.width, frame.height], pixels: Buffer.from(part), fresh: [0, 0, frame.width, frame.height] });
+        } else if (pictures.pixels.length === whole) {
+            for (let line = 0; line < frame.h; line += 1) part.copy(pictures.pixels, ((frame.y + line) * frame.width + frame.x) * 4, line * frame.w * 4, (line + 1) * frame.w * 4);
+            const [x, y, w, h] = pictures.fresh || [frame.x, frame.y, frame.w, frame.h];
+            const [left, top, right, bottom] = [Math.min(x, frame.x), Math.min(y, frame.y), Math.max(x + w, frame.x + frame.w), Math.max(y + h, frame.y + frame.h)];
+            pictures.fresh = [left, top, right - left, bottom - top];
+        }
+        news();
+    };
+    const start = () => {
+        starts += 1;
+        pictures = { place: 0, size: [0, 0], pixels: null, fresh: null, bubble: null, points: false, told: true, ended: false };
+        const begun = spawn(program, [], { stdio: ['pipe', 'pipe', 'inherit'] });
+        child = begun;
+        let [rest, frame] = [Buffer.alloc(0), null];
+        begun.stdout.on('data', (data) => {
+            rest = Buffer.concat([rest, data]);
+            for (;;) {
+                if (frame) {
+                    if (rest.length < frame.bytes) return;
+                    drawn(frame, rest.subarray(0, frame.bytes));
+                    [rest, frame] = [rest.subarray(frame.bytes), null];
+                    continue;
+                }
+                const end = rest.indexOf(10);
+                if (end < 0) return;
+                const line = rest.subarray(0, end).toString();
+                rest = rest.subarray(end + 1);
+                let said = null;
+                try { said = JSON.parse(line); } catch { continue; }
+                if (said.frame) frame = said.frame;
+                else if (said.over) { Object.assign(pictures, { bubble: said.over.bubble, points: said.over.points === true, told: false }); news(); }
+                else if (said.call) begun.stdin.write(`${JSON.stringify({ answer: said.call, ok: world.answer(said.name, [], () => undefined) })}\n`);
+                else console.log(`the glass program says: ${line}`);
+            }
+        });
+        begun.on('exit', (code) => {
+            console.log(`the glass program has ended (${code})`);
+            if (child === begun) { child = null; pictures.ended = true; news(); tell('herbert-changed'); }
+        });
+    };
+    const close = () => {
+        if (!child) return;
+        const was = child;
+        child = null;
+        was.stdin.write('{"quit":true}\n');
+        setTimeout(() => was.kill(), 400);
+        if (pictures) pictures.ended = true;
+        news();
+    };
+    const answer = (part) => {
+        const [x, y, w, h] = part || [0, 0, 0, 0];
+        const out = Buffer.alloc(48 + w * h * 4);
+        [(pictures.bubble ? 1 : 0) | (pictures.points ? 2 : 0) | (pictures.ended ? 4 : 0), pictures.place, pictures.size[0], pictures.size[1], x, y, w, h].forEach((number, at) => out.writeUInt32LE(number, at * 4));
+        (pictures.bubble || [0, 0, 0, 0]).forEach((number, at) => out.writeFloatLE(number, 32 + at * 4));
+        for (let line = 0; line < h; line += 1) pictures.pixels.copy(out, 48 + line * w * 4, ((y + line) * pictures.size[0] + x) * 4, ((y + line) * pictures.size[0] + x + w) * 4);
+        pictures.told = true;
+        return out;
+    };
+    ipcMain.removeHandler('fake');
+    ipcMain.handle('fake', (_event, name, args) => {
+        if (name === 'herbertGlass') {
+            if (!on) return false;
+            if (!child && args[0]) start();
+            if (child) say({ place: args[0] });
+            return true;
+        }
+        if (name === 'herbertGlassSaw') return void say(args[0]);
+        const answered = world.answer(name, args, () => setImmediate(() => tell('state-changed')));
+        if (name === 'updateConfig' && typeof args[0]?.interface === 'string') {
+            on = args[0].interface !== 'simple';
+            world.everyAccount((entry) => (entry.interface = args[0].interface));
+            if (!on) close();
+            tell('herbert-changed');
+        }
+        return answered;
+    });
+    ipcMain.handle('glass-frame', async (_event, whole) => {
+        const until = Date.now() + 10_000;
+        for (;;) {
+            if (pictures) {
+                if (whole && pictures.pixels) pictures.fresh = [0, 0, ...pictures.size];
+                whole = false;
+                if (pictures.ended) { const said = answer(null); pictures = null; return said; }
+                if (pictures.fresh || !pictures.told) { const part = pictures.fresh; pictures.fresh = null; return answer(part); }
+            }
+            if (Date.now() >= until) return pictures ? answer(null) : Buffer.alloc(48);
+            await new Promise((wake) => { waiting.push(wake); setTimeout(wake, until - Date.now()); });
+        }
+    });
+
+    await window.loadURL(`${base}/new/index.html`);
+    const folder = shots || join(dir, 'glass');
+    mkdirSync(folder, { recursive: true });
+    let taken = 0;
+    const picture = async (name) => {
+        taken += 1;
+        const file = join(folder, `${String(taken).padStart(2, '0')}-${name}.png`);
+        writeFileSync(file, (await window.webContents.capturePage()).toPNG());
+        console.log(file);
+    };
+    const mouse = (type, x, y, more = {}) => window.webContents.sendInputEvent({ type, x, y, button: 'left', clickCount: 1, ...more });
+    const page = (code) => window.webContents.executeJavaScript(code, true);
+    const used = () => { try { return child ? execFileSync('ps', ['-o', '%cpu=', '-p', String(child.pid)]).toString().trim() : 'not running'; } catch { return '?'; } };
+    const home = () => page("(() => { const at = document.getElementById('herbert-home').getBoundingClientRect(); return [at.left, at.top, at.width, at.height].map(Math.round); })()");
+    await sleep(4000);
+    const [left, top, wide, high] = await home();
+    console.log(`his card's home in the page: ${wide} by ${high} at ${left}, ${top}; a glass card: ${await page("Boolean(document.querySelector('canvas.herbert-glass'))")}; the program takes ${used()} % of a processor`);
+    await picture('as-it-comes');
+    mouse('mouseMove', 900, 120);
+    await sleep(1500);
+    await picture('the-pointer-far-right-and-up');
+    mouse('mouseMove', left + wide / 2, top + high * 0.55);
+    await sleep(300);
+    mouse('mouseDown', left + wide / 2, top + high * 0.55);
+    mouse('mouseUp', left + wide / 2, top + high * 0.55);
+    await sleep(1600);
+    await picture('a-click-on-him');
+    console.log(`while he moves: ${used()} % of a processor`);
+    await sleep(6000);
+    for (const height of [700, 640, 600]) {
+        window.setContentSize(1060, height);
+        await sleep(1500);
+        await picture(`window-${height}-high`);
+    }
+    window.setContentSize(1060, Number(argument('--height')) || 820);
+    await page("document.querySelector('.nav-item[data-page=settings]').click()");
+    await sleep(600);
+    await page("document.querySelector('#setting-theme [data-value=light]').click()");
+    await sleep(2000);
+    await picture('light-window');
+    await page("document.getElementById('setting-herbert-glass').click()");
+    await sleep(2500);
+    await picture('glass-switched-off');
+    console.log(`switched off: the program is ${used()}`);
+    await page("document.getElementById('setting-herbert-glass').click()");
+    await sleep(4000);
+    await picture('glass-switched-on-again');
+    await page("document.querySelector('#setting-theme [data-value=dark]').click()");
+    await sleep(8000);
+    console.log(`at rest: ${used()} % of a processor; the program was started ${starts} times`);
+    if (process.argv.includes('--stay')) return;
+    close();
+    await sleep(600);
+    app.exit(0);
+};
+
 const main = async () => {
     if (!existsSync(join(folders.new, 'index.html'))) {
         console.error(`The new window is not built: ${folders.new}\n  cargo run -p neutron-ui-build -- target/window-new`);
@@ -649,6 +841,7 @@ const main = async () => {
     const server = await serve();
     const base = `http://127.0.0.1:${server.address().port}`;
     const dir = mkdtempSync(join(tmpdir(), 'neutron-window-'));
+    if (argument('--glass')) return glassCard(base, dir);
     let different = 0;
     let steps = 0;
     const missing = new Set();

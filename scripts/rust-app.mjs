@@ -23,7 +23,7 @@ if (process.platform !== 'darwin') {
     process.exit(1);
 }
 run('cargo', ['build', '-p', 'neutron-app', ...(release ? ['--release'] : []), ...(process.argv.includes('--trial') ? ['--features', 'trial'] : [])]);
-// (the glass window's program, which the app starts from beside itself: crates/app/src/glass.rs)
+// (the program that draws Herbert in glass, which the app starts from beside itself: crates/app/src/glass.rs)
 run('cargo', ['build', '-p', 'neutron-glass', ...(release ? ['--release'] : [])]);
 const version = /^version = "([^"]+)"/m.exec(readFileSync(path.join(root, 'Cargo.toml'), 'utf8'))[1];
 const app = path.join(root, 'target/app/Neutron Calendar Bridge.app');

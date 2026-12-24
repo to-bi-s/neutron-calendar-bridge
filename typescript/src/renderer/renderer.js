@@ -117,7 +117,6 @@ const elements = {
     settingLookback: document.getElementById('setting-lookback'),
     settingLookahead: document.getElementById('setting-lookahead'),
     settingTheme: document.getElementById('setting-theme'),
-    settingInterface: document.getElementById('setting-interface'),
     // Invitations
     invitationSupportNote: document.getElementById('invitation-support-note'),
     settingLanguage: document.getElementById('setting-language'),
@@ -130,6 +129,8 @@ const elements = {
     settingNotifications: document.getElementById('setting-notifications'),
     settingAutoUpdate: document.getElementById('setting-auto-update'),
     settingPro: document.getElementById('setting-pro'),
+    proGlass: document.getElementById('pro-glass'),
+    settingHerbertGlass: document.getElementById('setting-herbert-glass'),
     proUnlock: document.getElementById('pro-unlock'),
     proPassword: document.getElementById('pro-password'),
     proUnlockCancel: document.getElementById('pro-unlock-cancel'),
@@ -381,16 +382,25 @@ const accountDotHtml = (account) => {
 
 /** The side panel: one Calendars tab per account (the address under it while there are several). */
 let navTabsKey = '';
+// 2.0.0: a Calendars row's icon: a calendar page, and where there are several accounts the account's number in a
+// rounded square on its corner (number 0: the page alone). The same markup as the new window's `calendar_icon`
+// (crates/ui/src/window/accounts.rs).
+const calendarIcon = (number) => {
+    if (!number) return '<svg class="nav-icon nav-icon-calendar" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.73" y="5.53" width="16.54" height="15.34" rx="2.75"/><path d="M3.36 9.72H20.64M7.92 2.28V6.6M16.08 2.28V6.6"/></svg>';
+    const [size, y] = number < 10 ? ['10', '21.3'] : ['7.8', '20.5'];
+    return `<svg class="nav-icon nav-icon-calendar" viewBox="0 0 24 24" aria-hidden="true"><mask id="nav-calendar-page-${number}" maskUnits="userSpaceOnUse" x="0" y="0" width="26" height="26"><rect width="26" height="26" fill="#fff" stroke="none"/><rect x="10.6" y="10.8" width="13.8" height="13.8" rx="4.2" fill="#000" stroke="none"/></mask><mask id="nav-calendar-number-${number}" maskUnits="userSpaceOnUse" x="0" y="0" width="26" height="26"><rect width="26" height="26" fill="#fff" stroke="none"/><text x="17.5" y="${y}" font-size="${size}" font-weight="700" text-anchor="middle" fill="#000" stroke="none">${number}</text></mask><g mask="url(#nav-calendar-page-${number})"><rect x="3.25" y="5.25" width="13.5" height="12.5" rx="2.15"/><path d="M2.8 8.6H17.2M6.6 2.4V6M13.4 2.4V6"/></g><rect class="solid" x="12.1" y="12.3" width="10.8" height="10.8" rx="3" mask="url(#nav-calendar-number-${number})"/></svg>`;
+};
+
 const renderNavTabs = (app) => {
     const accounts = accountsOf(app);
     const key = JSON.stringify(accounts.map((account) => [account.accountId, accountName(account)]));
     if (key !== navTabsKey) {
         navTabsKey = key;
         elements.navCalendarTabs.innerHTML = (accounts.length ? accounts : [null])
-            .map((account) =>
+            .map((account, index) =>
                 account && accounts.length > 1
-                    ? `<button class="nav-item nav-item-account" data-page="calendars" data-account="${escapeHtml(account.accountId)}"><span>${escapeHtml(t('Calendars'))}</span><span class="nav-item-sub">${escapeHtml(accountName(account))}</span></button>`
-                    : `<button class="nav-item" data-page="calendars"${account ? ` data-account="${escapeHtml(account.accountId)}"` : ''}>${escapeHtml(t('Calendars'))}</button>`
+                    ? `<button class="nav-item nav-item-account" data-page="calendars" data-account="${escapeHtml(account.accountId)}">${calendarIcon(index + 1)}<span class="nav-item-text"><span>${escapeHtml(t('Calendars'))}</span><span class="nav-item-sub">${escapeHtml(accountName(account))}</span></span></button>`
+                    : `<button class="nav-item" data-page="calendars"${account ? ` data-account="${escapeHtml(account.accountId)}"` : ''}>${calendarIcon(0)}<span>${escapeHtml(t('Calendars'))}</span></button>`
             )
             .join('');
     }
@@ -1047,6 +1057,9 @@ const renderInvitations = (bridgeState) => {
     // 1.0.6: the Pro Version — the golden switch, and the golden tag next to the version wherever it shows.
     const pro = Boolean(bridgeState.proUnlocked);
     elements.settingPro.checked = pro;
+    // 2.0.0: Herbert in Liquid Glass, once he is there (this window has no glass: it only keeps the setting).
+    elements.proGlass.hidden = !pro;
+    elements.settingHerbertGlass.checked = bridgeState.interface !== 'simple';
     document.querySelectorAll('[data-pro-tag]').forEach((node) => {
         node.hidden = !pro;
     });
@@ -1474,7 +1487,6 @@ const renderState = async () => {
     // Settings
     applyTheme(bridgeState.theme);
     showThemeChoice(themePreference);
-    showTabChoice(elements.settingInterface, bridgeState.interface || 'automatic');
     elements.openAtLogin.checked = Boolean(bridgeState.openAtLogin);
     elements.openAtLoginNote.textContent = bridgeState.openAtLoginNote || '';
     elements.openAtLoginNote.hidden = !bridgeState.openAtLoginNote;
@@ -1873,10 +1885,9 @@ async function chooseTheme(theme) {
 }
 
 listenToTabs(elements.settingTheme, chooseTheme);
-listenToTabs(elements.settingInterface, async (chosen) => {
-    showTabChoice(elements.settingInterface, chosen);
+elements.settingHerbertGlass.addEventListener('change', async () => {
     try {
-        await window.bridgeApi.updateConfig({ interface: chosen });
+        await window.bridgeApi.updateConfig({ interface: elements.settingHerbertGlass.checked ? 'automatic' : 'simple' });
         await renderState();
     } catch (error) {
         setDashboardError(error instanceof Error ? error.message : String(error));

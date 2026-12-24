@@ -19,8 +19,10 @@ pub enum Theme {
     Dark,
 }
 
-/// How the window is drawn (2.0.0): by rust-glass on the graphics card where that works, or the simple window that
-/// every computer can show. "Automatic" lets the app choose.
+/// How Herbert's card is drawn (2.0.0; Settings → Pro Version → "Herbert in Liquid Glass"): by rust-glass on the
+/// graphics card where that works ("automatic", as it comes, and "glass"), or his simple card that every computer
+/// can show ("simple"). The setting's name and its three values are from the days when the whole window could be
+/// drawn in glass (up to 2026-12-24); the switch writes "automatic" and "simple".
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Interface {
