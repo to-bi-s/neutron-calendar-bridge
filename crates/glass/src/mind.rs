@@ -1120,6 +1120,10 @@ mod tests {
     #[test]
     fn his_small_life_goes_by_the_clock() {
         let (mut mind, texts) = (Mind::default(), Texts::from(&json!({ "language": "en", "catalog": {} })));
+        // (his dice are thrown from this number on, not from the clock's: which little thing he does when is then the
+        // same in every run. Thrown from the clock, a daydream once fell on six o'clock and his evening stretch was
+        // not seen: the test failed on GitHub on 2026-12-25 and nowhere else.)
+        mind.seed = 20_270_303;
         // (a Wednesday, a quarter to twelve)
         mind.wall = Some(Wall { date: (2027, 3, 3), weekday: 3, hour: 11, minute: 45 });
         let mut now = 0.0;
