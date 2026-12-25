@@ -1261,7 +1261,8 @@ button.sync-control:focus-visible {
     grid-column: span 2;
 }
 
-/* A setting that starts a line of its own (2.0.0: Interface and Language, under the Appearance tabs). */
+/* A setting that starts a line of its own (2.0.0: Language, under the Appearance tabs, as wide as they are and as
+   the language of the emails further up: in one column its "Same as macOS (English)" was cut off). */
 .setting-field-newline {
     grid-column: 1;
 }
