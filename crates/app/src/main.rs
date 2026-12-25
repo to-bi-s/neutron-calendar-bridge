@@ -25,6 +25,8 @@ mod trial;
 mod updates;
 mod verification;
 mod window;
+#[cfg(target_os = "linux")]
+mod window_shadow;
 
 use std::sync::Arc;
 

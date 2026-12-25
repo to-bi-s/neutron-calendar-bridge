@@ -131,9 +131,14 @@ fn build(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     // On Linux the window is seamless too: no title bar of its own; the page has the window's three buttons at its
     // top right, and moves the window by its side panel and the strip at its top (crates/ui/src/shell.rs). The
     // window keeps its edges for resizing. (Tobi, 2026-12-25. Windows keeps its ordinary frame.)
+    // And it is a native window all the same, with the shadow, the outline and the round corners of the desktop's
+    // own windows: the window is see-through, the page cuts its own corners and draws the outline (styles.css),
+    // and GTK is made to draw the frame round it (window_shadow.rs, after the window is made).
     #[cfg(target_os = "linux")]
-    let builder = builder.decorations(false);
+    let builder = builder.decorations(false).transparent(true).background_color(tauri::window::Color(0, 0, 0, 0));
     let window = builder.build()?;
+    #[cfg(target_os = "linux")]
+    crate::window_shadow::frame(DISPLAY_NAME);
     #[cfg(target_os = "macos")]
     crate::page_questions::answer(&window);
     let handle = app.clone();
@@ -153,6 +158,14 @@ fn build(app: &AppHandle) -> tauri::Result<WebviewWindow> {
                 if shell.manager.is_adding() {
                     let manager = shell.manager.clone();
                     tauri::async_runtime::spawn(async move { manager.cancel_add().await });
+                }
+            }
+            // (Linux: a window that fills the screen has square corners; the page is told, it cuts its own)
+            #[cfg(target_os = "linux")]
+            WindowEvent::Resized(_) => {
+                if let Some(window) = handle.get_webview_window(MAIN) {
+                    let fills = window.is_maximized().unwrap_or(false) || window.is_fullscreen().unwrap_or(false);
+                    let _ = window.eval(format!("document.documentElement.classList.toggle('is-filling', {fills})"));
                 }
             }
             WindowEvent::Destroyed => follow_windows(&handle),

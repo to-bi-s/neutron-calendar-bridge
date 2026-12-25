@@ -1630,6 +1630,47 @@ button.sync-control:focus-visible {
     stroke-linejoin: round;
 }
 
+/* (Linux, where the page has the window's buttons) The window is a native one without a title bar: it has the
+   round corners, the fine outline and the shadow of the desktop's own windows. The window itself is see-through
+   there: the page cuts its own corners round and draws the outline inside its edge, in the colour of its writing
+   (light on the dark window, dark on the light one); the shadow is GTK's, with the same corners (the app:
+   window_shadow.rs). Neither corners nor outline while the window fills the screen (the app says so: `is-filling`).
+   And the side panels begin higher up: on the Mac the window's three buttons stand above them, here nothing does.
+   (Tobi, 2026-12-26: "Now that the buttons are on the right side, bush that content up", "round the edges to match
+   the native window style", "ubuntu windows also have an outline around the window for better visibility. As I
+   said, make it a native window".) */
+html:has(> body > .window-buttons) .page {
+    border-radius: 15px;
+    overflow: hidden;
+}
+
+html:has(> body > .window-buttons) body::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    z-index: 80;
+    border-radius: 15px;
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 9%, transparent);
+    pointer-events: none;
+}
+
+html.is-filling:has(> body > .window-buttons) .page,
+html.is-filling:has(> body > .window-buttons) body::after {
+    border-radius: 0;
+}
+
+html.is-filling:has(> body > .window-buttons) body::after {
+    box-shadow: none;
+}
+
+html:has(> body > .window-buttons) .nav-top {
+    padding-top: 22px;
+}
+
+html:has(> body > .window-buttons) .auth-sidebar {
+    padding-top: 34px;
+}
+
 /* Developer options: shown under their switch only while it is on (0.32.3) */
 .developer-options {
     display: grid;
