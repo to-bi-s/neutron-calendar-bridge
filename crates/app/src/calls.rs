@@ -158,10 +158,16 @@ pub async fn answer(app: AppHandle, window: Option<WebviewWindow>, name: String,
         // Herbert's card in glass (glass.rs): the page says where the card stands and hears whether it is drawn in
         // glass; and it says what happens in the window. Only the page asks these.
         "herbertGlass" => return Ok(json!(window.is_some() && crate::glass::place(&app, arg(0)))),
+        // (It answers at once, and says to nobody that something has changed: the page tells the pointer's place
+        // thirty times a second. At first this fell through to the end of this function, which tells the window
+        // and the menu that the state has changed and answers with the whole state: with the pointer moving, the
+        // window was drawn anew and the menu built anew thirty times a second, and Herbert's pictures were shown
+        // three or four times a second. Tobi, 2026-12-25: "Severe framerate issues".)
         "herbertGlassSaw" => {
             if window.is_some() {
                 crate::glass::saw(arg(0));
             }
+            return Ok(Json::Null);
         }
         "unlockPro" => {
             let given = hex::encode(Sha256::digest(text(0).unwrap_or_default()));

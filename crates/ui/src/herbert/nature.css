@@ -499,6 +499,14 @@ g:nth-of-type(3n) > .hn-firefly .hn-glow, g:nth-of-type(3n) > .hn-firefly .hn-gl
 .hn-twinkle, .hn-big-star .hn-gold { transform-box: fill-box; transform-origin: 50% 50%; animation: hn-twinkle 2.4s ease-in-out infinite; }
 @keyframes hn-twinkle { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(0.86); opacity: 0.8; } }
 .hn-star-tail { fill: none; stroke: #ffe9a3; stroke-width: 1.2; stroke-linecap: round; opacity: 0.55; }
+/* (the Christmas tree's star shines, with a light of its own round it that swells and fades with its twinkle and
+   a bright heart; and each of the tree's balls glows a little in its own colour. Tobi, 2026-12-25: "The star of the
+   christmas tree must be shining. Also the Christmas tree balls shall be glowing a little bit.") */
+.hn-tree-star { fill: #fff3b8; }
+.hn-tree-star-light { fill: #ffc94a; opacity: 0.9; filter: blur(2.4px); transform-box: fill-box; transform-origin: 50% 50%; animation: hn-shine 2.4s ease-in-out infinite; }
+.hn-tree-star-heart { fill: #ffffff; }
+.hn-ball-light { opacity: 0.55; filter: blur(1.3px); }
+@keyframes hn-shine { 0%, 100% { transform: scale(1); opacity: 0.95; } 50% { transform: scale(0.78); opacity: 0.55; } }
 
 .hn-burst { opacity: 0; animation: hn-burst 3.4s ease-out infinite; }
 .hn-burst path { fill: none; stroke-width: 1.6; stroke-linecap: round; }

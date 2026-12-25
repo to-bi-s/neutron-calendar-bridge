@@ -223,6 +223,11 @@ async function main() {
                 check('Herbert in Liquid Glass: his card is drawn, a picture as large as its strip of the side panel', taken === true && drawn.running && String(drawn.picture) === '338,370', JSON.stringify(drawn));
                 const got = await app.page("const got = await window.__TAURI_INTERNALS__.invoke('glass_frame', { whole: true }); const head = new Uint32Array(got.slice(0, 32)); return [got.byteLength, head[2], head[3], head[6], head[7]].join(' ');");
                 check('the page gets the picture', got === `${48 + 338 * 370 * 4} 338 370 338 370`, String(got));
+                // (the pointer's place, told as the page tells it while the pointer moves: that changes nothing, and
+                // nobody is told that anything has changed; told so thirty times a second, the window and the menu
+                // were made anew each time, and his pictures stood still)
+                const told = await app.page("let told = 0; const was = window.__neutron.stateChanged; window.__neutron.stateChanged = () => { told += 1; was(); }; for (let n = 0; n < 30; n += 1) await ask.herbertGlassSaw({ pointer: [100 + n, 200] }); await new Promise((done) => setTimeout(done, 1500)); window.__neutron.stateChanged = was; return told;");
+                check('telling him where the pointer is does not make the window draw itself anew', told === 0, String(told));
                 await app.ask({ interface: 'simple' });
                 const gone = await glass((status) => !status.running);
                 check('switched off: its program has ended, and his card is not drawn in glass', !gone.running && (await app.ask({ card: place })) === false, JSON.stringify(gone));
