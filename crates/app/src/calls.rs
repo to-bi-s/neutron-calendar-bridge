@@ -246,6 +246,20 @@ pub async fn answer(app: AppHandle, window: Option<WebviewWindow>, name: String,
             }
             return Ok(Json::Null);
         }
+        // (Linux: the window's own buttons, which are in the page there. Closing goes the window's usual way: it
+        // is hidden, and the app stays in the menu bar.)
+        "windowMinimize" => {
+            if let Some(window) = &window {
+                let _ = window.minimize();
+            }
+            return Ok(Json::Null);
+        }
+        "windowClose" => {
+            if let Some(window) = &window {
+                let _ = window.close();
+            }
+            return Ok(Json::Null);
+        }
         "windowZoom" => {
             if let Some(window) = &window {
                 let _ = if window.is_maximized().unwrap_or(false) { window.unmaximize() } else { window.maximize() };

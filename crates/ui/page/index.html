@@ -21,6 +21,14 @@
 </head>
 <body>
 
+    <!-- 2.0.0, Linux: the window has no title bar of its own there; its three buttons stand here, over the page's top
+         right corner and on the page's own ground, as in Ubuntu's own windows (the window's code makes them work) -->
+    <div class="window-buttons" data-platform="linux">
+        <button type="button" class="window-button" id="window-minimize" aria-label="Minimize"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 11h8"/></svg></button>
+        <button type="button" class="window-button" id="window-maximize" aria-label="Maximize"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="4.5" y="4.5" width="7" height="7" rx="0.8"/></svg></button>
+        <button type="button" class="window-button" id="window-close" aria-label="Close"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg></button>
+    </div>
+
     <!-- Sign-in page -->
     <main class="page" id="auth-page">
         <section class="auth-shell">

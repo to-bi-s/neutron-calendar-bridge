@@ -712,7 +712,8 @@
     "index.html"
   ],
   "Close": [
-    "index.html"
+    "index.html",
+    "index.html (attribute)"
   ],
   "Close Window": [
     "src/main/main.ts"
@@ -1709,6 +1710,9 @@
   "Many events today. I’ll keep them tidy.": [
     "src/renderer/herbert/herbert-texts.js"
   ],
+  "Maximize": [
+    "index.html (attribute)"
+  ],
   "Maybe": [
     "src/renderer/renderer.js (map)"
   ],
@@ -1726,6 +1730,9 @@
   ],
   "Mind the horn!": [
     "src/renderer/herbert/herbert-texts.js"
+  ],
+  "Minimize": [
+    "index.html (attribute)"
   ],
   "Mmh, stretch. All limber again.": [
     "src/renderer/herbert/herbert-texts.js"

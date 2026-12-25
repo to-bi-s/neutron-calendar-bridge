@@ -13,6 +13,8 @@ mod menu_pictures;
 mod menu_rows;
 #[cfg(target_os = "macos")]
 mod menu_spinner;
+#[cfg(target_os = "linux")]
+mod menu_symbols;
 mod menus;
 mod notify;
 #[cfg(target_os = "macos")]

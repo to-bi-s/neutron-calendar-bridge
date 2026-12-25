@@ -14,7 +14,7 @@ use crate::{
 
 /// The parts of the window it can be moved by, and what on them is for clicking.
 const DRAG: &str = ".auth-sidebar, .nav-sidebar, .window-drag-strip";
-const NO_DRAG: &str = "button, input, select, textarea, a, .nav-item, .nav-footer, .herbert-home, .sidebar-resizer";
+const NO_DRAG: &str = "button, input, select, textarea, a, .nav-item, .nav-footer, .herbert-home, .sidebar-resizer, .window-buttons";
 
 fn ask(name: &'static str) {
     spawn(async move {
@@ -32,6 +32,15 @@ pub fn start() {
             // (a double click makes the window large, or as it was)
             ask(if mouse.detail() == 2 { "windowZoom" } else { "windowDrag" });
         }
+    });
+    // Linux: the window has no title bar of its own; its three buttons are in the page (index.html).
+    on(&window(), "click", |event| {
+        let Some(button) = target(&event).and_then(|target| target.up(".window-button")) else { return };
+        ask(match button.id().as_str() {
+            "window-minimize" => "windowMinimize",
+            "window-maximize" => "windowZoom",
+            _ => "windowClose",
+        });
     });
     // The web view's own menu offers "Reload", which would empty the window.
     on(&window(), "contextmenu", |event| {

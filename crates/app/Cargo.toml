@@ -49,6 +49,8 @@ objc2-service-management = { version = "0.3", features = ["SMAppService"] }
 objc2-user-notifications = { version = "0.3", features = ["block2", "UNUserNotificationCenter", "UNNotification", "UNNotificationRequest", "UNNotificationContent", "UNNotificationResponse", "UNNotificationSettings", "UNNotificationTrigger"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
+# (the menu-bar menu's symbols: GTK's and dbusmenu's own functions, asked for by name. menu_symbols.rs)
+libloading = "0.8"
 notify-rust = { version = "4", default-features = false, features = ["z"] }
 
 [target.'cfg(windows)'.dependencies]

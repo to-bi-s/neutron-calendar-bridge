@@ -128,6 +128,11 @@ fn build(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     // button's left edge, and its centre's distance from the top plus 2. The app's check measures the result.
     #[cfg(target_os = "macos")]
     let builder = builder.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true).traffic_light_position(tauri::LogicalPosition::new(19.0, 28.0));
+    // On Linux the window is seamless too: no title bar of its own; the page has the window's three buttons at its
+    // top right, and moves the window by its side panel and the strip at its top (crates/ui/src/shell.rs). The
+    // window keeps its edges for resizing. (Tobi, 2026-12-25. Windows keeps its ordinary frame.)
+    #[cfg(target_os = "linux")]
+    let builder = builder.decorations(false);
     let window = builder.build()?;
     #[cfg(target_os = "macos")]
     crate::page_questions::answer(&window);

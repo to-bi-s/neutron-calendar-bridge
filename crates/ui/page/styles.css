@@ -1582,6 +1582,54 @@ button.sync-control:focus-visible {
     margin: 0;
 }
 
+/* 2.0.0, Linux: the window is seamless there, as on the Mac: no title bar of its own, the page reaches to the
+   window's top edge. Its three buttons (minimize, maximize, close) stand over the page's top right corner, round and
+   on the page's own ground, as Ubuntu's Settings has them (Tobi, 2026-12-25: "i want a native, seemless window bar
+   like in macOS … keep the buttons right, And just make them hover over the actual content"; "same background
+   color(s) as the app background itself"). The window is moved by its side panel and the strip at the page's top,
+   as on the Mac. (index.html has the buttons for Linux only; shell.rs makes them work.) */
+.window-buttons {
+    position: fixed;
+    top: 12px;
+    right: 13px;
+    z-index: 60;
+    display: flex;
+    gap: 13px;
+    -webkit-app-region: no-drag;
+}
+
+.window-button {
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    color: var(--text);
+    background: color-mix(in srgb, var(--text) 10%, transparent);
+    cursor: default;
+    transition: background 120ms ease;
+}
+
+.window-button:hover {
+    background: color-mix(in srgb, var(--text) 17%, transparent);
+}
+
+.window-button:active {
+    background: color-mix(in srgb, var(--text) 28%, transparent);
+}
+
+.window-button svg {
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.4;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
 /* Developer options: shown under their switch only while it is on (0.32.3) */
 .developer-options {
     display: grid;

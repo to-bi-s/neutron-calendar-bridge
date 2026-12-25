@@ -8,12 +8,17 @@
 .herbert > svg.herbert-nature { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
 .herbert-nature-home { overflow: hidden; }
 /* His speech bubble may rise above the card, into the free room of the side panel, as it could in 1.0.x: with the
-   card cutting everything off, a bubble of three lines lost its top. So the card cuts nothing, and each layer is cut
-   to the card's shape by itself: as high as he is, and as wide as the card (`100cqw`), which is wider than he is
-   by the same on both sides. (Where the units are not known, the card cuts as before.) */
+   card cutting everything off, a bubble of three lines lost its top. So the card cuts nothing, and each layer cuts
+   itself: it is as wide as the card (`100cqw`), which is wider than he is by the same on both sides, and what is
+   drawn beyond it is cut at its own rounded box. The drawing keeps its size and place: a layer shows its drawing as
+   large as its height allows, in its middle. (Where the units are not known, the card cuts as before.)
+   At first each layer was only as wide as he is, let its drawing run over, and was cut by a clip-path that
+   reached out to the card's edges. In the Linux AppImage's window that cut everything at the layer's own box: his
+   surroundings stood in a column as wide as he is, with the card empty on both sides (Tobi, 2026-12-25: "Herbert's
+   world is not fully drawn but cropped"). */
 @supports (width: 1cqw) {
     .herbert-nature-home { overflow: visible; container-type: inline-size; }
-    .herbert-nature-home .herbert > svg.herbert-nature { clip-path: inset(0 calc((100% - 100cqw) / 2) round 16px); }
+    .herbert-nature-home .herbert > svg.herbert-nature { left: calc((100% - 100cqw) / 2); width: 100cqw; overflow: hidden; border-radius: 16px; }
 }
 .herbert.has-nature .herbert-bubble, .herbert.has-nature .herbert-return { z-index: 5; }
 .herbert.is-hidden .herbert-nature { opacity: 0; }

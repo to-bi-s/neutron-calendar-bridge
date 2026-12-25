@@ -117,8 +117,8 @@ pub fn turn(app: &AppHandle, step: usize) {
     }
 }
 
-/// The coloured symbols of the menu (resources/icons/menu), at twice their size for sharp screens.
-fn symbol(name: &str) -> Option<Image<'static>> {
+/// The coloured symbols of the menu (resources/icons/menu), at twice their size for sharp screens: a symbol's PNG.
+fn symbol_png(name: &str) -> Option<&'static [u8]> {
     macro_rules! symbols {
         ($($name:literal),*) => {
             match name {
@@ -127,11 +127,117 @@ fn symbol(name: &str) -> Option<Image<'static>> {
             }
         };
     }
-    let png = symbols!(
+    Some(symbols!(
         "status-connected", "status-connecting", "status-warning", "status-error", "account-connected", "account-connecting", "account-error", "account-warning", "account-syncing",
         "account-syncing-warning", "account-syncing-initial", "blank"
-    );
-    Image::from_bytes(png).ok()
+    ))
+}
+
+fn symbol(name: &str) -> Option<Image<'static>> {
+    Image::from_bytes(symbol_png(name)?).ok()
+}
+
+/// A row of the menu-bar menu as the Linux desktop is told it (menu_symbols.rs).
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub enum Row {
+    Separator,
+    /// Words alone, or a symbol the desktop has already.
+    Plain,
+    /// With a symbol: its PNG.
+    Picture(&'static [u8]),
+}
+
+/// One frame of a syncing account's turning symbol, as a PNG; none for a symbol that stands still.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn spinner_png(symbol: &str, step: usize) -> Option<&'static [u8]> {
+    macro_rules! frames {
+        ($folder:literal) => {{
+            macro_rules! frame {
+                ($number:literal) => {
+                    include_bytes!(concat!("../../../resources/icons/menu/", $folder, "/frame-", $number, "@2x.png")).as_slice()
+                };
+            }
+            [frame!("00"), frame!("01"), frame!("02"), frame!("03"), frame!("04"), frame!("05"), frame!("06"), frame!("07"), frame!("08"), frame!("09"), frame!("10"), frame!("11")]
+        }};
+    }
+    let frames: [&'static [u8]; 12] = match symbol {
+        "account-syncing" => frames!("spinner"),
+        "account-syncing-warning" => frames!("spinner-warning"),
+        "account-syncing-initial" => frames!("spinner-initial"),
+        _ => return None,
+    };
+    Some(frames[step % frames.len()])
+}
+
+/// The menu's rows with their symbols, a syncing account's at this step of its turn: what the Linux desktop is to
+/// be told. `told`: what each row was last told (where its picture lies in the program); a row whose picture is
+/// still that one is left alone, and the list is brought up to date.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn symbol_rows(entries: &[Entry], step: usize, told: &mut Vec<usize>) -> Vec<Row> {
+    told.resize(entries.len(), 0);
+    entries
+        .iter()
+        .zip(told.iter_mut())
+        .map(|(entry, told)| match entry {
+            Entry::Separator => Row::Separator,
+            Entry::Item { icon: Some(name), .. } => match spinner_png(name, step).or_else(|| symbol_png(name)) {
+                Some(picture) if std::mem::replace(told, picture.as_ptr() as usize) != picture.as_ptr() as usize => Row::Picture(picture),
+                _ => Row::Plain,
+            },
+            Entry::Item { .. } => Row::Plain,
+        })
+        .collect()
+}
+
+/// (Linux) The menu was built anew or a row has changed: every row is told its symbol again. And whether a row's
+/// symbol turns (an account is syncing).
+#[cfg(target_os = "linux")]
+static SYMBOLS_DUE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+#[cfg(target_os = "linux")]
+static SYMBOLS_TURN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// (Linux) The desktop draws the menu-bar menu itself and is told each row's symbol separately (menu_symbols.rs).
+/// Twelve times a second this looks whether there is something to tell: a menu built anew, a row that changed, or
+/// a syncing account, whose symbol then goes one step on, one turn a second as on the Mac. (On Linux nobody says
+/// when the menu opens, so the symbol turns whenever an account syncs, seen or not.)
+#[cfg(target_os = "linux")]
+fn watch_symbols(app: &AppHandle) {
+    use std::sync::atomic::Ordering;
+    let app = app.clone();
+    let _ = std::thread::Builder::new().name("menu symbols".into()).spawn(move || {
+        let mut step = 0usize;
+        loop {
+            std::thread::sleep(std::time::Duration::from_millis(1000 / 12));
+            let (turning, due) = (SYMBOLS_TURN.load(Ordering::Relaxed), SYMBOLS_DUE.load(Ordering::Relaxed));
+            if !turning && !due {
+                continue;
+            }
+            if turning {
+                step += 1;
+            }
+            let handle = app.clone();
+            let _ = app.run_on_main_thread(move || {
+                thread_local! {
+                    static TOLD: std::cell::RefCell<Vec<usize>> = const { std::cell::RefCell::new(Vec::new()) };
+                }
+                let shell = handle.state::<Arc<Shell>>();
+                let shown = shell.menus.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+                TOLD.with_borrow_mut(|told| {
+                    // (everything anew after a change: the rows may be other rows now)
+                    if SYMBOLS_DUE.load(Ordering::Relaxed) {
+                        told.clear();
+                    }
+                    let rows = symbol_rows(&shown.entries, step, told);
+                    if crate::menu_symbols::show(&rows) {
+                        SYMBOLS_DUE.store(false, Ordering::Relaxed);
+                    } else {
+                        // (the menu is not there yet: tried again in a moment)
+                        told.clear();
+                    }
+                });
+            });
+        }
+    });
 }
 
 /// The icon in the menu bar. On the Mac a template: the system draws it dark or light like its own. Windows draws no
@@ -173,6 +279,8 @@ pub fn set_up(app: &AppHandle) -> tauri::Result<()> {
         }
     });
     tray.build(app)?;
+    #[cfg(target_os = "linux")]
+    watch_symbols(app);
     rebuild(app);
     Ok(())
 }
@@ -259,6 +367,8 @@ pub fn refresh(app: &AppHandle) {
             // (a row the app draws itself does not hear of the change)
             #[cfg(target_os = "macos")]
             crate::menu_rows::redraw();
+            #[cfg(target_os = "linux")]
+            symbols_changed(&shown.entries);
             return;
         }
     }
@@ -295,9 +405,20 @@ pub fn refresh(app: &AppHandle) {
             let _ = tray.set_menu(Some(menu));
             let mut shown = shell.menus.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
             (shown.entries, shown.built) = (items, natives);
+            #[cfg(target_os = "linux")]
+            symbols_changed(&shown.entries);
         }
         Err(error) => log::warn!("[tray] the menu could not be built: {error}"),
     }
+}
+
+/// (Linux) The menu's rows are other rows or have other symbols now: the desktop is told (`watch_symbols`).
+#[cfg(target_os = "linux")]
+fn symbols_changed(entries: &[Entry]) {
+    use std::sync::atomic::Ordering;
+    let turns = entries.iter().any(|entry| matches!(entry, Entry::Item { icon: Some(name), .. } if spinner_png(name, 0).is_some()));
+    SYMBOLS_TURN.store(turns, Ordering::Relaxed);
+    SYMBOLS_DUE.store(true, Ordering::Relaxed);
 }
 
 /// Whose web calendar: the plain one, the first account's, or one account's.
