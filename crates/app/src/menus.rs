@@ -141,10 +141,12 @@ fn symbol(name: &str) -> Option<Image<'static>> {
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub enum Row {
     Separator,
-    /// Words alone, or a symbol the desktop has already.
+    /// Words alone, or a row of which the desktop knows everything already.
     Plain,
-    /// With a symbol: its PNG.
-    Picture(&'static [u8]),
+    /// A row with a symbol: its PNG, where the desktop does not have that one yet, and its words, where they are
+    /// other words than it was last told. (The menu library builds such a row in a way that tells the desktop
+    /// neither its symbol nor, later, a change of its words: "Refreshing…" stayed when the sync was over.)
+    Symbol { picture: Option<&'static [u8]>, words: Option<String> },
 }
 
 /// One frame of a syncing account's turning symbol, as a PNG; none for a symbol that stands still.
@@ -170,20 +172,24 @@ fn spinner_png(symbol: &str, step: usize) -> Option<&'static [u8]> {
 }
 
 /// The menu's rows with their symbols, a syncing account's at this step of its turn: what the Linux desktop is to
-/// be told. `told`: what each row was last told (where its picture lies in the program); a row whose picture is
-/// still that one is left alone, and the list is brought up to date.
+/// be told. `told`: what each row was last told (where its picture lies in the program, and its words); of a row
+/// only what is another than that is told, and the list is brought up to date.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-fn symbol_rows(entries: &[Entry], step: usize, told: &mut Vec<usize>) -> Vec<Row> {
-    told.resize(entries.len(), 0);
+fn symbol_rows(entries: &[Entry], step: usize, told: &mut Vec<(usize, String)>) -> Vec<Row> {
+    told.resize(entries.len(), (0, String::new()));
     entries
         .iter()
         .zip(told.iter_mut())
         .map(|(entry, told)| match entry {
             Entry::Separator => Row::Separator,
-            Entry::Item { icon: Some(name), .. } => match spinner_png(name, step).or_else(|| symbol_png(name)) {
-                Some(picture) if std::mem::replace(told, picture.as_ptr() as usize) != picture.as_ptr() as usize => Row::Picture(picture),
-                _ => Row::Plain,
-            },
+            Entry::Item { icon: Some(name), label, .. } => {
+                let picture = spinner_png(name, step).or_else(|| symbol_png(name)).filter(|picture| std::mem::replace(&mut told.0, picture.as_ptr() as usize) != picture.as_ptr() as usize);
+                let words = (told.1 != *label).then(|| {
+                    told.1.clone_from(label);
+                    label.clone()
+                });
+                if picture.is_none() && words.is_none() { Row::Plain } else { Row::Symbol { picture, words } }
+            }
             Entry::Item { .. } => Row::Plain,
         })
         .collect()
@@ -218,7 +224,7 @@ fn watch_symbols(app: &AppHandle) {
             let handle = app.clone();
             let _ = app.run_on_main_thread(move || {
                 thread_local! {
-                    static TOLD: std::cell::RefCell<Vec<usize>> = const { std::cell::RefCell::new(Vec::new()) };
+                    static TOLD: std::cell::RefCell<Vec<(usize, String)>> = const { std::cell::RefCell::new(Vec::new()) };
                 }
                 let shell = handle.state::<Arc<Shell>>();
                 let shown = shell.menus.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -596,5 +602,25 @@ mod tests {
             assert_eq!(super::spinner(name).map(<[_]>::len), Some(super::SPINNER_FRAMES), "{name}");
         }
         assert!(super::spinner("account-connected").is_none() && super::spinner("status-connected").is_none());
+    }
+
+    /// What the Linux desktop is told of the menu's rows: a row's symbol once, its words again when they are other
+    /// words, a turning symbol at every step, and of a row without a symbol nothing.
+    #[test]
+    fn a_row_with_a_symbol_is_told_its_symbol_once_and_its_words_when_they_change() {
+        use super::{Entry, Json, Row, symbol_rows};
+        let row = |label: &str, icon: Option<&str>| Entry::Item { label: label.into(), icon: icon.map(str::to_string), accelerator: None, action: Json::Null, enabled: None };
+        let menu = |refresh: &str, account: &str| vec![row("Connected", Some("status-connected")), Entry::Separator, row("a_b@proton.test", Some(account)), row(refresh, Some("blank")), row("Setup", None)];
+        let mut told = Vec::new();
+        let first = symbol_rows(&menu("Refreshing…", "account-syncing"), 0, &mut told);
+        assert!(matches!(&first[..], [Row::Symbol { picture: Some(_), words: Some(status) }, Row::Separator, Row::Symbol { picture: Some(_), words: Some(_) }, Row::Symbol { picture: Some(_), words: Some(refresh) }, Row::Plain] if status == "Connected" && refresh == "Refreshing…"));
+        // The same menu again: nothing to tell.
+        assert!(matches!(&symbol_rows(&menu("Refreshing…", "account-syncing"), 0, &mut told)[..], [Row::Plain, Row::Separator, Row::Plain, Row::Plain, Row::Plain]));
+        // A step on: the syncing account's symbol has turned, and only that.
+        assert!(matches!(&symbol_rows(&menu("Refreshing…", "account-syncing"), 1, &mut told)[..], [Row::Plain, Row::Separator, Row::Symbol { picture: Some(_), words: None }, Row::Plain, Row::Plain]));
+        // The sync is over: the account's symbol stands still, and the row under it has other words (its picture,
+        // the blank one, is the same).
+        let after = symbol_rows(&menu("Refresh Now", "account-connected"), 1, &mut told);
+        assert!(matches!(&after[..], [Row::Plain, Row::Separator, Row::Symbol { picture: Some(_), words: None }, Row::Symbol { picture: None, words: Some(refresh) }, Row::Plain] if refresh == "Refresh Now"));
     }
 }

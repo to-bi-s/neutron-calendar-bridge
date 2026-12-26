@@ -9,7 +9,11 @@
 //! Here each row is given its picture afterwards: the menu is found among the program's windows (a menu has a
 //! window of its own even while it is closed), the row's entry in what the desktop is told is looked up through the
 //! row, and the picture's PNG is set on it as "icon-data". A picture set again replaces the one before, also while
-//! the menu is open: that is how a syncing account's symbol turns (`menus::turn_symbols`).
+//! the menu is open: that is how a syncing account's symbol turns (`menus::watch_symbols`).
+//!
+//! The same goes for the words of a row with a symbol: the menu library changes them in a way that does nothing for
+//! such a row on Linux, so "Refreshing…" stayed on the row when the sync was over (found in the running app's menu
+//! on 2026-12-26). The words are set on the row's entry here too, whenever they are other words than before.
 //!
 //! The libraries are the ones the menu-bar icon is made with and are in the program already; they are asked for
 //! their functions by name. Where one of them or the menu is not found, the rows stay without symbols.
@@ -100,22 +104,32 @@ fn rows(libraries: &Libraries, separators: &[bool]) -> Option<Vec<*mut c_void>> 
     None
 }
 
-/// Gives the rows of the menu-bar menu their pictures. The menu is told from the program's other menus by its
-/// rows: as many as given, with its separators where they are given. True if it was found. (On the main thread.)
+/// Tells the desktop the rows' symbols and, where they changed, their words. The menu is told from the program's
+/// other menus by its rows: as many as given, with its separators where they are given. True if it was found. (On
+/// the main thread.)
 pub fn show(wanted: &[Row]) -> bool {
     let Some(libraries) = libraries() else { return false };
     let separators: Vec<bool> = wanted.iter().map(|row| matches!(row, Row::Separator)).collect();
     let Some(rows) = rows(libraries, &separators) else { return false };
     // SAFETY: dbusmenu's own functions with the arguments they are declared with; the entry belongs to the row and
-    // is only passed on, the picture's bytes are copied by the call.
+    // is only passed on, the picture's bytes and the words are copied by the calls.
     unsafe {
         let Ok(entry_of) = libraries.parser.get::<unsafe extern "C" fn(*mut c_void) -> *mut c_void>(b"dbusmenu_gtk_parse_get_cached_item\0") else { return false };
-        let Ok(set) = libraries.entries.get::<unsafe extern "C" fn(*mut c_void, *const c_char, *const u8, usize) -> c_int>(b"dbusmenu_menuitem_property_set_byte_array\0") else { return false };
+        let Ok(set_bytes) = libraries.entries.get::<unsafe extern "C" fn(*mut c_void, *const c_char, *const u8, usize) -> c_int>(b"dbusmenu_menuitem_property_set_byte_array\0") else { return false };
+        let Ok(set_words) = libraries.entries.get::<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> c_int>(b"dbusmenu_menuitem_property_set\0") else { return false };
         for (row, wanted) in rows.iter().zip(wanted) {
-            let Row::Picture(picture) = wanted else { continue };
+            let Row::Symbol { picture, words } = wanted else { continue };
             let entry = entry_of(*row);
-            if !entry.is_null() {
-                set(entry, c"icon-data".as_ptr(), picture.as_ptr(), picture.len());
+            if entry.is_null() {
+                continue;
+            }
+            if let Some(picture) = picture {
+                set_bytes(entry, c"icon-data".as_ptr(), picture.as_ptr(), picture.len());
+            }
+            // (in what the desktop is told, an underscore marks the letter that opens the row from the keyboard:
+            // one that is meant as itself, as in an address, is doubled)
+            if let Some(words) = words.as_ref().and_then(|words| std::ffi::CString::new(words.replace('_', "__")).ok()) {
+                set_words(entry, c"label".as_ptr(), words.as_ptr());
             }
         }
     }
