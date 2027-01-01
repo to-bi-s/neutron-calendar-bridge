@@ -1105,6 +1105,9 @@ mod tests {
     fn a_poke_plays_its_reaction() {
         let (mut mind, texts) = (Mind::default(), Texts::from(&json!({ "language": "en", "catalog": {} })));
         mind.tick(0.0, 12, &texts);
+        // (an ordinary day: on New Year's Day, on Valentine's Day and on his birthday he wears the day as well,
+        // and this test failed on 2027-01-01)
+        mind.without_small_life();
         mind.touch("face");
         mind.tick(1.0, 12, &texts);
         let poke = reactions::reaction("poke").expect("he knows a poke");
