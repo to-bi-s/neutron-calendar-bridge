@@ -130,12 +130,18 @@ fn build(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     let builder = builder.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true).traffic_light_position(tauri::LogicalPosition::new(19.0, 28.0));
     // On Linux the window is seamless too: no title bar of its own; the page has the window's three buttons at its
     // top right, and moves the window by its side panel and the strip at its top (crates/ui/src/shell.rs). The
-    // window keeps its edges for resizing. (Tobi, 2026-12-25. Windows keeps its ordinary frame.)
+    // window keeps its edges for resizing. (Tobi, 2026-12-25.)
     // And it is a native window all the same, with the shadow, the outline and the round corners of the desktop's
     // own windows: the window is see-through, the page cuts its own corners and draws the outline (styles.css),
     // and GTK is made to draw the frame round it (window_shadow.rs, after the window is made).
     #[cfg(target_os = "linux")]
     let builder = builder.decorations(false).transparent(true).background_color(tauri::window::Color(0, 0, 0, 0));
+    // On Windows likewise (Tobi, 2027-01-02: "In windows, the window design shall be seamless too"): no title bar,
+    // the three buttons in the page as Windows draws its own. "With shadow" is what keeps the window Windows' own
+    // frame without the title bar: the shadow, the fine outline and, on Windows 11, the round corners; and its
+    // edges for resizing.
+    #[cfg(target_os = "windows")]
+    let builder = builder.decorations(false).shadow(true);
     let window = builder.build()?;
     #[cfg(target_os = "linux")]
     crate::window_shadow::frame(DISPLAY_NAME);
@@ -160,8 +166,9 @@ fn build(app: &AppHandle) -> tauri::Result<WebviewWindow> {
                     tauri::async_runtime::spawn(async move { manager.cancel_add().await });
                 }
             }
-            // (Linux: a window that fills the screen has square corners; the page is told, it cuts its own)
-            #[cfg(target_os = "linux")]
+            // (Linux: a window that fills the screen has square corners; the page is told, it cuts its own.
+            // Windows: the page's middle button shows "restore" then.)
+            #[cfg(any(target_os = "linux", target_os = "windows"))]
             WindowEvent::Resized(_) => {
                 if let Some(window) = handle.get_webview_window(MAIN) {
                     let fills = window.is_maximized().unwrap_or(false) || window.is_fullscreen().unwrap_or(false);

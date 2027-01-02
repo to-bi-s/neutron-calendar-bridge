@@ -1671,6 +1671,77 @@ html:has(> body > .window-buttons) .auth-sidebar {
     padding-top: 34px;
 }
 
+/* 2.0.0, Windows: the window is seamless there too (Tobi, 2027-01-02: "In windows, the window design shall be
+   seamless too"): no title bar, the page reaches to the window's top edge, and the window is moved by its side
+   panel and the strip at the page's top. Its three buttons are in the page, as Windows draws its own: 46 by 32, flat,
+   in the window's very corner, thin signs; the close button red under the pointer. The corners, the outline and
+   the shadow are Windows' own (the window keeps its frame without the title bar), so the page draws none. The
+   middle button shows "restore" while the window fills the screen (`is-filling`, as on Linux). And the side panels
+   begin higher up, as on Linux. */
+.caption-buttons {
+    position: fixed;
+    top: 0;
+    right: 0;
+    z-index: 60;
+    display: flex;
+    -webkit-app-region: no-drag;
+}
+
+.caption-button {
+    width: 46px;
+    height: 32px;
+    min-width: 0;
+    padding: 0;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+    display: grid;
+    place-items: center;
+    color: var(--text);
+    background: transparent;
+    cursor: default;
+}
+
+.caption-button:hover {
+    background: color-mix(in srgb, var(--text) 9%, transparent);
+}
+
+.caption-button:active {
+    background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+
+#caption-close:hover {
+    color: #ffffff;
+    background: #c42b1c;
+}
+
+#caption-close:active {
+    color: #ffffff;
+    background: color-mix(in srgb, #c42b1c 88%, transparent);
+}
+
+.caption-button svg {
+    width: 10px;
+    height: 10px;
+    overflow: visible;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1;
+}
+
+html:not(.is-filling) .caption-glyph-restore,
+html.is-filling .caption-glyph-maximize {
+    display: none;
+}
+
+html:has(> body > .caption-buttons) .nav-top {
+    padding-top: 22px;
+}
+
+html:has(> body > .caption-buttons) .auth-sidebar {
+    padding-top: 34px;
+}
+
 /* Developer options: shown under their switch only while it is on (0.32.3) */
 .developer-options {
     display: grid;

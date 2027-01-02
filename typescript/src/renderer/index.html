@@ -28,6 +28,14 @@
         <button type="button" class="window-button" id="window-maximize" aria-label="Maximize"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="4.5" y="4.5" width="7" height="7" rx="0.8"/></svg></button>
         <button type="button" class="window-button" id="window-close" aria-label="Close"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg></button>
     </div>
+    <!-- 2.0.0, Windows: seamless there too. Its three buttons are as Windows draws its own: flat, in the window's very
+         corner, the close button red under the pointer; the middle one shows "restore" while the window fills the
+         screen -->
+    <div class="caption-buttons" data-platform="win32">
+        <button type="button" class="caption-button" id="caption-minimize" aria-label="Minimize"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M0 5.5h10"/></svg></button>
+        <button type="button" class="caption-button" id="caption-maximize" aria-label="Maximize"><svg class="caption-glyph-maximize" viewBox="0 0 10 10" aria-hidden="true"><rect x="0.5" y="0.5" width="9" height="9" rx="1.5"/></svg><svg class="caption-glyph-restore" viewBox="0 0 10 10" aria-hidden="true"><rect x="0.5" y="2.5" width="7" height="7" rx="1.2"/><path d="M2.5 2.5V2A1.5 1.5 0 0 1 4 .5h4A1.5 1.5 0 0 1 9.5 2v4A1.5 1.5 0 0 1 8 7.5h-.5"/></svg></button>
+        <button type="button" class="caption-button" id="caption-close" aria-label="Close"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M0.5 0.5l9 9M9.5 0.5l-9 9"/></svg></button>
+    </div>
 
     <!-- Sign-in page -->
     <main class="page" id="auth-page">

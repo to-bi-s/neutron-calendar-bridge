@@ -246,8 +246,8 @@ pub async fn answer(app: AppHandle, window: Option<WebviewWindow>, name: String,
             }
             return Ok(Json::Null);
         }
-        // (Linux: the window's own buttons, which are in the page there. Closing goes the window's usual way: it
-        // is hidden, and the app stays in the menu bar.)
+        // (Linux and Windows: the window's own buttons, which are in the page there. Closing goes the window's
+        // usual way: it is hidden, and the app stays in the menu bar or the notification area.)
         "windowMinimize" => {
             if let Some(window) = &window {
                 let _ = window.minimize();
